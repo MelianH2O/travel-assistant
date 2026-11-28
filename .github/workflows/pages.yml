@@ -1,0 +1,32 @@
+# Pubblica docs/ su GitHub Pages SOLO se il controllo anti-dati-reali passa.
+# Attivo quando in Settings › Pages la "Source" è "GitHub Actions".
+name: Pubblica app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  verifica-e-pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controllo dati reali
+        env:
+          TERMINI_PRIVATI: ${{ secrets.TERMINI_PRIVATI }}
+        run: node tools/verifica-pubblicazione.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -182,3 +182,4 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 details.more { margin-bottom: 14px; }
 details.more > summary { cursor: pointer; color: var(--blue); font-weight: 600; padding: 8px 4px 12px; list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
+.overlay .taxi-warn { background: #fde8e7; color: #a1201a; font-weight: 700; font-size: 17px; padding: 12px 14px; border-radius: 12px; margin: 12px 0 0; }

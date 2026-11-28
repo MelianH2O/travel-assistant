@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.2.1';
+export const APP_VERSION = '0.3.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -25,7 +25,9 @@ function toast(msg, ms = 2600) {
 async function saveSettings() { await db.kvSet('impostazioni', S.settings); }
 
 function today() { return M.todayIn(S.arch.fuso_orario, S.settings.data_simulata); }
-function rates() { return M.rateMap(S.arch, S.settings.cambi_manuali || {}); }
+function manualRates() { return ((S.settings.cambi_manuali || {})[S.arch.id_viaggio]) || {}; }
+function rates() { return M.rateMap(S.arch, manualRates()); }
+const langAttr = v => (v && M.isValidLang(v)) ? ` lang="${esc(v)}"` : '';
 function speseViaggio() { return S.spese.filter(s => s.id_viaggio === S.arch.id_viaggio); }
 function isDemoRate(r) { return S.arch.dimostrativo || /dimostr|demo/i.test(`${r.fonte} ${r.stato}`); }
 
@@ -45,6 +47,11 @@ async function init() {
     S.prevMeta = (await db.kvGet('archivio_precedente_meta')) || null;
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
+    if (S.settings.cambi_manuali && Object.keys(S.settings.cambi_manuali).some(k => /^[A-Z]{3}$/.test(k))) {
+      // 0.2.x salvava i tassi manuali senza viaggio: li assegno al viaggio che era attivo allora
+      S.settings.cambi_manuali = M.normalizeManualRates(S.settings.cambi_manuali, S.arch?.id_viaggio, []);
+      await saveSettings();
+    }
   } catch (e) {
     $view.innerHTML = `<div class="notice err"><b>Archivio locale non accessibile.</b><br>${esc(e.message || e)}</div>`;
     return;
@@ -72,7 +79,8 @@ function registerSW() {
     });
   }).catch(() => {});
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  // si ricarica SOLO se l'utente ha chiesto l'aggiornamento (al primo avvio il SW prende il controllo senza ricaricare)
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (S.updateRequested && !reloaded) { reloaded = true; location.reload(); } });
 }
 
 // ---------- routing ----------
@@ -109,8 +117,11 @@ function viewWelcome() {
   <div class="stack" style="margin-top:22px">
     <button class="btn primary" data-act="load-demo">${icon('database')} Carica dati dimostrativi</button>
     <button class="btn" data-act="import-archive">${icon('upload')} Importa archivio JSON</button>
+    <button class="btn" data-act="restore-backup">${icon('upload')} Ripristina da backup</button>
   </div>
+  <p class="muted small" style="margin-top:10px">Telefono nuovo o app reinstallata? "Ripristina da backup" recupera archivio, spese e frasi da un backup esportato in precedenza.</p>
   ${importResultHTML()}
+  ${backupPanelHTML()}
   <p class="muted small" style="margin-top:28px">Versione app ${APP_VERSION}</p>`;
 }
 
@@ -222,7 +233,7 @@ function viewHotel(id) {
   const h = M.hotelById(S.arch, id);
   if (!h) return `<div class="empty">Hotel non trovato.</div>`;
   const notti = h.check_in_data && h.check_out_data ? M.daysBetween(h.check_in_data, h.check_out_data) : null;
-  const statoOk = /verificat|confermat/i.test(h.stato_indirizzo) && !/da verific|non verific/i.test(h.stato_indirizzo);
+  const statoOk = M.addressVerified(h);
   return `
   <a href="#hotel" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Hotel</a>
   <div class="eyebrow">${esc(h.citta)}</div>
@@ -251,7 +262,7 @@ function openTaxi(id) {
   o.className = 'overlay';
   o.innerHTML = `
     <button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
-    ${h.indirizzo_cinese ? '' : '<p style="color:#b00;font-weight:600">Indirizzo in lingua locale non disponibile: mostro quello originale.</p>'}
+    ${h.indirizzo_cinese ? (M.addressVerified(h) ? '' : `<p class="taxi-warn">Indirizzo NON verificato${h.stato_indirizzo ? ' (' + esc(h.stato_indirizzo) + ')' : ''}: confrontalo con la prenotazione.</p>`) : '<p class="taxi-warn">Indirizzo in lingua locale non disponibile: mostro quello originale.</p>'}
     <div class="taxi-name zh" lang="zh-Hans">${esc(h.nome_cinese || h.nome)}</div>
     <div class="taxi-addr zh" lang="zh-Hans">${esc(h.indirizzo_cinese || h.indirizzo_originale || '—')}</div>
     ${h.telefono ? `<div class="taxi-tel">${esc(h.telefono)}</div>` : ''}
@@ -303,11 +314,13 @@ function viewConverti() {
   <div class="card tight">${Object.values(r).filter(c => c.valuta !== 'EUR').map(c => `
     <div class="row"><span class="grow"><b>1 EUR = ${c.unita_per_1_eur ? esc(String(c.unita_per_1_eur).replace('.', ',')) : '—'} ${esc(c.valuta)}</b>
       ${c.unita_per_1_eur && isDemoRate(c) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}${!c.unita_per_1_eur ? ' <span class="pill warn">mancante</span>' : ''}
-      <br><span class="sub">${esc([c.fonte, c.data_aggiornamento && 'agg. ' + c.data_aggiornamento, c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span></span>
+      ${c.manuale ? ' <span class="pill info">manuale</span>' : ''}
+      <br><span class="sub">${esc([c.fonte, c.data_aggiornamento && 'agg. ' + c.data_aggiornamento, c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
+      ${c.manualeSuperato ? '<br><span class="sub">Il tuo tasso manuale è più vecchio di quello dell\'archivio: uso l\'archivio.</span>' : ''}</span>
       <button class="chip" data-act="rate-edit" data-cur="${esc(c.valuta)}">Modifica</button></div>`).join('')}
   </div>
   <div id="rate-form"></div>
-  <p class="muted small">L'aggiornamento automatico dei tassi quando sei online arriverà nella fase 2: oggi i tassi vengono dall'archivio o li imposti tu a mano.</p>`;
+  <p class="muted small">Un tasso inserito a mano vale solo per questo viaggio e finché l'archivio non porta un tasso con data più recente.</p>`;
 }
 
 function updateConverter() {
@@ -364,9 +377,10 @@ function viewSpesaForm(id) {
   const mets = a.metodi_pagamento || DEFAULT_METODI;
   const g = M.dayContext(a, today()).giorno;
   const f = S.form = existing ? { ...existing } : {
-    id: null, valuta: localCurrency(), categoria: cats[0], metodo_pagamento: mets[0], tipo_spesa: 'viaggio',
+    id: null, _draftId: uuid(), valuta: localCurrency(), categoria: cats[0], metodo_pagamento: mets[0], tipo_spesa: 'viaggio',
     data_locale: today(), ora_locale: M.nowTimeIn(a.fuso_orario), localita: g.zona_destinazione || '', descrizione: '', importo_originale: '', riferimento_prenotazione: '', note: '',
   };
+  S.formDirty = false; S.saving = false;
   const chips = (field, arr) => `<div class="chips">${arr.map(v => `<button class="chip green" data-act="form-chip" data-field="${field}" data-val="${esc(v)}" aria-pressed="${f[field] === v}">${esc(v)}</button>`).join('')}</div>`;
   return `
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
@@ -407,7 +421,8 @@ function updateSpesaPreview() {
   p.innerHTML = `≈ ${M.fmtMoney(isFinite(amt) ? amt / rate : null, 'EUR')} · tasso ${esc(String(rate).replace('.', ','))} ${esc(f.valuta)}/EUR${isDemoRate(r[f.valuta] || {}) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}`;
 }
 
-async function saveSpesa() {
+async function saveSpesa(btn) {
+  if (S.saving) return; // tocchi ravvicinati: un solo salvataggio
   const f = S.form, amt = M.parseAmount(f.importo_originale);
   const err = document.getElementById('f-error');
   if (!isFinite(amt) || amt <= 0) { err.innerHTML = '<div class="notice err">Inserisci un importo valido (es. 35 oppure 35,50).</div>'; document.getElementById('f-importo').focus(); return; }
@@ -418,7 +433,7 @@ async function saveSpesa() {
   const now = nowISO();
   const s = {
     ...(existing || {}), ...f,
-    id: existing ? existing.id : uuid(), id_viaggio: existing ? existing.id_viaggio : S.arch.id_viaggio,
+    id: existing ? existing.id : f._draftId, id_viaggio: existing ? existing.id_viaggio : S.arch.id_viaggio,
     importo_originale: Math.round(amt * 100) / 100, unita_per_1_eur: rate,
     importo_eur_stimato: rate ? Math.round(amt / rate * 100) / 100 : null,
     fonte_cambio: rate ? (keepRate ? existing.fonte_cambio : (r[f.valuta]?.fonte || '')) : '',
@@ -426,9 +441,12 @@ async function saveSpesa() {
     dispositivo: existing ? existing.dispositivo : (S.settings.dispositivo || 'iPhone'), device_id: existing ? existing.device_id : S.settings.device_id,
     creata_il: existing ? existing.creata_il : now, modificata_il: now, eliminata: false,
   };
+  delete s._draftId;
+  S.saving = true; if (btn) btn.disabled = true;
   try {
-    await db.spesaPut(s);
-  } catch (e) { err.innerHTML = `<div class="notice err">Salvataggio non riuscito: ${esc(e.message || e)}</div>`; return; }
+    await db.spesaPut(s); // stesso id a ogni tentativo: un secondo salvataggio sovrascrive, non duplica
+  } catch (e) { S.saving = false; if (btn) btn.disabled = false; err.innerHTML = `<div class="notice err">Salvataggio non riuscito: ${esc(e.message || e)}</div>`; return; }
+  S.formDirty = false;
   const i = S.spese.findIndex(x => x.id === s.id);
   if (i >= 0) S.spese[i] = s; else S.spese.push(s);
   toast(existing ? 'Spesa aggiornata' : 'Spesa salvata sul telefono');
@@ -484,7 +502,7 @@ function viewFrasi() {
     <button class="row" data-act="my-phrase" data-id="${esc(f.id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh" style="font-size:20px">${esc(f.traduzione)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>` : ''}
   <p class="muted small" style="margin-top:14px">Tocca una frase per mostrarla a schermo intero.</p>
   ${cats.map(c => `<h2>${esc(c)}</h2><div class="card tight">${fr.filter(f => (f.categoria || 'Varie') === c).map(f => `
-    <button class="row" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh" lang="${L[0].html || ''}" style="font-size:20px">${esc(f[L[0].campo] || '')}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>`).join('') || '<div class="empty">Nessuna frase nell\'archivio.</div>'}`;
+    <button class="row" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh"${langAttr(L[0].html)} style="font-size:20px">${esc(f[L[0].campo] || '')}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>`).join('') || '<div class="empty">Nessuna frase nell\'archivio.</div>'}`;
 }
 
 function openPhrase(id) {
@@ -496,13 +514,13 @@ function openPhrase(id) {
   o.className = 'overlay';
   o.innerHTML = `
     <button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
-    <div class="phrase-main zh" lang="${L[0].html || ''}">${esc(main)}</div>
-    ${alt && alt !== main ? `<div class="phrase-alt" lang="${L[1].html || ''}">${esc(alt)} <span style="font-size:15px;color:#777">${esc(L[1].etichetta)}</span></div>` : ''}
+    <div class="phrase-main zh"${langAttr(L[0].html)}>${esc(main)}</div>
+    ${alt && alt !== main ? `<div class="phrase-alt"${langAttr(L[1].html)}>${esc(alt)} <span style="font-size:15px;color:#777">${esc(L[1].etichetta)}</span></div>` : ''}
     <div class="phrase-it">${esc(f.italiano)}</div>
     <div class="tools">
       <button data-act="copy" data-text="${esc(main)}">Copia</button>
-      <button data-act="speak" data-text="${esc(main)}" data-lang="${esc(L[0].bcp47 || '')}">Pronuncia</button>
-      ${alt && L[1].bcp47 ? `<button data-act="speak" data-text="${esc(alt)}" data-lang="${esc(L[1].bcp47)}">${esc(L[1].etichetta)}</button>` : ''}
+      <button data-act="speak" data-text="${esc(main)}" data-lang="${esc(M.isValidLang(L[0].bcp47) ? L[0].bcp47 : '')}">Pronuncia</button>
+      ${alt && L[1].bcp47 ? `<button data-act="speak" data-text="${esc(alt)}" data-lang="${esc(M.isValidLang(L[1].bcp47) ? L[1].bcp47 : '')}">${esc(L[1].etichetta)}</button>` : ''}
     </div>
     <p id="speak-msg" style="font-size:14px;color:#666;margin-top:10px"></p>`;
   o.hidden = false;
@@ -569,7 +587,7 @@ function showTranslation(f) {
     <p style="font-size:14px;color:#777;margin-top:10px">Traduzione automatica: verificala per cose importanti (allergie, indirizzi, salute).</p>
     <div class="tools">
       <button data-act="copy" data-text="${esc(f.traduzione)}">Copia</button>
-      <button data-act="speak" data-text="${esc(f.traduzione)}" data-lang="${esc(t.bcp47 || 'zh-CN')}">Pronuncia</button>
+      <button data-act="speak" data-text="${esc(f.traduzione)}" data-lang="${esc(M.isValidLang(t.bcp47) ? t.bcp47 : 'zh-CN')}">Pronuncia</button>
       ${f.id ? `<button data-act="my-phrase-del" data-id="${esc(f.id)}">Elimina</button>` : `<button data-act="my-phrase-save">Salva</button>`}
     </div>
     <p id="speak-msg" style="font-size:14px;color:#666;margin-top:10px"></p>`;
@@ -597,7 +615,7 @@ function viewStrumenti() {
   return `
   <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
   <div class="eyebrow c-violet">Strumenti</div><h1 style="margin-bottom:14px">Comandi Rapidi e app</h1>
-  ${links.length ? `<div class="card tight">${links.map(l => `<a class="row" href="${esc(l.url)}"><span class="badge-ico bg-violet">${icon(String(l.url).startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(l.titolo)}</b>${l.descrizione ? `<br><span class="sub">${esc(l.descrizione)}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>`).join('')}</div>`
+  ${links.length ? `<div class="card tight">${links.map(l => { const u = M.safeUrl(l.url); return u ? `<a class="row" href="${esc(u)}"><span class="badge-ico bg-violet">${icon(u.startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(l.titolo)}</b>${l.descrizione ? `<br><span class="sub">${esc(l.descrizione)}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>` : `<div class="row muted">${esc(l.titolo)}: collegamento non consentito</div>`; }).join('')}</div>`
     : '<div class="empty">Nessun collegamento nell\'archivio.</div>'}
   <p class="muted small">I collegamenti "shortcuts://" aprono l'app Comandi Rapidi ed eseguono il comando con quel nome esatto. Alla fine resti in Comandi Rapidi: per tornare qui usa lo scorrimento tra le app.</p>`;
 }
@@ -626,6 +644,19 @@ function importResultHTML() {
   return `<div class="notice ok" style="margin-top:16px"><b>${esc(r.msg)}</b>${r.avvisi?.length ? `<ul>${r.avvisi.slice(0, 12).map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
+function backupPanelHTML() {
+  const pb = S.pendingBackup;
+  if (!pb) return '';
+  const nuovo = !S.arch;
+  return `<div class="notice warn" style="margin-top:12px"><b>Backup letto:</b> ${pb.spese.length} spese, ${pb.frasi.length} frasi personali, creato ${esc(fmtDateTime(pb.creato_il))} su ${esc(pb.dispositivo || '—')}${pb.archivio ? `, archivio "${esc(pb.archivio.viaggio)}"` : ', senza archivio'}.
+    Le spese vengono <b>unite</b> a quelle presenti, senza duplicati.
+    <div class="stack" style="margin-top:10px">
+      ${nuovo ? `<button class="btn green" data-act="restore-confirm" data-arch="1">Ripristina tutto</button>`
+        : `<button class="btn green" data-act="restore-confirm" data-arch="0">Unisci le spese</button>
+           ${pb.archivio ? '<button class="btn" data-act="restore-confirm" data-arch="1">Unisci le spese e ripristina anche l\'archivio</button>' : ''}`}
+      <button class="btn ghost" data-act="restore-cancel">Annulla</button></div></div>`;
+}
+
 function viewArchivio() {
   const a = S.arch, m = S.meta || {};
   const nSpese = S.spese.filter(s => !s.eliminata).length;
@@ -651,17 +682,16 @@ function viewArchivio() {
 
   <h2>Backup completo</h2>
   <div class="card">
-    <p>${nSpese} spese su questo telefono. Ultimo backup: <b>${esc(S.settings.ultimo_backup ? fmtDateTime(S.settings.ultimo_backup) : 'mai')}</b></p>
+    <p>${nSpese} spese su questo telefono. Ultimo backup confermato: <b>${esc(S.settings.ultimo_backup ? fmtDateTime(S.settings.ultimo_backup) : 'mai')}</b>
+    ${S.settings.ultima_esportazione && S.settings.ultima_esportazione !== S.settings.ultimo_backup ? `<br><span class="muted small">Ultima esportazione avviata ma non confermata: ${esc(fmtDateTime(S.settings.ultima_esportazione))}</span>` : ''}</p>
+    ${S.backupDaConfermare ? `<div class="notice warn"><b>Hai salvato il file del backup?</b> Conferma solo se lo vedi in File o se l'hai inviato.
+      <div class="btn-row"><button class="btn green" data-act="backup-saved">Sì, salvato</button><button class="btn" data-act="backup-not-saved">No</button></div></div>` : ''}
     <div class="stack" style="margin-top:10px">
       <button class="btn green" data-act="export-backup">${icon('download')} Esporta backup (JSON)</button>
       <button class="btn" data-act="export-csv">${icon('download')} Esporta spese (CSV per Fogli)</button>
       <button class="btn" data-act="restore-backup">${icon('upload')} Ripristina da backup</button>
     </div>
-    ${pb ? `<div class="notice warn" style="margin-top:12px"><b>Backup letto:</b> ${pb.spese.length} spese, creato ${esc(fmtDateTime(pb.creato_il))} su ${esc(pb.dispositivo || '—')}.
-      Le spese vengono <b>unite</b> a quelle presenti, senza duplicati.
-      <div class="stack" style="margin-top:10px"><button class="btn green" data-act="restore-confirm" data-arch="0">Unisci le spese</button>
-      ${pb.archivio ? '<button class="btn" data-act="restore-confirm" data-arch="1">Unisci le spese e ripristina anche l\'archivio</button>' : ''}
-      <button class="btn ghost" data-act="restore-cancel">Annulla</button></div></div>` : ''}
+    ${backupPanelHTML()}
   </div>
   <p class="muted small">Salva il backup nell'app File (Su iPhone) o inviatelo tra voi. È il paracadute se iOS cancella i dati del sito o se l'icona viene rimossa.</p>
 
@@ -678,6 +708,7 @@ async function fillStorageInfo() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   el.innerHTML = `<dl class="kv">
     <dt>Aperta da</dt><dd>${standalone ? 'Schermata Home (app)' : 'Browser <span class="pill warn">i dati qui sono separati da quelli dell\'icona</span>'}</dd>
+    <dt>Pronta offline</dt><dd>${navigator.serviceWorker?.controller ? '<span class="pill ok">sì</span>' : '<span class="pill warn">no: riapri l\'app con la rete</span>'}</dd>
     <dt>Persistente</dt><dd>${persisted === null ? 'non verificabile' : persisted ? '<span class="pill ok">sì</span>' : '<span class="pill warn">no</span>'}</dd>
     <dt>Usato</dt><dd>${est ? (est.usage / 1024).toFixed(0) + ' kB' : '—'}</dd>
   </dl>
@@ -778,7 +809,18 @@ async function exportBackup() {
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
-  if (ok) { S.settings.ultimo_backup = backup.creato_il; await saveSettings(); toast('Backup esportato'); render(); }
+  if (ok) {
+    // esportazione AVVIATA: non sappiamo se il file è stato davvero salvato finché non lo conferma l'utente
+    S.settings.ultima_esportazione = backup.creato_il; await saveSettings();
+    S.backupDaConfermare = { creato_il: backup.creato_il };
+    render();
+  }
+}
+
+async function confirmBackupSaved(saved) {
+  const b = S.backupDaConfermare; S.backupDaConfermare = null;
+  if (saved && b) { S.settings.ultimo_backup = b.creato_il; await saveSettings(); toast('Backup confermato'); }
+  render();
 }
 
 async function exportCSV() {
@@ -793,26 +835,28 @@ async function onRestoreBackup() {
     const raw = await readJSONFile(file);
     const v = M.validateBackup(raw);
     if (!v.ok) { S.lastImport = { ok: false, errori: v.errori }; S.pendingBackup = null; }
-    else { S.pendingBackup = { ...raw, archivio: v.archivio }; S.lastImport = null; }
+    else { S.pendingBackup = v; S.lastImport = null; }
   } catch (e) { S.lastImport = { ok: false, errori: [e.message] }; S.pendingBackup = null; }
   render();
 }
 
 async function confirmRestore(withArch) {
   const pb = S.pendingBackup; if (!pb) return;
+  const useArch = !!pb.archivio && (withArch || !S.arch);
+  if (!S.arch && !pb.archivio) { S.lastImport = { ok: false, errori: ['Il backup non contiene un archivio di viaggio: importa prima un archivio.'] }; S.pendingBackup = null; return render(); }
   try {
-    const r = await db.speseMerge(pb.spese);
-    if (withArch && pb.archivio) await importArchive(pb.archivio, 'Ripristino backup', 'Backup ' + fmtDateTime(pb.creato_il));
-    if (Array.isArray(pb.frasi_personali)) {
-      const ids = new Set(S.frasiMie.map(f => f.id));
-      S.frasiMie = [...S.frasiMie, ...pb.frasi_personali.filter(f => f && f.id && !ids.has(f.id))];
-      await db.kvSet('frasi_personali', S.frasiMie);
-    }
-    if (pb.impostazioni?.cambi_manuali && !S.settings.cambi_manuali) { S.settings.cambi_manuali = pb.impostazioni.cambi_manuali; await saveSettings(); }
+    const meta = useArch ? { importato_il: nowISO(), origine: 'Ripristino backup', nome: 'Backup ' + fmtDateTime(pb.creato_il) } : null;
+    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
+    // ricarico tutto dallo stato salvato: è la verità
+    S.settings = (await db.kvGet('impostazioni')) || S.settings;
+    S.frasiMie = (await db.kvGet('frasi_personali')) || [];
     S.spese = await db.speseAll();
-    S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti.`, avvisi: [] };
-  } catch (e) { S.lastImport = { ok: false, errori: ['Ripristino non riuscito: ' + (e.message || e)] }; }
-  S.pendingBackup = null; render();
+    if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
+    S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
+    requestPersistence();
+  } catch (e) { S.lastImport = { ok: false, errori: ['Ripristino non riuscito, nessun dato modificato: ' + (e.message || e)] }; }
+  S.pendingBackup = null;
+  if (S.arch && location.hash !== '#archivio') location.hash = '#archivio'; else render();
 }
 
 // ---------- eventi ----------
@@ -830,7 +874,7 @@ async function onClick(e) {
     case 'copy':
       try { await navigator.clipboard.writeText(el.dataset.text); toast('Copiato'); } catch { toast('Copia non riuscita'); }
       return;
-    case 'speak': return speak(el.dataset.text, el.dataset.lang || 'zh-CN');
+    case 'speak': return speak(el.dataset.text, M.isValidLang(el.dataset.lang) ? el.dataset.lang : 'zh-CN');
     case 'conv-from': {
       S.convFrom = el.dataset.cur;
       document.querySelectorAll('[data-act="conv-from"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cur === S.convFrom));
@@ -838,22 +882,29 @@ async function onClick(e) {
     }
     case 'rate-edit': {
       const cur = el.dataset.cur, r = rates()[cur];
+      if (cur === 'EUR') return;
       document.getElementById('rate-form').innerHTML = `<div class="card"><h3>Tasso ${esc(cur)} a mano</h3>
         <label class="field"><span>Quanti ${esc(cur)} per 1 EUR</span><input id="rate-val" inputmode="decimal" value="${r.unita_per_1_eur ? String(r.unita_per_1_eur).replace('.', ',') : ''}"></label>
-        <div class="btn-row"><button class="btn green" data-act="rate-save" data-cur="${esc(cur)}">Salva</button>${S.settings.cambi_manuali?.[cur] ? `<button class="btn" data-act="rate-reset" data-cur="${esc(cur)}">Usa quello dell'archivio</button>` : ''}</div></div>`;
+        <div class="btn-row"><button class="btn green" data-act="rate-save" data-cur="${esc(cur)}">Salva</button>${manualRates()[cur] ? `<button class="btn" data-act="rate-reset" data-cur="${esc(cur)}">Usa quello dell'archivio</button>` : ''}</div></div>`;
       document.getElementById('rate-val').focus();
       return;
     }
     case 'rate-save': {
       const v = M.parseAmount(document.getElementById('rate-val').value);
       if (!(v > 0)) return toast('Valore non valido');
-      S.settings.cambi_manuali = { ...(S.settings.cambi_manuali || {}), [el.dataset.cur]: { unita_per_1_eur: v, data: new Date().toISOString().slice(0, 10) } };
+      if (!Number.isFinite(v) || v > 1e6) return toast('Valore non valido');
+      const trip = S.arch.id_viaggio, all = { ...(S.settings.cambi_manuali || {}) };
+      all[trip] = { ...(all[trip] || {}), [el.dataset.cur]: { unita_per_1_eur: v, data: M.todayIn(S.arch.fuso_orario) } };
+      S.settings.cambi_manuali = all;
       await saveSettings(); toast('Tasso salvato su questo telefono'); return render();
     }
     case 'rate-reset': {
-      delete S.settings.cambi_manuali[el.dataset.cur]; await saveSettings(); return render();
+      const trip = S.arch.id_viaggio;
+      if (S.settings.cambi_manuali?.[trip]) delete S.settings.cambi_manuali[trip][el.dataset.cur];
+      await saveSettings(); return render();
     }
     case 'form-chip': {
+      S.formDirty = true;
       S.form[el.dataset.field] = el.dataset.val;
       document.querySelectorAll(`[data-act="form-chip"][data-field="${el.dataset.field}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.val === el.dataset.val));
       return updateSpesaPreview();
@@ -863,9 +914,11 @@ async function onClick(e) {
     case 'my-phrase-save': return savePhrase();
     case 'my-phrase-del': return deletePhrase(el.dataset.id);
     case 'my-phrase': return showTranslation(S.frasiMie.find(f => f.id === el.dataset.id));
-    case 'save-spesa': return saveSpesa();
+    case 'save-spesa': return saveSpesa(el);
     case 'delete-spesa': return deleteSpesa(el);
     case 'export-backup': return exportBackup();
+    case 'backup-saved': return confirmBackupSaved(true);
+    case 'backup-not-saved': return confirmBackupSaved(false);
     case 'export-csv': return exportCSV();
     case 'restore-backup': return onRestoreBackup();
     case 'restore-confirm': return confirmRestore(el.dataset.arch === '1');
@@ -885,14 +938,16 @@ async function onClick(e) {
       await saveSettings(); toast('Impostazioni salvate'); return render();
     }
     case 'clear-date': S.settings.data_simulata = ''; await saveSettings(); toast('Data reale'); return render();
-    case 'sw-update': S.waitingSW && S.waitingSW.postMessage('skipWaiting'); return;
+    case 'sw-update':
+      if (location.hash.startsWith('#spesa') && S.formDirty) return toast('Salva o annulla la spesa prima di aggiornare l\'app');
+      S.updateRequested = true; S.waitingSW && S.waitingSW.postMessage('skipWaiting'); return;
   }
 }
 
 function onInput(e) {
   const t = e.target;
   if (t.id === 'conv-amt') { S.convAmt = t.value; return updateConverter(); }
-  if (t.dataset.field && S.form) { S.form[t.dataset.field] = t.value; if (t.dataset.field === 'importo_originale') updateSpesaPreview(); }
+  if (t.dataset.field && S.form) { S.formDirty = true; S.form[t.dataset.field] = t.value; if (t.dataset.field === 'importo_originale') updateSpesaPreview(); }
 }
 function onChange(e) { onInput(e); }
 

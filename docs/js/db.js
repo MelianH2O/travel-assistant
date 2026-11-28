@@ -117,3 +117,45 @@ export function speseMerge(list) {
     }
   }).then(() => ({ added, updated, kept }));
 }
+
+// Ripristino completo in UNA transazione su entrambi gli store:
+// o va tutto a buon fine, o non cambia nulla.
+// payload: { spese[], frasi[], cambi_manuali{}, archivio?, archivio_meta?, impostazioniBase{} }
+export function restoreAll(payload) {
+  const esito = { added: 0, updated: 0, kept: 0, frasiAggiunte: 0 };
+  return tx(['kv', 'spese'], 'readwrite', t => {
+    const st = t.objectStore('spese');
+    const kv = t.objectStore('kv');
+    for (const s of payload.spese) {
+      st.get(s.id).onsuccess = e => {
+        const cur = e.target.result;
+        if (!cur) { st.put(s); esito.added++; }
+        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); esito.updated++; }
+        else esito.kept++;
+      };
+    }
+    kv.get('frasi_personali').onsuccess = e => {
+      const cur = Array.isArray(e.target.result) ? e.target.result : [];
+      const ids = new Set(cur.map(f => f.id));
+      const nuove = payload.frasi.filter(f => !ids.has(f.id));
+      esito.frasiAggiunte = nuove.length;
+      kv.put([...cur, ...nuove], 'frasi_personali');
+    };
+    kv.get('impostazioni').onsuccess = e => {
+      const imp = e.target.result || payload.impostazioniBase || {};
+      const cm = { ...(imp.cambi_manuali || {}) };
+      for (const [trip, rates] of Object.entries(payload.cambi_manuali || {})) cm[trip] = { ...rates, ...(cm[trip] || {}) };
+      kv.put({ ...imp, cambi_manuali: cm }, 'impostazioni');
+    };
+    if (payload.archivio) {
+      kv.get('archivio').onsuccess = e1 => {
+        const cur = e1.target.result;
+        kv.get('archivio_meta').onsuccess = e2 => {
+          if (cur) { kv.put(cur, 'archivio_precedente'); kv.put(e2.target.result || null, 'archivio_precedente_meta'); }
+          kv.put(payload.archivio, 'archivio');
+          kv.put(payload.archivio_meta, 'archivio_meta');
+        };
+      };
+    }
+  }).then(() => esito);
+}

@@ -1,4 +1,4 @@
-# Travel Assistant — 0.2.0
+# Travel Assistant — 0.3.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,3 +117,17 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## Consolidamento 0.3.0
+
+- **Ripristino su telefono nuovo** direttamente dalla schermata iniziale ("Ripristina da backup" → "Ripristina tutto"). Il ripristino è una sola transazione: o va tutto a buon fine o non cambia nulla.
+- **File importati trattati come non fidati**: si tengono solo i campi noti, convertiti in testo; link ammessi solo `https:`, `shortcuts:`, `tel:`, `mailto:`; codici lingua validati; date verificate come date reali; cambi con EUR = 1, nessuna valuta doppia, nessun valore non finito.
+- **Tassi manuali legati al viaggio** (`id_viaggio`): un tasso inserito a mano vale solo per quel viaggio e finché l'archivio non porta un tasso con data uguale o più recente. I tassi manuali della 0.2 vengono assegnati al viaggio attivo al momento dell'aggiornamento.
+- **Backup confermato**: esportare apre il salvataggio, ma il backup conta solo dopo "Sì, salvato".
+- **Spese**: un solo salvataggio anche con tocchi ripetuti (identificativo fissato all'apertura del modulo).
+- **Modalità tassista**: avviso rosso se l'indirizzo non è marcato come verificato.
+- **CSV**: i testi che inizierebbero con `= + - @` vengono neutralizzati per Excel/Fogli.
+- **Aggiornamenti**: l'app si ricarica solo quando tocchi "Aggiorna", e non se stai compilando una spesa non salvata. In Archivio e backup c'è "Pronta offline: sì/no".
+- **Controllo prima della pubblicazione**: `node tools/verifica-pubblicazione.mjs` blocca backup, archivi non dimostrativi, CSV/PDF, email, numeri lunghi (codici prenotazione), PIN e termini privati, anche in file rinominati. Il workflow `.github/workflows/pages.yml` pubblica il sito solo se il controllo passa: per attivarlo, in Settings › Pages la Source deve essere **GitHub Actions**. I termini privati (es. cognomi, codici) si mettono nel secret `TERMINI_PRIVATI`, mai nel codice.
+
+Limite: il controllo protegge il **sito pubblicato**; il repository resta pubblico, quindi un file con dati reali committato per errore sarebbe comunque visibile nel repository. Per questo il controllo va eseguito anche prima di ogni commit.

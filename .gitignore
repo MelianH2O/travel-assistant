@@ -4,3 +4,4 @@ backup-*.json
 spese-*.csv
 *.local.json
 .DS_Store
+.termini-privati
