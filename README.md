@@ -1,4 +1,4 @@
-# Travel Assistant — MVP 0.1.0
+# Travel Assistant — 0.2.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -87,3 +87,22 @@ Annota per ogni punto: OK / KO / comportamento diverso.
 - **Fase 1 (questa):** MVP con demo, collaudo su iPhone.
 - **Fase 2:** Apps Script che genera `viaggio.json` dal foglio (con le validazioni già presenti nell'app), percorso Drive → File → Importa; aggiornamento tassi online con fonte e data; documenti PDF importati nella PWA e consultabili offline (da verificare su iOS) oppure aperti via Comandi Rapidi; foto ricevute.
 - **Fase 3:** sincronizzazione spese verso la scheda SPESE (upsert per `id_spesa`, eliminazioni comprese) oppure, più semplice, CSV da incollare; schema 1.1 con nomi di campo neutri (`nome_locale` invece di `nome_cinese`) per i viaggi futuri.
+
+## Traduttore (0.2.0)
+
+La traduzione la fa il Comando Rapido, con l'azione Apple "Traduci testo": nessuna chiave API, nessun servizio a pagamento, e **funziona anche offline se le lingue sono scaricate** nell'app Traduci (da collaudare).
+La PWA non può ricevere direttamente il risultato da Comandi Rapidi (sandbox), quindi lo scambio passa dagli appunti:
+
+1. In Frasario scrivi la frase e tocca **Traduci**: si apre il comando con il testo già passato (`shortcuts://run-shortcut?name=…&input=text&text=…`).
+2. Il comando traduce, **copia la traduzione** e te la mostra.
+3. Torni all'app, tocchi **Incolla traduzione** (iOS chiede il permesso di incollare): la vedi a tutto schermo, puoi farla pronunciare e **salvarla in "Le mie frasi"**. Le frasi salvate restano sul telefono e finiscono nei backup.
+
+Il nome del comando sta nell'archivio (`"traduttore": {"comando": "Traduci viaggio", "etichetta_origine": "Italiano", "bcp47": "zh-CN"}`), non nel codice.
+
+Comando da creare (anche con la generazione in linguaggio naturale), nome esatto **Traduci viaggio**:
+- riceve testo in input; se non arriva nulla, chiede di scrivere il testo;
+- Traduci testo: da Italiano a Cinese (mandarino, semplificato);
+- Copia negli appunti il risultato;
+- Mostra il risultato.
+
+Per tradurre una risposta in cinese verso l'italiano, o per dialogare, l'app Traduci di Apple in modalità Conversazione è più adatta: non ha senso rifarla.

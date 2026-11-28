@@ -179,3 +179,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue); outl
 .spesa-amt { font-weight: 600; text-align: right; white-space: nowrap; }
 .del { text-decoration: line-through; opacity: .5; }
 hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+details.more { margin-bottom: 14px; }
+details.more > summary { cursor: pointer; color: var(--blue); font-weight: 600; padding: 8px 4px 12px; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }

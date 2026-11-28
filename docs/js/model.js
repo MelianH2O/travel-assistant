@@ -114,6 +114,8 @@ export function validateArchive(raw) {
     categorie_spesa: Array.isArray(raw.categorie_spesa) && raw.categorie_spesa.length ? raw.categorie_spesa.map(str) : null,
     metodi_pagamento: Array.isArray(raw.metodi_pagamento) && raw.metodi_pagamento.length ? raw.metodi_pagamento.map(str) : null,
     dimostrativo: raw.dimostrativo === true,
+    traduttore: raw.traduttore && typeof raw.traduttore === 'object' ? { comando: str(raw.traduttore.comando), etichetta_origine: str(raw.traduttore.etichetta_origine), bcp47: str(raw.traduttore.bcp47) } : null,
+    lingue: Array.isArray(raw.lingue) ? raw.lingue : null,
   };
   return { ok: true, errori, avvisi, archivio };
 }

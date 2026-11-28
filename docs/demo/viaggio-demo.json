@@ -374,5 +374,10 @@
    "url": "shortcuts://",
    "descrizione": "Apre solo l'app"
   }
- ]
+ ],
+ "traduttore": {
+  "comando": "Traduci viaggio",
+  "etichetta_origine": "Italiano",
+  "bcp47": "zh-CN"
+ }
 }

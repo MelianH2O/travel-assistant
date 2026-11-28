@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -44,6 +44,7 @@ async function init() {
     S.meta = (await db.kvGet('archivio_meta')) || null;
     S.prevMeta = (await db.kvGet('archivio_precedente_meta')) || null;
     S.spese = await db.speseAll();
+    S.frasiMie = (await db.kvGet('frasi_personali')) || [];
   } catch (e) {
     $view.innerHTML = `<div class="notice err"><b>Archivio locale non accessibile.</b><br>${esc(e.message || e)}</div>`;
     return;
@@ -78,6 +79,7 @@ function registerSW() {
 function render() {
   const [route, arg, arg2] = location.hash.slice(1).split('/').map(decodeURIComponent);
   const tabbar = document.querySelector('.tabbar');
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (!S.arch) { tabbar.hidden = true; $view.innerHTML = viewWelcome(); return; }
   tabbar.hidden = false;
   const r = route || 'oggi';
@@ -367,9 +369,12 @@ function viewSpesaForm(id) {
   };
   const chips = (field, arr) => `<div class="chips">${arr.map(v => `<button class="chip green" data-act="form-chip" data-field="${field}" data-val="${esc(v)}" aria-pressed="${f[field] === v}">${esc(v)}</button>`).join('')}</div>`;
   return `
-  <a href="#soldi/spese" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Spese</a>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+    <a href="#soldi/spese" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Spese</a>
+    ${existing ? `<button class="btn" data-act="delete-spesa" style="width:auto;min-height:40px;color:var(--red)">Elimina</button>` : ''}
+  </div>
   <h1 style="margin-bottom:16px">${existing ? 'Modifica spesa' : 'Nuova spesa'}</h1>
-  <label class="field"><span>Importo</span><input id="f-importo" data-field="importo_originale" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(existing ? String(f.importo_originale).replace('.', ',') : '')}"></label>
+  <label class="field"><span>Importo</span><input id="f-importo" data-field="importo_originale" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(existing ? Number(f.importo_originale).toFixed(2).replace('.', ',') : '')}"></label>
   <div class="field"><span class="muted small" style="margin:0 4px 6px;display:block">Valuta</span>${chips('valuta', Object.keys(r))}</div>
   <p class="muted small" id="f-preview" style="margin:-4px 4px 14px"></p>
   <div class="field"><span class="muted small" style="margin:0 4px 6px;display:block">Categoria</span>${chips('categoria', cats)}</div>
@@ -383,12 +388,12 @@ function viewSpesaForm(id) {
     <label class="field"><span>Ora</span><input type="time" data-field="ora_locale" value="${esc(f.ora_locale)}"></label>
   </div>
   <label class="field"><span>Località</span><input data-field="localita" value="${esc(f.localita)}" autocomplete="off"></label>
+  <details class="more" ${f.riferimento_prenotazione || f.note ? 'open' : ''}><summary>Riferimento e note</summary>
   <label class="field"><span>Riferimento prenotazione</span><input data-field="riferimento_prenotazione" value="${esc(f.riferimento_prenotazione || '')}" placeholder="Facoltativo" autocomplete="off"></label>
-  <label class="field"><span>Note</span><textarea data-field="note">${esc(f.note || '')}</textarea></label>
+  <label class="field"><span>Note</span><textarea data-field="note">${esc(f.note || '')}</textarea></label></details>
   <div id="f-error"></div>
   <button class="btn green" data-act="save-spesa">${icon('check')} Salva spesa</button>
-  ${existing ? `<button class="btn" data-act="delete-spesa" style="margin-top:10px;color:var(--red)">Elimina</button>
-    <p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))} su ${esc(existing.dispositivo || '—')}. Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.</p>` : ''}`;
+  ${existing ? `<p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))} su ${esc(existing.dispositivo || '—')}. Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.</p>` : ''}`;
 }
 
 function updateSpesaPreview() {
@@ -432,7 +437,7 @@ async function saveSpesa() {
 }
 
 async function deleteSpesa(btn) {
-  if (S.deleteArmed !== S.form.id) { S.deleteArmed = S.form.id; btn.textContent = 'Tocca di nuovo per confermare'; btn.className = 'btn red'; return; }
+  if (S.deleteArmed !== S.form.id) { S.deleteArmed = S.form.id; btn.textContent = 'Conferma eliminazione'; btn.className = 'btn red'; btn.style.color = '#fff'; return; }
   const s = { ...S.spese.find(x => x.id === S.form.id), eliminata: true, modificata_il: nowISO() };
   await db.spesaPut(s); // eliminazione "soft": resta traccia per la futura sincronizzazione
   S.spese[S.spese.findIndex(x => x.id === s.id)] = s;
@@ -474,7 +479,10 @@ function viewFrasi() {
   return `
   <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
   <div class="eyebrow c-violet">Strumenti</div><h1 style="margin-bottom:6px">Frasario</h1>
-  <p class="muted small">Tocca una frase per mostrarla a schermo intero.</p>
+  ${viewTraduttore()}
+  ${S.frasiMie.length ? `<h2>Le mie frasi</h2><div class="card tight">${S.frasiMie.map(f => `
+    <button class="row" data-act="my-phrase" data-id="${esc(f.id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh" style="font-size:20px">${esc(f.traduzione)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>` : ''}
+  <p class="muted small" style="margin-top:14px">Tocca una frase per mostrarla a schermo intero.</p>
   ${cats.map(c => `<h2>${esc(c)}</h2><div class="card tight">${fr.filter(f => (f.categoria || 'Varie') === c).map(f => `
     <button class="row" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh" lang="${L[0].html || ''}" style="font-size:20px">${esc(f[L[0].campo] || '')}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>`).join('') || '<div class="empty">Nessuna frase nell\'archivio.</div>'}`;
 }
@@ -511,6 +519,77 @@ function speak(text, lang) {
   u.lang = lang; u.rate = 0.85; if (v) u.voice = v;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
   msg.textContent = v ? `Voce: ${v.name} (${v.lang})${v.localService ? ' · locale' : ''}` : `Nessuna voce ${lang} trovata: se non senti nulla, scarica una voce cinese in Impostazioni › Accessibilità › Contenuto letto.`;
+}
+
+function traduttoreCfg() {
+  const t = S.arch.traduttore;
+  return t && t.comando ? t : null;
+}
+
+function viewTraduttore() {
+  const t = traduttoreCfg();
+  if (!t) return `<div class="card"><h3>Traduttore</h3><p class="muted small">Non configurato: l'archivio non indica il nome del Comando Rapido da usare ("traduttore").</p></div>`;
+  return `<div class="card">
+    <h3>Traduci una frase</h3>
+    <label class="field" style="margin:8px 0 10px"><span>${esc(t.etichetta_origine || 'Testo da tradurre')}</span>
+      <textarea id="tr-text" placeholder="Scrivi qui…" style="min-height:70px">${esc(S.settings.tr_ultimo || '')}</textarea></label>
+    <div class="btn-row" style="margin-top:0">
+      <button class="btn violet" data-act="tr-run">${icon('speech')} Traduci</button>
+      <button class="btn" data-act="tr-paste">${icon('copy')} Incolla traduzione</button>
+    </div>
+    <p class="muted small" style="margin-top:10px">"Traduci" apre il comando "${esc(t.comando)}", che copia la traduzione. Tornata qui, tocca "Incolla traduzione" per vederla grande e salvarla.</p>
+  </div>`;
+}
+
+async function runTranslate() {
+  const t = traduttoreCfg();
+  const text = (document.getElementById('tr-text').value || '').trim();
+  if (!text) return toast('Scrivi prima una frase');
+  S.settings.tr_ultimo = text; await saveSettings();
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(t.comando) + '&input=text&text=' + encodeURIComponent(text);
+}
+
+async function pasteTranslation() {
+  let tr = '';
+  try { tr = (await navigator.clipboard.readText() || '').trim(); } catch { return toast('Non riesco a leggere gli appunti: consenti "Incolla" quando iOS lo chiede'); }
+  if (!tr) return toast('Gli appunti sono vuoti');
+  const it = (document.getElementById('tr-text')?.value || S.settings.tr_ultimo || '').trim();
+  if (tr === it) return toast('Negli appunti c\'è ancora il testo originale: il comando non ha copiato la traduzione');
+  showTranslation({ id: null, italiano: it, traduzione: tr });
+}
+
+function showTranslation(f) {
+  const t = traduttoreCfg() || {};
+  const o = document.getElementById('overlay');
+  o.className = 'overlay';
+  o.innerHTML = `
+    <button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
+    <div class="phrase-main zh">${esc(f.traduzione)}</div>
+    <div class="phrase-it">${esc(f.italiano)}</div>
+    <p style="font-size:14px;color:#777;margin-top:10px">Traduzione automatica: verificala per cose importanti (allergie, indirizzi, salute).</p>
+    <div class="tools">
+      <button data-act="copy" data-text="${esc(f.traduzione)}">Copia</button>
+      <button data-act="speak" data-text="${esc(f.traduzione)}" data-lang="${esc(t.bcp47 || 'zh-CN')}">Pronuncia</button>
+      ${f.id ? `<button data-act="my-phrase-del" data-id="${esc(f.id)}">Elimina</button>` : `<button data-act="my-phrase-save">Salva</button>`}
+    </div>
+    <p id="speak-msg" style="font-size:14px;color:#666;margin-top:10px"></p>`;
+  S.pendingPhrase = f;
+  o.hidden = false;
+  requestWakeLock();
+}
+
+async function savePhrase() {
+  const f = S.pendingPhrase; if (!f) return;
+  const rec = { id: uuid(), italiano: f.italiano, traduzione: f.traduzione, creata_il: nowISO(), id_viaggio: S.arch.id_viaggio };
+  S.frasiMie = [rec, ...S.frasiMie];
+  await db.kvSet('frasi_personali', S.frasiMie);
+  closeOverlay(); toast('Salvata in "Le mie frasi"'); render();
+}
+
+async function deletePhrase(id) {
+  S.frasiMie = S.frasiMie.filter(f => f.id !== id);
+  await db.kvSet('frasi_personali', S.frasiMie);
+  closeOverlay(); toast('Frase eliminata'); render();
 }
 
 function viewStrumenti() {
@@ -565,6 +644,7 @@ function viewArchivio() {
   </dl>
   <div class="stack" style="margin-top:14px">
     <button class="btn primary" data-act="import-archive">${icon('upload')} Importa archivio aggiornato</button>
+    ${a.dimostrativo ? `<button class="btn" data-act="load-demo">Ricarica i dati dimostrativi dell'app</button>` : ''}
     ${S.prevMeta ? `<button class="btn" data-act="restore-prev">Torna all'archivio precedente</button><p class="muted small">Precedente: ${esc(S.prevMeta.nome || '')} importato ${esc(fmtDateTime(S.prevMeta.importato_il))}</p>` : ''}
   </div></div>
   <p class="muted small">L'import sostituisce solo itinerario, hotel, frasi, contatti e cambi. Le spese registrate restano sempre.</p>
@@ -694,7 +774,7 @@ async function exportBackup() {
   const backup = {
     tipo: 'backup', app: 'travel-assistant', versione_backup: 1, versione_app: APP_VERSION, creato_il: nowISO(),
     dispositivo: S.settings.dispositivo, device_id: S.settings.device_id,
-    archivio: S.arch, archivio_meta: S.meta, spese: S.spese,
+    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie,
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
@@ -723,6 +803,11 @@ async function confirmRestore(withArch) {
   try {
     const r = await db.speseMerge(pb.spese);
     if (withArch && pb.archivio) await importArchive(pb.archivio, 'Ripristino backup', 'Backup ' + fmtDateTime(pb.creato_il));
+    if (Array.isArray(pb.frasi_personali)) {
+      const ids = new Set(S.frasiMie.map(f => f.id));
+      S.frasiMie = [...S.frasiMie, ...pb.frasi_personali.filter(f => f && f.id && !ids.has(f.id))];
+      await db.kvSet('frasi_personali', S.frasiMie);
+    }
     if (pb.impostazioni?.cambi_manuali && !S.settings.cambi_manuali) { S.settings.cambi_manuali = pb.impostazioni.cambi_manuali; await saveSettings(); }
     S.spese = await db.speseAll();
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti.`, avvisi: [] };
@@ -773,6 +858,11 @@ async function onClick(e) {
       document.querySelectorAll(`[data-act="form-chip"][data-field="${el.dataset.field}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.val === el.dataset.val));
       return updateSpesaPreview();
     }
+    case 'tr-run': return runTranslate();
+    case 'tr-paste': return pasteTranslation();
+    case 'my-phrase-save': return savePhrase();
+    case 'my-phrase-del': return deletePhrase(el.dataset.id);
+    case 'my-phrase': return showTranslation(S.frasiMie.find(f => f.id === el.dataset.id));
     case 'save-spesa': return saveSpesa();
     case 'delete-spesa': return deleteSpesa(el);
     case 'export-backup': return exportBackup();
