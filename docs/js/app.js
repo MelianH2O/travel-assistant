@@ -692,7 +692,7 @@ function viewImpostazioni() {
   return `
   <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
   <h1 style="margin-bottom:14px">Impostazioni</h1>
-  <label class="field"><span>Nome di questo telefono (compare sulle spese)</span><input id="set-device" value="${esc(S.settings.dispositivo || '')}" placeholder="es. Giulia" autocomplete="off"></label>
+  <label class="field"><span>Nome di questo telefono (compare sulle spese)</span><input id="set-device" value="${esc(S.settings.dispositivo || '')}" placeholder="es. Telefono 1" autocomplete="off"></label>
   <label class="field"><span>Data simulata (solo per collaudo)</span><input id="set-date" type="date" value="${esc(S.settings.data_simulata || '')}"></label>
   <div class="btn-row"><button class="btn primary" data-act="save-settings">Salva</button><button class="btn" data-act="clear-date">Usa la data reale</button></div>
   <h2>Informazioni</h2>

@@ -46,7 +46,7 @@ ripristino del backup su un "telefono nuovo"; secondo ripristino senza duplicati
 | Dati del browser ≠ dati dell'icona | Molto probabile | Su iOS l'app installata ha uno spazio separato da Safari. Il collaudo va fatto **dall'icona**, non da Safari. |
 | Rimuovere l'icona cancella i dati | Molto probabile | Prima di rimuoverla o reinstallarla: esporta un backup. |
 | Cancellazione dopo 7 giorni di non uso (ITP) | WebKit dichiara che le app sulla schermata Home ne sono escluse | Resta il rischio di sgombero in caso di spazio esaurito. L'app chiede l'archiviazione persistente e ne mostra l'esito. |
-| PWA e Comandi Rapidi non condividono file | Certo (sandbox) | La PWA non può leggere da sola `Su iPhone/CINA 2026-2027/Dati`. Lo scambio avviene con il selettore file (import) e il foglio di condivisione (export). |
+| PWA e Comandi Rapidi non condividono file | Certo (sandbox) | La PWA non può leggere da sola la cartella dei dati nell'app File. Lo scambio avviene con il selettore file (import) e il foglio di condivisione (export). |
 | Aprire un Comando Rapido dalla PWA (`shortcuts://run-shortcut?name=…`) | Da collaudare | Funziona da Safari; dalla PWA installata è plausibile ma non garantito. Non c'è ritorno automatico alla PWA. |
 | Aprire la PWA da un Comando Rapido | Probabilmente no | "Apri URL" apre Safari, non l'icona installata (con dati separati). |
 | Condivisione/salvataggio file (backup) | Supportato da iOS 15 | Usa il foglio di condivisione: "Salva in File", AirDrop, Messaggi. |
@@ -62,7 +62,7 @@ e gli aggiornamenti durante il viaggio sono "quando capita" (Macao, VPN, eSIM).
 ## Due telefoni
 
 Ogni iPhone ha il suo archivio e le sue spese. Le spese hanno un identificativo unico e il nome del telefono:
-Simone esporta un backup, lo manda con AirDrop, Giulia fa "Ripristina da backup" e le spese si **uniscono** senza duplicati. Funziona già in questo MVP.
+Il secondo telefono esporta un backup e lo manda con AirDrop; sul primo si fa "Ripristina da backup" e le spese si **uniscono** senza duplicati. Funziona già in questo MVP.
 
 ## Collaudo su iPhone (dopo la pubblicazione)
 
@@ -75,7 +75,7 @@ Simone esporta un backup, lo manda con AirDrop, Giulia fa "Ripristina da backup"
 7. Nuova spesa: 35,50 CNY → Salva. Chiudi l'app dal multitasking, riaprila: la spesa c'è.
 8. Archivio e backup → Importa → `viaggio-demo-v2.json` (salvalo prima in File). Il programma mostra "[VERSIONE 2]", la spesa resta.
 9. Importa `test-json-rotto.json` e `test-struttura-errata.json`: devono essere rifiutati, nulla cambia.
-10. Esporta backup → Salva in File. Elimina la spesa, poi "Ripristina da backup": la spesa NON torna (l'eliminazione è più recente: comportamento voluto). Per verificare il ripristino completo: Simone installa l'app, carica la demo, ripristina il tuo backup.
+10. Esporta backup → Salva in File. Elimina la spesa, poi "Ripristina da backup": la spesa NON torna (l'eliminazione è più recente: comportamento voluto). Per verificare il ripristino completo: un secondo telefono installa l'app, carica la demo, ripristina il tuo backup.
 11. Altro → Comandi Rapidi e app → "Controllo IP": si deve aprire Comandi Rapidi ed eseguire il comando.
 12. Altro → Frasario → una frase → Pronuncia.
 13. Archivio e backup → in fondo "Spazio locale": annota se "Persistente" è sì o no.
@@ -106,3 +106,14 @@ Comando da creare (anche con la generazione in linguaggio naturale), nome esatto
 - Mostra il risultato.
 
 Per tradurre una risposta in cinese verso l'italiano, o per dialogare, l'app Traduci di Apple in modalità Conversazione è più adatta: non ha senso rifarla.
+
+## Fase 2: export dal foglio Google
+
+`apps-script/Codice.gs` è uno script da incollare nel foglio (Estensioni › Apps Script). Aggiunge il menu **Travel Assistant** con due voci:
+- **Controlla i dati**: elenca errori bloccanti e campi da completare, non scrive nulla;
+- **Esporta l'archivio per l'app**: se non ci sono errori, aggiorna `viaggio.json` nella cartella Drive del foglio (sempre lo stesso file, privato). Se ci sono errori non scrive nulla e resta valido l'ultimo file buono.
+
+Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG, errori `#REF!` compresi) e applica le stesse validazioni dell'app, più controlli di coerenza (hotel che non coprono la notte, buchi nel calendario, contatti senza numero).
+La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
+
+Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
