@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'); const path = require('path'); const { execSync } = require('child_process');
 const L = require('./lib.cjs');
+const { fillDescr } = L;
 const URL = process.env.TA_SW_URL || 'http://localhost:8767/'; const T = L.WORK; const SITE = path.join(T, 'site');
 const VERS = fs.readFileSync(path.join(L.REPO, 'docs/js/app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
 const out = []; const check = (n, ok, d = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? '  — ' + d : ''}`);
@@ -26,7 +27,7 @@ async function waitBanner(p) {
   let p = c.pages()[0]; const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(URL); await p.click('[data-act="load-demo"]'); await p.waitForSelector('.eyebrow');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(500);
-  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '20'); await p.fill('[data-field="descrizione"]', 'prima-update'); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400);
+  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '20'); await fillDescr(p, 'prima-update'); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400);
   await p.goto(URL + '#soldi/converti'); await p.click('[data-act="rate-edit"][data-cur="CNY"]'); await p.fill('#rate-val', '8,5'); await p.click('[data-act="rate-save"]'); await p.waitForTimeout(300);
   await p.goto(URL + '#archivio'); await Promise.all([p.waitForEvent('download'), p.click('[data-act="export-backup"]')]); await p.waitForTimeout(400);
   const old = await idb(p, 'kv', 'impostazioni');
@@ -41,7 +42,7 @@ async function waitBanner(p) {
   check('A tasso manuale 0.2 migrato sotto il viaggio demo', imp.cambi_manuali?.demo?.CNY?.unita_per_1_eur === 8.5, JSON.stringify(imp.cambi_manuali));
   // B: 0.3.0 -> 0.3.0b, aggiornamento durante una spesa
   execSync(`sed -i "s/const CACHE = '\\([^']*\\)'/const CACHE = '\\1-b'/" ${SITE}/sw.js`);
-  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '33'); await p.fill('[data-field="descrizione"]', 'durante-update');
+  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '33'); await fillDescr(p, 'durante-update');
   let shown = false;
   for (let i = 0; i < 15 && !shown; i++) { await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await p.waitForTimeout(700); shown = await p.locator('#banner:not([hidden])').count() > 0; }
   check('B banner compare anche mentre si compila una spesa', shown);

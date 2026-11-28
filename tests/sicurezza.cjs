@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'); const path = require('path'); const { execSync } = require('child_process');
 const L = require('./lib.cjs');
+const { fillDescr } = L;
 const URL = L.URL; const T = L.WORK; const F = L.fixtures();
 const out = []; const check = (n, ok, d = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? '  — ' + d : ''}`);
 const dev = L.device();
@@ -10,6 +11,7 @@ const idb = (p, store, key) => p.evaluate(([store, key]) => new Promise(r => { c
 async function ctx(name, url = URL) {
   const dir = path.join(T, name); fs.rmSync(dir, { recursive: true, force: true });
   const c = await chromium.launchPersistentContext(dir, { ...dev, acceptDownloads: true });
+  await L.fixClock(c);
   const p = c.pages()[0]; const errs = []; p.on('pageerror', e => errs.push(e.message));
   return { c, p, errs };
 }
@@ -62,12 +64,12 @@ async function ctx(name, url = URL) {
   imp = await idb(p, 'kv', 'impostazioni');
   check('R4 backup confermato registrato', imp.ultimo_backup === imp.ultima_esportazione);
   // R5
-  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '12'); await p.fill('[data-field="descrizione"]', 'doppio');
+  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '12'); await fillDescr(p, 'doppio');
   await p.evaluate(() => { const b = document.querySelector('[data-act="save-spesa"]'); b.click(); b.click(); b.click(); });
   await p.waitForTimeout(800);
   check('R5 tre tocchi = una spesa', (await idb(p, 'spese')).filter(s => s.descrizione === 'doppio').length === 1);
   // R9
-  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '1'); await p.fill('[data-field="descrizione"]', '=HYPERLINK("http://x","y")'); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(500);
+  await p.goto(URL + '#spesa/nuova'); await p.fill('#f-importo', '1'); await fillDescr(p, '=HYPERLINK("http://x","y")'); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(500);
   await p.goto(URL + '#archivio');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="export-csv"]')]);
   const csvp = path.join(T, 'n.csv'); await dl.saveAs(csvp);

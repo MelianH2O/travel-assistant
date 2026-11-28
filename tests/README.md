@@ -5,8 +5,11 @@
 1. `tools/verifica-pubblicazione.mjs`: nessun dato reale o backup nel repository.
 2. `regressione.cjs`: le funzioni collaudate su iPhone (offline, riapertura, tassista, convertitore, spese, import, JSON non validi, backup, CSV, traduttore, frasi personali).
 3. `sicurezza.cjs`: i rilievi della revisione della 0.2.1 (import malevoli, cambi, backup, doppio salvataggio, CSV, controllo pre-pubblicazione).
-4. `service-worker.cjs`: aggiornamento reale dalla 0.2.1 alla versione corrente con dati presenti, aggiornamento durante una spesa, installazione fallita.
+4. `ux.cjs`: nuova home (prossima attività, "Fatto", giornata libera, trasferimenti, prima e dopo il viaggio), spesa rapida, backup di "Fatto", archivi 1.0, testo grande.
+5. `service-worker.cjs`: aggiornamento reale dalla 0.2.1 alla versione corrente con dati presenti, aggiornamento durante una spesa, installazione fallita.
 
 I file di prova (archivi malevoli, backup) vengono generati in una cartella temporanea a partire dalla demo: non stanno nel repository.
 Playwright serve solo per i test e non fa parte dell'app.
+I test usano un orologio fisso (28/11/2026, ore 10 a Shanghai), quindi non dipendono dal giorno in cui girano.
+`anteprime.cjs` (fuori dalla suite) salva le schermate della home in chiaro e scuro.
 I test girano su Chromium con profilo iPhone, non su Safari: il collaudo sul telefono resta necessario.

@@ -47,4 +47,14 @@ function fixtures() {
   };
 }
 
-module.exports = { REPO, DEMO, URL, WORK, results, device, chooseFile, idb, fixtures };
+// Dalla 0.4.0 la descrizione sta in "Dettagli facoltativi" (chiuso): lo apre se serve.
+async function fillDescr(p, v) {
+  const sum = p.locator('details.more:not([open]) > summary');
+  if (await sum.count()) await sum.first().click();
+  await p.fill('[data-field="descrizione"]', v);
+}
+// Data e ora fisse nel periodo della demo (giorno 3, ore 10:00 a Shanghai): i test non dipendono dal giorno in cui girano.
+const ORA_DEMO = new Date('2026-11-28T10:00:00+08:00');
+async function fixClock(c) { await c.clock.install({ time: ORA_DEMO }); }
+
+module.exports = { REPO, DEMO, URL, WORK, results, device, chooseFile, idb, fixtures, fillDescr, fixClock, ORA_DEMO };

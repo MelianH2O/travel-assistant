@@ -29,6 +29,15 @@ const P = {
   shortcut: '<path d="M12 3 3.5 7.5 12 12l8.5-4.5z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  map: '<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/><path d="M9 4v14M15 6v14"/>',
+  ticket: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+  circle: '<circle cx="12" cy="12" r="8.5"/>',
+  done: '<circle cx="12" cy="12" r="8.5"/><path d="m8.2 12.3 2.6 2.6 5-5.3"/>',
+  translate: '<path d="M4 5h9M8.5 3v2M6 5c.7 3.2 2.6 5.6 5.5 7"/><path d="M11 5c-.8 3.6-3.2 6.4-6.5 8"/><path d="m12.5 21 4-10 4 10M14 17.5h5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  train: '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10.5h12M9.5 14h.01M14.5 14h.01M8.5 20l1.5-3.5M15.5 20 14 16.5"/>',
+  plane: '<path d="M10.5 13.5 4 11l1.5-1.5 7 .8 4-4.3a1.9 1.9 0 0 1 2.7 2.7l-4.3 4 .8 7L14.2 21l-2.5-6.5L8.5 17.5v2.3L7 21l-1-3-3-1 1.2-1.5h2.3z"/>',
+  cloudoff: '<path d="M3 3l18 18"/><path d="M8 7.3A5 5 0 0 1 16.9 10H17a3.5 3.5 0 0 1 2.4 6"/><path d="M15.5 18H7a4 4 0 0 1-1.3-7.8"/>',
 };
 
 export function icon(name) {

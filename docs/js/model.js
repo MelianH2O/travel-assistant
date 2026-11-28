@@ -3,7 +3,7 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1'];
 export const VERSIONE_BACKUP = 1;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -11,6 +11,11 @@ const RE_VALUTA = /^[A-Z]{3}$/;
 const RE_LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
 const RE_CAMPO = /^[a-z][a-z0-9_]{0,40}$/;
 const PROTOCOLLI = ['https:', 'shortcuts:', 'tel:', 'mailto:'];
+export const FASCE = ['mattina', 'pranzo', 'pomeriggio', 'sera', 'notte', 'giornata'];
+export const TIPI_ATTIVITA = ['volo', 'treno', 'traghetto', 'trasferimento', 'hotel', 'attrazione', 'ristorante', 'escursione', 'evento', 'libero', 'altro'];
+export const STATI_PRENOTAZIONE = ['confermato', 'pagato', 'da confermare', 'da prenotare', 'facoltativo', 'non necessario'];
+export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'altro'];
+const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno'];
 
 const str = v => (v === null || v === undefined || typeof v === 'object') ? '' : String(v).trim();
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -155,8 +160,56 @@ export function validateArchive(raw) {
     if (fids.has(f.frase_id)) errori.push(`Frase "${f.frase_id}" duplicata.`);
     fids.add(f.frase_id);
   });
-  const collegamenti = elenco('collegamenti', ['titolo', 'url', 'descrizione'], 'Collegamento');
-  collegamenti.forEach(l => { if (!safeUrl(l.url)) errori.push(`Collegamento "${l.titolo}": URL non consentito (ammessi: ${PROTOCOLLI.join(' ')}).`); });
+  // Collegamenti 1.1: { collegamento_id, riferimento_tipo, riferimento_id, etichetta, tipo, url, richiede_rete, descrizione }
+  // Compatibile 1.0: { titolo, url, descrizione } = collegamento generico (sezione App).
+  const collegamenti = elenco('collegamenti', ['collegamento_id', 'riferimento_tipo', 'riferimento_id', 'etichetta', 'titolo', 'tipo', 'url', 'richiede_rete', 'descrizione'], 'Collegamento').map((l, i) => {
+    const o = (raw.collegamenti || [])[i];
+    const rr = isObj(o) ? o.richiede_rete : undefined;
+    return {
+      collegamento_id: l.collegamento_id || 'L' + (i + 1), riferimento_tipo: l.riferimento_tipo.toLowerCase(), riferimento_id: l.riferimento_id,
+      etichetta: l.etichetta || l.titolo, titolo: l.etichetta || l.titolo, tipo: (l.tipo || 'altro').toLowerCase(), url: l.url, descrizione: l.descrizione,
+      richiede_rete: rr === true || /^(si|sì|true|vero|1)$/i.test(str(rr)) ? true : (rr === false || /^(no|false|falso|0)$/i.test(str(rr)) ? false : !/^(tel|shortcuts):/i.test(l.url)),
+    };
+  });
+  collegamenti.forEach(l => {
+    if (!safeUrl(l.url)) errori.push(`Collegamento "${l.etichetta}": URL non consentito (ammessi: ${PROTOCOLLI.join(' ')}).`);
+    if (!l.etichetta) errori.push(`Collegamento ${l.collegamento_id}: manca l'etichetta.`);
+    if (l.riferimento_tipo && !RIFERIMENTI.includes(l.riferimento_tipo)) errori.push(`Collegamento "${l.etichetta}": riferimento_tipo "${l.riferimento_tipo}" non valido (ammessi: ${RIFERIMENTI.join(', ')}).`);
+    if (!TIPI_COLLEGAMENTO.includes(l.tipo)) avvisi.push(`Collegamento "${l.etichetta}": tipo "${l.tipo}" sconosciuto, mostrato come generico.`);
+  });
+
+  // Attività strutturate (schema 1.1, facoltative)
+  const attivita = elenco('attivita', ['attivita_id', 'data', 'ora_inizio', 'ora_fine', 'fascia', 'ordine', 'titolo', 'descrizione', 'localita', 'tipo', 'stato_prenotazione', 'documenti', 'nome_locale', 'indirizzo_locale', 'stato_indirizzo'], 'Attività');
+  const aids = new Set();
+  attivita.forEach((a, i) => {
+    const dove = `Attività ${a.attivita_id || i + 1}`;
+    if (!a.attivita_id) errori.push(`${dove}: manca attivita_id.`);
+    else if (aids.has(a.attivita_id)) errori.push(`${dove}: attivita_id duplicato.`);
+    aids.add(a.attivita_id);
+    if (!isValidDate(a.data)) errori.push(`${dove}: data "${a.data}" non valida.`);
+    else if (!date.has(a.data)) avvisi.push(`${dove}: la data ${a.data} non è tra le giornate del viaggio.`);
+    if (!a.titolo) errori.push(`${dove}: manca il titolo.`);
+    for (const f of ['ora_inizio', 'ora_fine']) if (a[f] && !RE_ORA.test(a[f])) errori.push(`${dove}: ${f} "${a[f]}" non valida (HH:MM).`);
+    if (a.ora_inizio && a.ora_fine && a.ora_fine < a.ora_inizio) avvisi.push(`${dove}: ora_fine precedente a ora_inizio.`);
+    a.fascia = a.fascia.toLowerCase();
+    if (a.fascia && !FASCE.includes(a.fascia)) errori.push(`${dove}: fascia "${a.fascia}" non valida (ammesse: ${FASCE.join(', ')}).`);
+    const ord = a.ordine === '' ? null : Number(a.ordine);
+    if (ord !== null && !Number.isFinite(ord)) errori.push(`${dove}: ordine "${a.ordine}" non numerico.`);
+    a.ordine = ord;
+    a.tipo = (a.tipo || 'altro').toLowerCase();
+    if (!TIPI_ATTIVITA.includes(a.tipo)) avvisi.push(`${dove}: tipo "${a.tipo}" sconosciuto, trattato come "altro".`);
+    a.stato_prenotazione = normStato(a.stato_prenotazione);
+    if (a.stato_prenotazione && !STATI_PRENOTAZIONE.includes(a.stato_prenotazione)) avvisi.push(`${dove}: stato "${a.stato_prenotazione}" non riconosciuto.`);
+    const docRaw = isObj((raw.attivita || [])[i]) ? raw.attivita[i].documenti : '';
+    a.documenti = (Array.isArray(docRaw) ? docRaw.map(str).join(',') : a.documenti).split(/[,;\s]+/).filter(Boolean);
+    const docIds = new Set(documenti.map(d => d.documento_id));
+    a.documenti.forEach(d => { if (!docIds.has(d)) avvisi.push(`${dove}: documento "${d}" inesistente.`); });
+  });
+  if (raw.attivita !== undefined && !Array.isArray(raw.attivita)) errori.push('"attivita" deve essere un elenco.');
+  collegamenti.forEach(l => {
+    if (l.riferimento_tipo === 'attivita' && !aids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": attività "${l.riferimento_id}" inesistente.`);
+    if (l.riferimento_tipo === 'hotel' && !hotelIds.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": hotel "${l.riferimento_id}" inesistente.`);
+  });
 
   // lingue del frasario: i campi devono essere nomi semplici, i codici lingua validi
   let lingue = null;
@@ -206,7 +259,7 @@ export function validateArchive(raw) {
     aggiornato_il: str(raw.aggiornato_il), fuso_orario: fuso, giorni, hotel, documenti, frasi, contatti, cambi, collegamenti,
     categorie_spesa: lista('categorie_spesa').length ? lista('categorie_spesa') : null,
     metodi_pagamento: lista('metodi_pagamento').length ? lista('metodi_pagamento') : null,
-    dimostrativo: raw.dimostrativo === true, traduttore, lingue,
+    dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita,
   };
   return { ok: true, errori, avvisi, archivio };
 }
@@ -323,7 +376,7 @@ export function speseToCSV(spese) {
 }
 
 // ---------- backup ----------
-const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio'];
+const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio', 'attivita_id'];
 
 export function normalizeSpesa(s, idx, errori) {
   const dove = `Spesa ${idx + 1}`;
@@ -402,11 +455,93 @@ export function validateBackup(raw) {
   }
   if (raw.impostazioni !== undefined && !isObj(raw.impostazioni)) errori.push('Impostazioni non valide.');
   const cambi_manuali = normalizeManualRates(raw.impostazioni?.cambi_manuali, archivio?.id_viaggio, errori);
+  const attivita_completate = normalizeCompletions(raw.attivita_completate, errori);
 
   return {
-    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali,
+    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, attivita_completate,
     creato_il: str(raw.creato_il), dispositivo: str(raw.dispositivo),
   };
 }
 
 export { normalizeManualRates };
+
+// Attività segnate come fatte: { id_viaggio: { attivita_id: ISO } }. Facoltativo (i backup 0.2/0.3 non lo hanno).
+export function normalizeCompletions(obj, errori = []) {
+  const out = {};
+  if (obj === undefined || obj === null) return out;
+  if (!isObj(obj)) { errori.push('Attività completate: formato non valido.'); return out; }
+  for (const [trip, m] of Object.entries(obj)) {
+    if (!str(trip) || trip.length > 100 || !isObj(m)) { errori.push(`Attività completate "${trip}": non valide.`); continue; }
+    out[trip] = {};
+    for (const [id, when] of Object.entries(m)) {
+      if (!str(id) || id.length > 100 || typeof when !== 'string' || isNaN(Date.parse(when))) { errori.push(`Attività completata "${id}": non valida.`); continue; }
+      out[trip][id] = when;
+    }
+  }
+  return out;
+}
+
+// ---------- attività e prossima attività (regole deterministiche, nessuna interpretazione del testo) ----------
+const ORDINE_FASCE = { mattina: 1, pranzo: 2, pomeriggio: 3, sera: 4, notte: 5, giornata: 0 };
+export const ETICHETTA_FASCIA = { mattina: 'Mattina', pranzo: 'Pranzo', pomeriggio: 'Pomeriggio', sera: 'Sera', notte: 'Notte', giornata: 'Tutto il giorno' };
+
+// Ordine nella giornata: "ordine" se presente; poi ora di inizio; poi fascia; poi ordine di comparsa nell'archivio.
+export function activitiesForDay(arch, data) {
+  const list = (arch.attivita || []).map((a, i) => ({ a, i })).filter(x => x.a.data === data);
+  const key = x => [
+    x.a.ordine ?? Infinity,
+    x.a.ora_inizio || '99:99',
+    x.a.fascia ? (ORDINE_FASCE[x.a.fascia] ?? 9) : 9,
+    x.i,
+  ];
+  list.sort((x, y) => { const kx = key(x), ky = key(y); for (let k = 0; k < kx.length; k++) { if (kx[k] < ky[k]) return -1; if (kx[k] > ky[k]) return 1; } return 0; });
+  return list.map(x => x.a);
+}
+
+export function hasStructuredActivities(arch) { return Array.isArray(arch.attivita) && arch.attivita.length > 0; }
+
+// completate = { attivita_id: ISO } del viaggio corrente. nowHHMM = ora nel fuso del viaggio.
+// Un'attività NON diventa completata perché il suo orario è passato: lo diventa solo se l'utente la segna.
+export function nextActivity(arch, today, nowHHMM, completate = {}) {
+  const ctx = dayContext(arch, today);
+  if (ctx.fase === 'dopo') return { stato: 'concluso', ctx };
+  if (!hasStructuredActivities(arch)) return { stato: 'testo', ctx, giorno: ctx.giorno };
+  if (ctx.fase === 'prima') {
+    const primo = arch.giorni.map(g => activitiesForDay(arch, g.data)[0]).find(Boolean) || null;
+    return { stato: 'anteprima', ctx, attivita: primo };
+  }
+  const oggi = activitiesForDay(arch, today);
+  if (!oggi.length) return { stato: 'libera', ctx, domani: firstOfNextDays(arch, today) };
+  const pendenti = oggi.filter(a => !completate[a.attivita_id]);
+  if (!pendenti.length) return { stato: 'completate', ctx, totale: oggi.length, domani: firstOfNextDays(arch, today) };
+  const a = pendenti[0];
+  let tempo = 'senza-orario';
+  if (a.ora_inizio) {
+    const fine = a.ora_fine || a.ora_inizio;
+    tempo = nowHHMM < a.ora_inizio ? 'futura' : (nowHHMM <= fine ? 'in-corso' : 'orario-passato');
+  }
+  return { stato: 'prossima', ctx, attivita: a, tempo, posizione: oggi.indexOf(a) + 1, totale: oggi.length, rimanenti: pendenti.length, conOrari: oggi.some(x => x.ora_inizio) };
+}
+
+function firstOfNextDays(arch, today) {
+  for (const g of arch.giorni) if (g.data > today) { const l = activitiesForDay(arch, g.data); if (l.length) return l[0]; }
+  return null;
+}
+
+export function linksFor(arch, tipo, id) {
+  return (arch.collegamenti || []).filter(l => l.riferimento_tipo === tipo && l.riferimento_id === id && safeUrl(l.url));
+}
+export function genericLinks(arch) {
+  return (arch.collegamenti || []).filter(l => !l.riferimento_tipo);
+}
+
+// Categoria di spesa suggerita dal tipo di attività (solo se la categoria esiste nell'archivio).
+const CATEGORIA_DA_TIPO = { ristorante: 'Cibo', attrazione: 'Ingressi', escursione: 'Ingressi', evento: 'Ingressi', volo: 'Trasporti', treno: 'Trasporti', traghetto: 'Trasporti', trasferimento: 'Trasporti', hotel: 'Alloggio' };
+export function categoryForActivity(a, categorie) {
+  const c = a && CATEGORIA_DA_TIPO[a.tipo];
+  return c && categorie.includes(c) ? c : null;
+}
+export function timeLabel(a) {
+  if (a.ora_inizio) return a.ora_fine ? `${a.ora_inizio}–${a.ora_fine}` : a.ora_inizio;
+  return a.fascia ? ETICHETTA_FASCIA[a.fascia] : '';
+}

@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'); const path = require('path');
 const L = require('./lib.cjs');
+const { fillDescr } = L;
 const URL = L.URL, DEMO = L.DEMO, OUT = L.WORK;
 const VERSIONE = fs.readFileSync(path.join(L.REPO, 'docs/sw.js'), 'utf8').match(/const CACHE = '([^']+)'/)[1];
 const results = [];
@@ -10,6 +11,7 @@ const dev = L.device();
 
 async function ctx(dir, offline=false) {
   const c = await chromium.launchPersistentContext(dir, { ...dev, acceptDownloads: true, timezoneId: 'Europe/Rome', locale: 'it-IT' });
+  await L.fixClock(c);
   if (offline) await c.setOffline(true);
   const p = c.pages()[0] || await c.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
@@ -55,7 +57,7 @@ async function chooseFile(p, selector, file) {
   await shot(p, '05-convertitore');
   // spesa offline
   await p.goto(URL + '#spesa/nuova'); await p.waitForSelector('#f-importo');
-  await p.fill('#f-importo', '35,50'); await p.fill('[data-field="descrizione"]', 'Dim sum test');
+  await p.fill('#f-importo', '35,50'); await fillDescr(p, 'Dim sum test');
   await p.click('[data-act="form-chip"][data-field="valuta"][data-val="CNY"]');
   await shot(p, '06-nuova-spesa');
   await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(500);
@@ -76,8 +78,8 @@ async function chooseFile(p, selector, file) {
   await p.goto(URL + '#archivio'); await p.waitForTimeout(300);
   await chooseFile(p, '#view [data-act="import-archive"]', DEMO + 'viaggio-demo-v2.json');
   check('Import v2 riuscito', (await p.textContent('#view')).includes('Archivio importato'));
-  await p.goto(URL + '#oggi'); await p.waitForTimeout(300);
-  check('Programma aggiornato a v2', (await p.textContent('#view')).includes('[VERSIONE 2]'));
+  await p.goto(URL + '#programma/2026-11-28'); await p.waitForTimeout(300);
+  check('Programma aggiornato a v2', (await p.textContent('#view')).includes('[V2]'));
   await p.goto(URL + '#soldi/spese'); await p.waitForTimeout(300);
   check('Spese intatte dopo import', (await p.textContent('#view')).includes('Dim sum test'));
   // JSON rotto
@@ -88,13 +90,13 @@ async function chooseFile(p, selector, file) {
   await chooseFile(p, '#view [data-act="import-archive"]', DEMO + 'test-struttura-errata.json');
   const t = await p.textContent('#view');
   check('Struttura errata: rifiutata con errori puntuali', t.includes('INESISTENTE') && t.includes('duplicata'));
-  await p.goto(URL + '#oggi'); await p.waitForTimeout(300);
-  check('Dopo file errati archivio v2 ancora attivo', (await p.textContent('#view')).includes('[VERSIONE 2]'));
+  await p.goto(URL + '#programma/2026-11-28'); await p.waitForTimeout(300);
+  check('Dopo file errati archivio v2 ancora attivo', (await p.textContent('#view')).includes('[V2]'));
   // torna al precedente
   await p.goto(URL + '#archivio'); await p.waitForTimeout(300);
   await p.click('[data-act="restore-prev"]'); await p.waitForTimeout(300);
-  await p.goto(URL + '#oggi'); await p.waitForTimeout(300);
-  check('Ripristino archivio precedente', !(await p.textContent('#view')).includes('[VERSIONE 2]'));
+  await p.goto(URL + '#programma/2026-11-28'); await p.waitForTimeout(300);
+  check('Ripristino archivio precedente', !(await p.textContent('#view')).includes('[V2]'));
   // backup
   await p.goto(URL + '#archivio'); await p.waitForTimeout(300);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="export-backup"]')]);

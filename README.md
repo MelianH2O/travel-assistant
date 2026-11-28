@@ -1,4 +1,4 @@
-# Travel Assistant — 0.3.0
+# Travel Assistant — 0.4.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,23 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## Revisione UX 0.4.0
+
+- **Home "che cosa mi serve adesso"**:
+  - intestazione con data nel fuso del viaggio, "Giorno X di Y", città e pulsante SOS;
+  - la prossima attività, scelta con regole fisse, con "Fatto" salvato sul telefono, separato dall'archivio e incluso nei backup;
+  - 4 azioni rapide: Converti, Spesa, Traduci, App;
+  - l'hotel di stanotte con Tassista, Mappa e Dettagli. Nei giorni di trasferimento compaiono entrambi gli hotel;
+  - una riga di stato: pronta offline, data dell'archivio, spese senza backup.
+- **Programma** con le attività strutturate, la spunta "Fatto", il tassista per attività e "Spesa" precompilata dall'attività.
+- **Spesa rapida**:
+  - importo grande, valuta del giorno preselezionata;
+  - l'app ricorda l'ultimo metodo di pagamento;
+  - il pulsante dice cosa salva, per esempio "Salva 35,50 CNY";
+  - il resto sta in "Dettagli facoltativi".
+- **Testo dinamico di iOS** e tema scuro rispettati.
+- Schema archivio **1.1** (attività e collegamenti contestuali): vedi [SCHEMA-1.1.md](SCHEMA-1.1.md). Gli archivi 1.0 continuano a funzionare.
 
 ## Consolidamento 0.3.0
 

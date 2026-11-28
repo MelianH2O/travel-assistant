@@ -1,0 +1,37 @@
+// Anteprime della home su iPhone (viewport 390x844) con dati dimostrativi, tema chiaro e scuro.
+// Uso: TA_URL=http://localhost:8766/ node tests/anteprime.cjs  → immagini in $TA_WORK/anteprime
+const { chromium } = require('playwright');
+const path = require('path'); const fs = require('fs');
+const { URL, WORK, device } = require('./lib.cjs');
+const OUT = path.join(WORK, 'anteprime'); fs.mkdirSync(OUT, { recursive: true });
+
+const SCENARI = [
+  { nome: '1-giornata-normale', ora: '2026-11-28T10:10:00+08:00' },
+  { nome: '2-trasferimento-treno', ora: '2026-11-30T10:05:00+08:00', fatte: ['A09'] },
+  { nome: '3-trasferimento-volo', ora: '2026-12-03T08:15:00+08:00' },
+  { nome: '4-giornata-libera', ora: '2026-12-05T10:00:00+08:00' },
+  { nome: '5-prima-della-partenza', ora: '2026-11-20T09:00:00+08:00' },
+  { nome: '6-spesa-rapida', ora: '2026-11-28T12:50:00+08:00', pagina: '#spesa/nuova/A05', importo: '35,5' },
+];
+
+(async () => {
+  const b = await chromium.launch();
+  for (const tema of ['light', 'dark']) for (const sc of SCENARI) {
+    const ctx = await b.newContext({ ...device(), colorScheme: tema, deviceScaleFactor: 2 });
+    const p = await ctx.newPage();
+    await p.clock.install({ time: new Date(sc.ora) });
+    await p.goto(URL); await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head');
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    if (sc.fatte) await p.evaluate(ids => new Promise(r => {
+      const q = indexedDB.open('travel-assistant');
+      q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ 'demo': Object.fromEntries(ids.map(i => [i, new Date().toISOString()])) }, 'attivita_completate'); t.oncomplete = r; };
+    }), sc.fatte);
+    await p.reload(); await p.waitForSelector('.home-head');
+    if (sc.pagina) { await p.evaluate(h => { location.hash = h; }, sc.pagina); await p.waitForSelector('#f-importo'); await p.fill('#f-importo', sc.importo); }
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: path.join(OUT, `${sc.nome}-${tema}.png`) });
+    await ctx.close();
+  }
+  await b.close();
+  console.log('Anteprime in', OUT);
+})();
