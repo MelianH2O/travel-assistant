@@ -1,29 +1,37 @@
-# Pubblica docs/ su GitHub Pages SOLO se il controllo anti-dati-reali passa.
-# Attivo quando in Settings › Pages la "Source" è "GitHub Actions".
-name: Pubblica app
+# 1) Su OGNI push e pull request: controllo anti-dati-reali (fallisce in rosso se trova qualcosa).
+# 2) Solo su main e solo se il controllo passa: pubblicazione di docs/ su GitHub Pages
+#    (attiva quando in Settings > Pages la Source e' "GitHub Actions").
+name: Verifica e pubblica
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
-  verifica-e-pubblica:
+  verifica:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Controllo dati reali
         env:
           TERMINI_PRIVATI: ${{ secrets.TERMINI_PRIVATI }}
         run: node tools/verifica-pubblicazione.mjs
+  pubblica:
+    needs: verifica
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

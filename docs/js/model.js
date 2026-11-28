@@ -236,10 +236,12 @@ export function hotelsForDay(arch, giorno) {
   return { partenza, destinazione, trasferimento: !!(partenza && destinazione && partenza.hotel_id !== destinazione.hotel_id) };
 }
 
-// Indirizzo verificato solo se lo stato lo dice esplicitamente.
-export function addressVerified(h) {
-  return /verificat|confermat/i.test(h.stato_indirizzo || '') && !/(da|non)\s+(verific|conferm)/i.test(h.stato_indirizzo || '');
-}
+// Stato dell'indirizzo: valori espliciti, nessuna ricerca di parole nel testo.
+// Solo "verificato" (maiuscole, accenti e spazi esterni ignorati) conta come verificato;
+// qualsiasi altro valore ("da verificare", "non ancora verificato", vuoto, …) NON lo è.
+export const STATI_INDIRIZZO = ['verificato', 'da verificare', 'mancante'];
+export function normStato(s) { return str(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); }
+export function addressVerified(h) { return normStato(h && h.stato_indirizzo) === 'verificato'; }
 
 // ---------- cambi ----------
 // manuali = { VALUTA: { unita_per_1_eur, data } } del SOLO viaggio corrente.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocca il commit se il controllo anti-dati-reali fallisce. Attivazione: git config core.hooksPath .githooks
+node "$(git rev-parse --show-toplevel)/tools/verifica-pubblicazione.mjs" || { echo "Commit bloccato: togli i dati reali e riprova."; exit 1; }

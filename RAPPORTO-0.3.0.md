@@ -64,3 +64,14 @@ Esito: 70 controlli su 70 superati, nessun errore JavaScript.
 5. Modalità aereo: chiudi e riapri l'app, poi apri spese, tassista e convertitore.
 6. Prova "Esporta backup", poi "Sì, salvato": l'ultimo backup confermato si aggiorna.
 7. Facoltativo, con un secondo telefono: installa l'app, scegli "Ripristina da backup" dalla schermata iniziale e verifica che tutto venga ripristinato.
+
+## Integrazioni dopo la seconda revisione (ChatGPT)
+
+| Punto | Esito | Modifica |
+|---|---|---|
+| Controllo anti-pubblicazione anche prima dei commit | Fondato | Hook `.githooks/pre-commit` (si attiva con `git config core.hooksPath .githooks`, già attivo nella mia copia di lavoro). Il workflow esegue il controllo su **ogni** push e pull request, di qualsiasi ramo, e pubblica solo da `main` se passa. Limite: GitHub non può impedire un push a livello di server sul piano gratuito: hook e workflow segnalano, ma non bloccano un push fatto da altrove |
+| `addressVerified` con stati espliciti | **Confermato il difetto**: "non ancora verificato" risultava verificato | Valori ammessi `verificato` / `da verificare` / `mancante`; conta come verificato solo `verificato`, ignorando maiuscole, accenti e spazi esterni. Qualsiasi altro testo vale come non verificato |
+| Esportazioni 0.2.x non sono backup confermati | Fondato | Alla prima apertura della 0.3.0 l'ultimo backup della 0.2.x viene declassato a "esportazione non confermata": l'app chiede un nuovo backup. Testato nell'aggiornamento reale 0.2.1 → 0.3.0 |
+| Test nel repository | Fatto | `tests/` con `run.sh`, che esegue il controllo, la regressione, la sicurezza e il service worker. I file di prova vengono generati al volo dalla demo |
+
+Esito: **72 controlli su 72** (27 di regressione, 32 di sicurezza, 13 sul service worker).

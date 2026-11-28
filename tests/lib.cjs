@@ -1,0 +1,50 @@
+// Utilità comuni ai test. Nessun dato reale: tutto deriva dalla demo in docs/demo.
+const fs = require('fs'); const path = require('path'); const os = require('os');
+const REPO = path.resolve(__dirname, '..');
+const DEMO = path.join(REPO, 'docs/demo') + '/';
+const URL = process.env.TA_URL || 'http://localhost:8766/';
+const WORK = process.env.TA_WORK || path.join(os.tmpdir(), 'ta-tests');
+fs.mkdirSync(WORK, { recursive: true });
+
+function results() {
+  const out = [];
+  return {
+    check: (n, ok, d = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? '  — ' + d : ''}`),
+    print: () => { console.log(out.join('\n')); const f = out.filter(l => l.startsWith('FAIL')).length; console.log(`\n${out.length - f}/${out.length} superati`); return f; },
+  };
+}
+
+function device() {
+  const { devices } = require('playwright');
+  const d = { ...devices['iPhone 13'] }; delete d.defaultBrowserType; return d;
+}
+
+async function chooseFile(p, sel, f) {
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click(sel)]);
+  await fc.setFiles(f); await p.waitForTimeout(500);
+}
+
+const idb = (p, store, key) => p.evaluate(([store, key]) => new Promise(r => {
+  const q = indexedDB.open('travel-assistant');
+  q.onsuccess = () => { const s = q.result.transaction(store).objectStore(store); const g = key ? s.get(key) : s.getAll(); g.onsuccess = () => r(g.result); };
+}), [store, key]);
+
+// File di prova generati al volo (non vanno nel repository: il controllo anti-pubblicazione li bloccherebbe)
+function fixtures() {
+  const demo = () => JSON.parse(fs.readFileSync(DEMO + 'viaggio-demo.json', 'utf8'));
+  const w = (n, o) => { const f = path.join(WORK, n); fs.writeFileSync(f, typeof o === 'string' ? o : JSON.stringify(o)); return f; };
+  const evil = demo(); evil.id_viaggio = 'altro-viaggio'; evil.dimostrativo = false; evil.cambi[1].unita_per_1_eur = 7.5;
+  evil.lingue = [{ campo: 'cinese_semplificato', etichetta: 'S', bcp47: 'zh-CN', html: 'zh" data-pwned="1' }];
+  evil.collegamenti = [{ titolo: 'Cattivo', url: 'javascript:document.body.dataset.pwned=1' }];
+  const lang = demo(); lang.lingue = evil.lingue;
+  const altro = demo(); altro.id_viaggio = 'altro-viaggio'; altro.dimostrativo = false; altro.cambi[1].unita_per_1_eur = 7.5;
+  const bad2 = demo(); bad2.cambi.push({ valuta: 'CNY', unita_per_1_eur: 9, data_aggiornamento: '', fonte: '', stato: '' }); bad2.cambi[0].unita_per_1_eur = 2; bad2.giorni[2].data = '2026-02-30'; bad2.documenti.push(null);
+  const inf = demo(); inf.cambi[1].unita_per_1_eur = 'Infinity';
+  return {
+    evil: w('evil.json', evil), evilLang: w('evil-lang.json', lang), altro: w('altro.json', altro), bad2: w('bad2.json', bad2), inf: w('inf.json', inf),
+    badBackup: w('badbackup.json', { tipo: 'backup', spese: [{ id: 'a', importo_originale: 5, data_locale: 'banana', valuta: 'xx' }] }),
+    write: w,
+  };
+}
+
+module.exports = { REPO, DEMO, URL, WORK, results, device, chooseFile, idb, fixtures };

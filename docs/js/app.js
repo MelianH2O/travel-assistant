@@ -47,6 +47,13 @@ async function init() {
     S.prevMeta = (await db.kvGet('archivio_precedente_meta')) || null;
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
+    if (!S.settings.migrazione_03) {
+      // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
+      // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
+      if (S.settings.ultimo_backup) { S.settings.ultima_esportazione = S.settings.ultima_esportazione || S.settings.ultimo_backup; delete S.settings.ultimo_backup; }
+      S.settings.migrazione_03 = true;
+      await saveSettings();
+    }
     if (S.settings.cambi_manuali && Object.keys(S.settings.cambi_manuali).some(k => /^[A-Z]{3}$/.test(k))) {
       // 0.2.x salvava i tassi manuali senza viaggio: li assegno al viaggio che era attivo allora
       S.settings.cambi_manuali = M.normalizeManualRates(S.settings.cambi_manuali, S.arch?.id_viaggio, []);
