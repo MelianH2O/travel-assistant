@@ -19,6 +19,22 @@ Lo strumento deve ridurre lo sforzo necessario per viaggiare, non aggiungere att
 - Google Sheets è la fonte organizzativa; mantenere leggibili le schede per l'utente e nascondere quelle puramente tecniche. Concordare lo schema delle attività prima di integrare l'export. Nessun dato reale nel repository.
 - Registrazione delle spese rapida, con dettagli facoltativi, persistenza e backup.
 
+## Decisioni UX successive alle anteprime
+
+### Durante il viaggio
+- La Home mostra l'ora locale del viaggio e seleziona automaticamente l'attività prevista adesso o la prossima, in base a data, orari e fasce definite nell'archivio. Aggiornare anche al ritorno in primo piano, senza rete.
+- Nessun cursore di simulazione nell'interfaccia di uso normale e nessun pulsante «Fatto» per le attività del programma. L'orario trascorso non dimostra che un'attività sia stata svolta. Conservare il programma completo consultabile con un collegamento esplicito.
+- La scheda dell'hotel e il pulsante Tassista devono rimanere immediatamente raggiungibili dalla Home. Nei giorni di trasferimento distinguere hotel di partenza e destinazione, e consentire di scegliere. Compattare gli elementi e evitare barre di scorrimento visibili nella Home normale senza rendere inaccessibili contenuti più lunghi o ingranditi; rispettare safe area e accessibilità.
+- Confermati la nuova direzione grafica, il tema Giada e porcellana, gli accessi rapidi e SOS.
+
+### Prima della partenza
+La Home pre-partenza con conto alla rovescia è approvata. Deve diventare un pannello operativo di preparazione, senza appesantire la Home durante il viaggio.
+
+- Bagagli: selettore del partecipante, elenco personale spuntabile e possibilità di gestire gli elementi comuni; mostrare il progresso per persona. I nominativi e gli elementi reali provengono dall'archivio privato, non dal codice pubblico. Usare identificativi stabili per partecipante e voce.
+- Cose da fare: checklist distinta dal programma durante il viaggio, con attività comuni o assegnate a una persona (installare/configurare app, preparare documenti, check-in ecc.), stato, eventuale scadenza e collegamento diretto verificato. Non inventare scadenze; distinguere ciò che è ancora da definire.
+- Le spunte dei bagagli e delle cose da fare devono funzionare offline, essere conservate separatamente dall'archivio importato e incluse nei backup. Non promettere sincronizzazione automatica tra dispositivi; eventuale condivisione va progettata esplicitamente.
+- Scadenze importanti: prevedere integrazione con il calendario nativo e relativi avvisi, preferibilmente tramite una soluzione semplice e verificabile su iPhone (es. Comando Rapido o esportazione di eventi). Impostare date, fusi, link e anticipi reali; evitare duplicati e chiedere conferma quando si aggiungono o modificano eventi. La PWA non deve essere l'unico meccanismo per avvisi a schermo chiuso. L'integrazione e il recapito degli avvisi sono da implementare e collaudare; non considerarli già disponibili.
+
 ## Funzione approvata: Idee per migliorare l'app
 
 Da implementare prima del viaggio pilota, dopo il consolidamento tecnico. Scopo: raccogliere osservazioni reali mentre si usa lo strumento, senza dover ricordarle al ritorno.
@@ -38,7 +54,7 @@ Criteri minimi di accettazione: annotazione creata senza rete, conservata dopo r
 ## Roadmap
 
 ### Prima del viaggio pilota
-Consolidare la sicurezza e la persistenza; collaudare su dispositivo reale; migliorare Home e registrazione delle spese; integrare le schede di approfondimento e l'archivio reale esclusivamente in ambiente privato; predisporre la funzione Idee. Non introdurre servizi esterni o complessità non indispensabili.
+Consolidare la sicurezza e la persistenza; collaudare su dispositivo reale; migliorare Home e registrazione delle spese; integrare le schede di approfondimento e l'archivio reale esclusivamente in ambiente privato; predisporre la funzione Idee, il pannello pre-partenza con bagagli personali e cose da fare, e verificare l'integrazione calendario per le scadenze. Non introdurre servizi esterni o complessità non indispensabili.
 
 ### Durante il viaggio pilota
 Utilizzare l'app nella vita reale. Annotare cosa funziona, cosa manca, quali passaggi sono scomodi e quali funzioni non vengono usate. Non trasformare il viaggio in un collaudo permanente: le annotazioni sono facoltative.
