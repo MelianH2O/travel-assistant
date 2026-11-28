@@ -1,0 +1,378 @@
+{
+ "versione": "1.0",
+ "viaggio": "Viaggio dimostrativo",
+ "id_viaggio": "demo",
+ "dimostrativo": true,
+ "aggiornato_il": "2026-11-28T20:00:00+01:00",
+ "fuso_orario": "Asia/Shanghai",
+ "giorni": [
+  {
+   "data": "2026-11-26",
+   "zona_destinazione": "In viaggio",
+   "hotel_partenza_id": "",
+   "hotel_destinazione_id": "",
+   "programma": "Partenza (DEMO). Volo intercontinentale con uno scalo.",
+   "spostamenti": "Aeroporto di partenza → scalo → arrivo",
+   "note": "Tenere passaporti e farmaci nel bagaglio a mano.",
+   "valuta_predefinita": "EUR"
+  },
+  {
+   "data": "2026-11-27",
+   "zona_destinazione": "Guangzhou",
+   "hotel_partenza_id": "",
+   "hotel_destinazione_id": "D1",
+   "programma": "Arrivo nel pomeriggio, check-in e cena leggera vicino all'hotel.",
+   "spostamenti": "Transfer aeroporto → hotel (taxi)",
+   "note": "Esempio di nota: chiedere ricevuta del deposito bagagli.",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-11-28",
+   "zona_destinazione": "Guangzhou",
+   "hotel_partenza_id": "D1",
+   "hotel_destinazione_id": "D1",
+   "programma": "Mattina: quartiere storico e dim sum.\nPomeriggio: museo (facoltativo).\nSera: passeggiata sul fiume.",
+   "spostamenti": "Metro e a piedi",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-11-29",
+   "zona_destinazione": "Guangzhou",
+   "hotel_partenza_id": "D1",
+   "hotel_destinazione_id": "D1",
+   "programma": "Giornata libera con escursione facoltativa (da prenotare).",
+   "spostamenti": "Treno veloce andata e ritorno (ipotesi)",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-11-30",
+   "zona_destinazione": "Macao",
+   "hotel_partenza_id": "D1",
+   "hotel_destinazione_id": "D2",
+   "programma": "Check-out e trasferimento a Macao. Pomeriggio: centro storico.",
+   "spostamenti": "Treno + attraversamento frontiera + taxi",
+   "note": "Giorno di trasferimento: tenere a portata il voucher del nuovo hotel.",
+   "valuta_predefinita": "MOP"
+  },
+  {
+   "data": "2026-12-01",
+   "zona_destinazione": "Macao",
+   "hotel_partenza_id": "D2",
+   "hotel_destinazione_id": "D2",
+   "programma": "Centro storico, fortezza, pasticceria portoghese.",
+   "spostamenti": "A piedi e autobus",
+   "note": "",
+   "valuta_predefinita": "MOP"
+  },
+  {
+   "data": "2026-12-02",
+   "zona_destinazione": "Macao",
+   "hotel_partenza_id": "D2",
+   "hotel_destinazione_id": "D2",
+   "programma": "Taipa e Coloane. Cena prenotata (confermata).",
+   "spostamenti": "Autobus / taxi",
+   "note": "",
+   "valuta_predefinita": "MOP"
+  },
+  {
+   "data": "2026-12-03",
+   "zona_destinazione": "Sanya",
+   "hotel_partenza_id": "D2",
+   "hotel_destinazione_id": "D3",
+   "programma": "Volo interno per Sanya. Arrivo e relax.",
+   "spostamenti": "Taxi → aeroporto → volo → transfer resort",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-12-04",
+   "zona_destinazione": "Sanya",
+   "hotel_partenza_id": "D3",
+   "hotel_destinazione_id": "D3",
+   "programma": "Spiaggia e piscina.",
+   "spostamenti": "—",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-12-05",
+   "zona_destinazione": "Sanya",
+   "hotel_partenza_id": "D3",
+   "hotel_destinazione_id": "D3",
+   "programma": "Escursione facoltativa in barca.",
+   "spostamenti": "Navetta del resort",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-12-06",
+   "zona_destinazione": "Sanya",
+   "hotel_partenza_id": "D3",
+   "hotel_destinazione_id": "D3",
+   "programma": "Relax.",
+   "spostamenti": "—",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-12-07",
+   "zona_destinazione": "Sanya",
+   "hotel_partenza_id": "D3",
+   "hotel_destinazione_id": "D3",
+   "programma": "Ultimo giorno di mare. Preparazione bagagli.",
+   "spostamenti": "—",
+   "note": "",
+   "valuta_predefinita": "CNY"
+  },
+  {
+   "data": "2026-12-08",
+   "zona_destinazione": "In viaggio",
+   "hotel_partenza_id": "D3",
+   "hotel_destinazione_id": "",
+   "programma": "Check-out e volo di rientro.",
+   "spostamenti": "Transfer → aeroporto",
+   "note": "",
+   "valuta_predefinita": "EUR"
+  }
+ ],
+ "hotel": [
+  {
+   "hotel_id": "D1",
+   "check_in_data": "2026-11-27",
+   "check_out_data": "2026-11-30",
+   "citta": "Guangzhou",
+   "nome": "Hotel Dimostrativo Fiume",
+   "nome_cinese": "示例河畔酒店",
+   "indirizzo_cinese": "广州市示例区演示路1号",
+   "indirizzo_originale": "1 Yanshi Road, Shili District (indirizzo inventato)",
+   "telefono": "+00 0000 0001",
+   "dettagli_prenotazione": "PRENOTAZIONE DIMOSTRATIVA\nCamera tripla, colazione inclusa\nCodice: DEMO-0001",
+   "stato_indirizzo": "Dato inventato"
+  },
+  {
+   "hotel_id": "D2",
+   "check_in_data": "2026-11-30",
+   "check_out_data": "2026-12-03",
+   "citta": "Macao",
+   "nome": "Hotel Esempio Porto",
+   "nome_cinese": "示範港灣酒店",
+   "indirizzo_cinese": "澳門示範街2號",
+   "indirizzo_originale": "2 Rua do Exemplo, Macao (indirizzo inventato)",
+   "telefono": "+00 0000 0002",
+   "dettagli_prenotazione": "PRENOTAZIONE DIMOSTRATIVA\nCodice: DEMO-0002",
+   "stato_indirizzo": "Dato inventato"
+  },
+  {
+   "hotel_id": "D3",
+   "check_in_data": "2026-12-03",
+   "check_out_data": "2026-12-08",
+   "citta": "Sanya",
+   "nome": "Resort Prova Mare",
+   "nome_cinese": "演示海景度假酒店",
+   "indirizzo_cinese": "三亚市示例湾演示大道3号",
+   "indirizzo_originale": "",
+   "telefono": "",
+   "dettagli_prenotazione": "PRENOTAZIONE DIMOSTRATIVA\nCodice: DEMO-0003\nTelefono volutamente assente per collaudo.",
+   "stato_indirizzo": "Da verificare"
+  }
+ ],
+ "documenti": [
+  {
+   "documento_id": "DOC1",
+   "data": "2026-11-26",
+   "tipo": "Volo",
+   "titolo": "Biglietto volo DEMO",
+   "nome_file_locale": "volo-demo.pdf",
+   "url_drive": "",
+   "dettagli_fonte": "",
+   "stato_file_locale": "Non scaricato (demo)"
+  },
+  {
+   "documento_id": "DOC2",
+   "data": "2026-11-30",
+   "tipo": "Treno",
+   "titolo": "Biglietto treno DEMO",
+   "nome_file_locale": "treno-demo.pdf",
+   "url_drive": "",
+   "dettagli_fonte": "",
+   "stato_file_locale": "Non scaricato (demo)"
+  }
+ ],
+ "frasi": [
+  {
+   "frase_id": "F01",
+   "categoria": "Saluti",
+   "italiano": "Buongiorno / Ciao",
+   "cinese_semplificato": "你好",
+   "cinese_tradizionale": "你好"
+  },
+  {
+   "frase_id": "F02",
+   "categoria": "Saluti",
+   "italiano": "Grazie",
+   "cinese_semplificato": "谢谢",
+   "cinese_tradizionale": "謝謝"
+  },
+  {
+   "frase_id": "F03",
+   "categoria": "Taxi",
+   "italiano": "Mi porti a questo indirizzo, per favore",
+   "cinese_semplificato": "请带我去这个地址",
+   "cinese_tradizionale": "請帶我去這個地址"
+  },
+  {
+   "frase_id": "F04",
+   "categoria": "Hotel",
+   "italiano": "Ho una prenotazione",
+   "cinese_semplificato": "我有预订",
+   "cinese_tradizionale": "我有預訂"
+  },
+  {
+   "frase_id": "F05",
+   "categoria": "Ristorante",
+   "italiano": "Il conto, per favore",
+   "cinese_semplificato": "请结账",
+   "cinese_tradizionale": "請結賬"
+  },
+  {
+   "frase_id": "F06",
+   "categoria": "Ristorante",
+   "italiano": "Senza piccante, per favore",
+   "cinese_semplificato": "请不要辣",
+   "cinese_tradizionale": "請不要辣"
+  },
+  {
+   "frase_id": "F07",
+   "categoria": "Salute",
+   "italiano": "Sono allergico alle arachidi",
+   "cinese_semplificato": "我对花生过敏",
+   "cinese_tradizionale": "我對花生過敏"
+  },
+  {
+   "frase_id": "F08",
+   "categoria": "Salute",
+   "italiano": "Ho bisogno di un medico",
+   "cinese_semplificato": "我需要医生",
+   "cinese_tradizionale": "我需要醫生"
+  },
+  {
+   "frase_id": "F09",
+   "categoria": "Varie",
+   "italiano": "Dov'è il bagno?",
+   "cinese_semplificato": "洗手间在哪里？",
+   "cinese_tradizionale": "洗手間在哪裡？"
+  },
+  {
+   "frase_id": "F10",
+   "categoria": "Pagamenti",
+   "italiano": "Posso pagare con la carta?",
+   "cinese_semplificato": "可以刷卡吗？",
+   "cinese_tradizionale": "可以刷卡嗎？"
+  }
+ ],
+ "contatti": [
+  {
+   "contatto_id": "C1",
+   "zona": "Guangzhou",
+   "tipo": "Emergenza",
+   "nome": "Numero DEMO polizia",
+   "telefono": "000",
+   "url": "",
+   "note": "Contatto inventato: i numeri reali andranno nel foglio, verificati da fonte ufficiale.",
+   "stato_verifica": "DEMO"
+  },
+  {
+   "contatto_id": "C2",
+   "zona": "Macao",
+   "tipo": "Emergenza",
+   "nome": "Numero DEMO emergenze",
+   "telefono": "000",
+   "url": "",
+   "note": "Contatto inventato.",
+   "stato_verifica": "DEMO"
+  },
+  {
+   "contatto_id": "C3",
+   "zona": "Generale",
+   "tipo": "Assicurazione",
+   "nome": "Assistenza DEMO 24h",
+   "telefono": "+00 0000 0009",
+   "url": "",
+   "note": "Polizza fittizia n. DEMO-POL-1",
+   "stato_verifica": "DEMO"
+  },
+  {
+   "contatto_id": "C4",
+   "zona": "Generale",
+   "tipo": "Consolato",
+   "nome": "Consolato DEMO",
+   "telefono": "+00 0000 0010",
+   "url": "",
+   "note": "",
+   "stato_verifica": "Da verificare"
+  }
+ ],
+ "cambi": [
+  {
+   "valuta": "EUR",
+   "unita_per_1_eur": 1,
+   "data_aggiornamento": "",
+   "fonte": "Valuta base",
+   "stato": "Fisso"
+  },
+  {
+   "valuta": "CNY",
+   "unita_per_1_eur": 8,
+   "data_aggiornamento": "2026-11-28",
+   "fonte": "Valore DIMOSTRATIVO",
+   "stato": "Dimostrativo, non usare"
+  },
+  {
+   "valuta": "MOP",
+   "unita_per_1_eur": 9,
+   "data_aggiornamento": "2026-11-28",
+   "fonte": "Valore DIMOSTRATIVO",
+   "stato": "Dimostrativo, non usare"
+  },
+  {
+   "valuta": "HKD",
+   "unita_per_1_eur": 8.5,
+   "data_aggiornamento": "2026-11-28",
+   "fonte": "Valore DIMOSTRATIVO",
+   "stato": "Dimostrativo, non usare"
+  }
+ ],
+ "categorie_spesa": [
+  "Cibo",
+  "Trasporti",
+  "Ingressi",
+  "Alloggio",
+  "Acquisti",
+  "Altro"
+ ],
+ "metodi_pagamento": [
+  "Contanti",
+  "Carta",
+  "Alipay",
+  "WeChat Pay"
+ ],
+ "collegamenti": [
+  {
+   "titolo": "Controllo IP",
+   "url": "shortcuts://run-shortcut?name=Controllo%20IP",
+   "descrizione": "Esegue il comando rapido esistente \"Controllo IP\""
+  },
+  {
+   "titolo": "CINA – Travel Assistant",
+   "url": "shortcuts://run-shortcut?name=CINA%20%E2%80%93%20Travel%20Assistant",
+   "descrizione": "Apre il menu dei Comandi Rapidi"
+  },
+  {
+   "titolo": "Apri Comandi Rapidi",
+   "url": "shortcuts://",
+   "descrizione": "Apre solo l'app"
+  }
+ ]
+}

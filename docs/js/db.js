@@ -1,0 +1,119 @@
+// Persistenza locale su IndexedDB. Nessuna dipendenza esterna.
+// Store:
+//   kv      -> chiave/valore (archivio corrente, archivio precedente, impostazioni)
+//   spese   -> una riga per spesa, chiave = id (UUID). Mai toccato dagli import di archivio.
+
+const DB_NAME = 'travel-assistant';
+const DB_VERSION = 1;
+let dbPromise = null;
+
+function open() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      if (!db.objectStoreNames.contains('spese')) {
+        const s = db.createObjectStore('spese', { keyPath: 'id' });
+        s.createIndex('viaggio', 'id_viaggio');
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+function tx(stores, mode, fn) {
+  return open().then(db => new Promise((resolve, reject) => {
+    const t = db.transaction(stores, mode);
+    let result;
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error || new Error('Transazione annullata'));
+    result = fn(t);
+  }));
+}
+
+function reqValue(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function kvGet(key) {
+  const db = await open();
+  return reqValue(db.transaction('kv').objectStore('kv').get(key));
+}
+
+export function kvSet(key, value) {
+  return tx(['kv'], 'readwrite', t => { t.objectStore('kv').put(value, key); });
+}
+
+// Sostituisce l'archivio in un'unica transazione: il corrente diventa "precedente".
+// Se qualcosa fallisce, la transazione viene annullata e nulla cambia.
+export function replaceArchive(newArchive, meta) {
+  return tx(['kv'], 'readwrite', t => {
+    const kv = t.objectStore('kv');
+    kv.get('archivio').onsuccess = e1 => {
+      const cur = e1.target.result;
+      kv.get('archivio_meta').onsuccess = e2 => {
+        if (cur) {
+          kv.put(cur, 'archivio_precedente');
+          kv.put(e2.target.result || null, 'archivio_precedente_meta');
+        }
+        kv.put(newArchive, 'archivio');
+        kv.put(meta, 'archivio_meta');
+      };
+    };
+  });
+}
+
+export function swapWithPrevious() {
+  return tx(['kv'], 'readwrite', t => {
+    const kv = t.objectStore('kv');
+    const r = {};
+    ['archivio', 'archivio_meta', 'archivio_precedente', 'archivio_precedente_meta'].forEach(k => {
+      kv.get(k).onsuccess = e => {
+        r[k] = e.target.result;
+        if (Object.keys(r).length === 4 && r.archivio_precedente) {
+          kv.put(r.archivio_precedente, 'archivio');
+          kv.put(r.archivio_precedente_meta, 'archivio_meta');
+          kv.put(r.archivio, 'archivio_precedente');
+          kv.put(r.archivio_meta, 'archivio_precedente_meta');
+        }
+      };
+    });
+  });
+}
+
+export async function speseAll() {
+  const db = await open();
+  return reqValue(db.transaction('spese').objectStore('spese').getAll());
+}
+
+export function spesaPut(spesa) {
+  return tx(['spese'], 'readwrite', t => { t.objectStore('spese').put(spesa); });
+}
+
+// Unione senza duplicati: chiave = id; vince la versione modificata più di recente.
+export function speseMerge(list) {
+  let added = 0, updated = 0, kept = 0;
+  return tx(['spese'], 'readwrite', t => {
+    const st = t.objectStore('spese');
+    for (const s of list) {
+      st.get(s.id).onsuccess = e => {
+        const cur = e.target.result;
+        if (!cur) { st.put(s); added++; }
+        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); updated++; }
+        else kept++;
+      };
+    }
+  }).then(() => ({ added, updated, kept }));
+}

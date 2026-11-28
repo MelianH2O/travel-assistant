@@ -1,0 +1,89 @@
+# Travel Assistant — MVP 0.1.0
+
+Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
+Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
+
+## Cosa c'è nella cartella
+
+```
+docs/   (pubblicata da GitHub Pages)
+  index.html, styles.css, manifest.webmanifest, sw.js
+  js/app.js      interfaccia e flussi
+  js/model.js    validazione archivio, date nel fuso del viaggio, cambi, riepiloghi, CSV
+  js/db.js       persistenza locale (IndexedDB)
+  js/icons.js    icone lineari disegnate in codice
+  icons/         icone della schermata Home
+  demo/
+    viaggio-demo.json           archivio dimostrativo (13 giorni dal 26/11 all'8/12/2026)
+    viaggio-demo-v2.json        stesso viaggio, "aggiornato": per il test di import senza perdita spese
+    test-json-rotto.json        JSON sintatticamente non valido
+    test-struttura-errata.json  JSON valido ma con hotel inesistente e data duplicata
+```
+
+Nessuna libreria, nessun CDN, nessun font remoto, nessun account, nessuna chiamata a servizi AI.
+L'unica cosa che viaggia in rete è il codice dell'app al primo caricamento (e i controlli di aggiornamento quando c'è rete).
+
+## Architettura in una riga
+
+Google Sheets (fonte di verità) → `viaggio.json` (formato portabile) → importato **a mano** nella PWA → tutto resta sul telefono.
+Le spese vivono solo sul telefono finché non le esporti (backup JSON o CSV con le colonne della scheda SPESE).
+
+Il codice pubblicato online è generico e contiene solo la demo. **I dati personali non vengono mai pubblicati**: entrano nel telefono solo tramite il file che importi tu.
+
+## Che cosa è stato verificato e come
+
+Collaudo automatico in Chromium con profilo iPhone 13 (non Safari: il test su iPhone resta indispensabile). 22 controlli su 22 superati:
+primo avvio online e messa in cache; riapertura a freddo offline; programma del giorno nel fuso Asia/Shanghai; giorno di trasferimento con check-out e check-in;
+modalità tassista; conversione offline; spesa offline e sua conservazione dopo chiusura; importo non valido rifiutato; import di un archivio aggiornato senza perdita delle spese;
+JSON rotto e JSON con errori strutturali rifiutati lasciando intatto l'archivio; ritorno all'archivio precedente; esportazione backup e CSV;
+ripristino del backup su un "telefono nuovo"; secondo ripristino senza duplicati; nessun errore JavaScript.
+
+## Limiti iOS: verificato, probabile, da collaudare
+
+| Tema | Stato | Dettaglio |
+|---|---|---|
+| Funzionamento offline dopo installazione | Documentato da Apple/WebKit, da collaudare | Service worker e cache funzionano nelle app aggiunte alla schermata Home. |
+| Dati del browser ≠ dati dell'icona | Molto probabile | Su iOS l'app installata ha uno spazio separato da Safari. Il collaudo va fatto **dall'icona**, non da Safari. |
+| Rimuovere l'icona cancella i dati | Molto probabile | Prima di rimuoverla o reinstallarla: esporta un backup. |
+| Cancellazione dopo 7 giorni di non uso (ITP) | WebKit dichiara che le app sulla schermata Home ne sono escluse | Resta il rischio di sgombero in caso di spazio esaurito. L'app chiede l'archiviazione persistente e ne mostra l'esito. |
+| PWA e Comandi Rapidi non condividono file | Certo (sandbox) | La PWA non può leggere da sola `Su iPhone/CINA 2026-2027/Dati`. Lo scambio avviene con il selettore file (import) e il foglio di condivisione (export). |
+| Aprire un Comando Rapido dalla PWA (`shortcuts://run-shortcut?name=…`) | Da collaudare | Funziona da Safari; dalla PWA installata è plausibile ma non garantito. Non c'è ritorno automatico alla PWA. |
+| Aprire la PWA da un Comando Rapido | Probabilmente no | "Apri URL" apre Safari, non l'icona installata (con dati separati). |
+| Condivisione/salvataggio file (backup) | Supportato da iOS 15 | Usa il foglio di condivisione: "Salva in File", AirDrop, Messaggi. |
+| Pronuncia cinese offline | Da collaudare | Dipende dalla voce cinese scaricata in Impostazioni › Accessibilità › Contenuto letto. |
+| Schermo sempre acceso in modalità tassista | Da collaudare | Wake Lock nelle app installate: affidabile solo su iOS recenti. |
+
+## Rischio più concreto per il viaggio: la Cina
+
+Google (Fogli, Drive, Apps Script) e spesso GitHub sono bloccati o lenti in Cina continentale senza VPN o eSIM con instradamento estero.
+Conseguenze di progetto: l'app non deve mai aver bisogno della rete dopo l'installazione (è così), l'ultimo export dal foglio va fatto **prima della partenza**,
+e gli aggiornamenti durante il viaggio sono "quando capita" (Macao, VPN, eSIM).
+
+## Due telefoni
+
+Ogni iPhone ha il suo archivio e le sue spese. Le spese hanno un identificativo unico e il nome del telefono:
+Simone esporta un backup, lo manda con AirDrop, Giulia fa "Ripristina da backup" e le spese si **uniscono** senza duplicati. Funziona già in questo MVP.
+
+## Collaudo su iPhone (dopo la pubblicazione)
+
+1. Apri l'indirizzo in **Safari** → Condividi → **Aggiungi alla schermata Home**.
+2. Apri l'app **dall'icona** → "Carica dati dimostrativi". Aspetta 5 secondi e chiudi l'app dal multitasking.
+3. Modalità aereo **e** Wi-Fi spento. Riapri dall'icona: deve comparire "Oggi".
+4. Programma: scorri i giorni; il 30/11 è un giorno di trasferimento.
+5. Hotel → "Mostra al tassista": nome e indirizzo cinese a schermo intero.
+6. Soldi → Converti: 80 CNY devono dare 10,00 EUR (tasso demo 8, etichettato DIMOSTRATIVO).
+7. Nuova spesa: 35,50 CNY → Salva. Chiudi l'app dal multitasking, riaprila: la spesa c'è.
+8. Archivio e backup → Importa → `viaggio-demo-v2.json` (salvalo prima in File). Il programma mostra "[VERSIONE 2]", la spesa resta.
+9. Importa `test-json-rotto.json` e `test-struttura-errata.json`: devono essere rifiutati, nulla cambia.
+10. Esporta backup → Salva in File. Elimina la spesa, poi "Ripristina da backup": la spesa NON torna (l'eliminazione è più recente: comportamento voluto). Per verificare il ripristino completo: Simone installa l'app, carica la demo, ripristina il tuo backup.
+11. Altro → Comandi Rapidi e app → "Controllo IP": si deve aprire Comandi Rapidi ed eseguire il comando.
+12. Altro → Frasario → una frase → Pronuncia.
+13. Archivio e backup → in fondo "Spazio locale": annota se "Persistente" è sì o no.
+
+Annota per ogni punto: OK / KO / comportamento diverso.
+
+## Piano
+
+- **Fase 1 (questa):** MVP con demo, collaudo su iPhone.
+- **Fase 2:** Apps Script che genera `viaggio.json` dal foglio (con le validazioni già presenti nell'app), percorso Drive → File → Importa; aggiornamento tassi online con fonte e data; documenti PDF importati nella PWA e consultabili offline (da verificare su iOS) oppure aperti via Comandi Rapidi; foto ricevute.
+- **Fase 3:** sincronizzazione spese verso la scheda SPESE (upsert per `id_spesa`, eliminazioni comprese) oppure, più semplice, CSV da incollare; schema 1.1 con nomi di campo neutri (`nome_locale` invece di `nome_cinese`) per i viaggi futuri.

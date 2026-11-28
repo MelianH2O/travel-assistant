@@ -1,0 +1,6 @@
+# Mai pubblicare dati reali o backup
+viaggio.json
+backup-*.json
+spese-*.csv
+*.local.json
+.DS_Store
