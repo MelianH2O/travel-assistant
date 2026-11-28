@@ -90,7 +90,7 @@ Annota per ogni punto: OK / KO / comportamento diverso.
 
 ## Traduttore (0.2.0)
 
-La traduzione la fa il Comando Rapido, con l'azione Apple "Traduci testo": nessuna chiave API, nessun servizio a pagamento, e **funziona anche offline se le lingue sono scaricate** nell'app Traduci (da collaudare).
+La traduzione la fa il Comando Rapido, con l'azione Apple "Traduci testo": nessuna chiave API, nessun servizio a pagamento, e **funziona anche offline** (verificato su iPhone il 28/11/2026) purché l'app Apple Traduci sia installata e Italiano e Cinese siano scaricati. L'incolla richiede sempre il tocco su "Incolla" nel menu di iOS: è un limite di sicurezza di WebKit, non aggirabile.
 La PWA non può ricevere direttamente il risultato da Comandi Rapidi (sandbox), quindi lo scambio passa dagli appunti:
 
 1. In Frasario scrivi la frase e tocca **Traduci**: si apre il comando con il testo già passato (`shortcuts://run-shortcut?name=…&input=text&text=…`).
