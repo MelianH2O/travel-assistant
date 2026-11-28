@@ -118,22 +118,22 @@ La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in quest
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
 
-## Revisione UX 0.4.0
+## Revisione UX 0.4.0 (Travel Companion)
 
-- **Home "che cosa mi serve adesso"**:
-  - intestazione con data nel fuso del viaggio, "Giorno X di Y", città e pulsante SOS;
-  - la prossima attività, scelta con regole fisse, con "Fatto" salvato sul telefono, separato dall'archivio e incluso nei backup;
-  - 4 azioni rapide: Converti, Spesa, Traduci, App;
-  - l'hotel di stanotte con Tassista, Mappa e Dettagli. Nei giorni di trasferimento compaiono entrambi gli hotel;
-  - una riga di stato: pronta offline, data dell'archivio, spese senza backup.
-- **Programma** con le attività strutturate, la spunta "Fatto", il tassista per attività e "Spesa" precompilata dall'attività.
+- **Tema "Giada e porcellana"** con variabili CSS semantiche (organizzazione, denaro, strumenti, emergenze), contrasto verificato in chiaro e scuro.
+- **Home viaggio automatica**, senza pulsante "Fatto":
+  - mostra l'attività in programma adesso o la prossima, con "A seguire" e "Programma di oggi";
+  - si aggiorna da sola al cambio di minuto e al ritorno in primo piano, anche offline;
+  - le regole sono in [SCHEMA.md](SCHEMA.md).
+- **Header**: data, giorno X di Y, destinazione ("Guangzhou → Macao" nei trasferimenti), ora locale, SOS.
+- **Hotel** con Tassista sempre in vista. Nei trasferimenti c'è un Tassista per l'hotel da lasciare e uno per quello di stanotte.
 - **Spesa rapida**:
-  - importo grande, valuta del giorno preselezionata;
+  - il pulsante dice cosa salvi, per esempio "Salva 35,50 CNY", e non copre i campi;
   - l'app ricorda l'ultimo metodo di pagamento;
-  - il pulsante dice cosa salva, per esempio "Salva 35,50 CNY";
-  - il resto sta in "Dettagli facoltativi".
-- **Testo dinamico di iOS** e tema scuro rispettati.
-- Schema archivio **1.1** (attività e collegamenti contestuali): vedi [SCHEMA-1.1.md](SCHEMA-1.1.md). Gli archivi 1.0 continuano a funzionare.
+  - la località è quella prevista dall'itinerario;
+  - la spesa si può aprire da un'attività, già compilata.
+- Testo dinamico di iOS rispettato. Su un iPhone 13/14 la Home sta in una schermata, ma scorre se serve.
+- Schema archivio: [SCHEMA.md](SCHEMA.md). La 1.1 è implementata, la 1.2 è una proposta. Gli archivi 1.0 continuano a funzionare.
 
 ## Consolidamento 0.3.0
 

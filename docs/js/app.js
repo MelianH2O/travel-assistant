@@ -47,7 +47,6 @@ async function init() {
     S.prevMeta = (await db.kvGet('archivio_precedente_meta')) || null;
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
-    S.done = (await db.kvGet('attivita_completate')) || {};
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -70,6 +69,20 @@ async function init() {
   document.addEventListener('change', onChange);
   registerSW();
   render();
+  // La Home segue l'orologio: si aggiorna al cambio di minuto e al ritorno in primo piano, anche offline.
+  setInterval(refreshHome, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshHome(true); });
+  window.addEventListener('pageshow', () => refreshHome(true));
+}
+
+function refreshHome(force = false) {
+  if (!S.arch || document.visibilityState === 'hidden') return;
+  const r = location.hash.slice(1).split('/')[0] || 'oggi';
+  if (r !== 'oggi') return;
+  if (!force && M.nowTimeIn(S.arch.fuso_orario) === S.homeMinute) return;
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
 }
 
 function registerSW() {
@@ -99,7 +112,6 @@ function render() {
   if (!S.arch) { tabbar.hidden = true; $view.innerHTML = viewWelcome(); return; }
   tabbar.hidden = false;
   const r = route || 'oggi';
-  if (r !== 'oggi') S.undoDone = null;
   if (r === 'spesa' && S.lastRoute !== 'spesa') S.formBack = ['oggi', 'programma'].includes(S.lastRoute) ? S.lastHash : '#soldi/spese';
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
   const tabOf = { oggi: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro' };
@@ -111,6 +123,7 @@ function render() {
     soldi: () => viewSoldi(arg || 'converti'), spesa: () => viewSpesaForm(arg, arg2), altro: viewAltro, frasi: viewFrasi,
     strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni,
   };
+  $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   $view.innerHTML = (views[r] || viewOggi)();
   if (!arg2 || r === 'spesa') window.scrollTo(0, 0);
   const strip = document.querySelector('.daystrip [aria-current="true"]');
@@ -145,19 +158,6 @@ function hotelCard(h, label, tone = 'blue') {
 }
 
 // ---------- attività ----------
-function doneMap() { return (S.done && S.done[S.arch.id_viaggio]) || {}; }
-async function toggleDone(id) {
-  const all = { ...(S.done || {}) };
-  const m = { ...(all[S.arch.id_viaggio] || {}) };
-  const a = (S.arch.attivita || []).find(x => x.attivita_id === id);
-  if (m[id]) { delete m[id]; S.undoDone = null; }
-  else { m[id] = nowISO(); S.undoDone = location.hash.startsWith('#programma') ? null : { id, titolo: a ? a.titolo : id }; }
-  all[S.arch.id_viaggio] = m;
-  await db.kvSet('attivita_completate', all); // separato dall'archivio: un nuovo import non lo cancella
-  S.done = all;
-  render();
-}
-
 const ICONA_TIPO = { volo: 'plane', treno: 'train', traghetto: 'arrow', trasferimento: 'car', hotel: 'bed' };
 function linkButton(l, cls = '') {
   const u = M.safeUrl(l.url);
@@ -178,112 +178,126 @@ function activityTools(a, { withExpense = false } = {}) {
     ${withExpense ? `<a class="mini" href="#spesa/nuova/${encodeURIComponent(a.attivita_id)}">${icon('plus')}<span>Spesa</span></a>` : ''}
     ${docs.length ? `<span class="docs-note">${icon('file')} ${docs.map(d => esc(d.titolo || d.documento_id)).join(', ')}</span>` : ''}`;
 }
+function windowLabel(a, w) {
+  if (a.ora_inizio) return a.ora_fine ? `${a.ora_inizio} – ${a.ora_fine}` : a.ora_inizio;
+  return a.fascia ? M.ETICHETTA_FASCIA[a.fascia] : '';
+}
 
 function nextCardHTML(n) {
   const a = n.attivita;
+  const progOggi = `<a class="btn org prog-btn" href="#programma">Programma di oggi</a>`;
   if (n.stato === 'concluso') return `<section class="next card"><div class="next-k">Viaggio concluso</div><h3>Bentornati</h3>
-    <p class="muted small">Le spese e i backup restano in Soldi e in Altro › Archivio e backup.</p></section>`;
+    <p class="muted small">Le spese e i backup restano in Soldi e in Altro › Archivio e backup.</p>
+    <a class="more-link" href="#programma">Rivedi il programma ${icon('right')}</a></section>`;
   if (n.stato === 'testo') {
     const righe = (n.giorno.programma || '').split('\n').filter(Boolean);
-    return `<a class="next card link" href="#programma">${'<div class="next-k">Programma di oggi</div>'}
+    return `<section class="next card"><div class="next-k">Programma previsto oggi</div>
       ${righe.length ? `<p class="clamp3">${righe.slice(0, 3).map(esc).join('<br>')}</p>` : '<p class="muted">Nessun programma inserito.</p>'}
-      <span class="more-link">Apri il programma ${icon('right')}</span></a>`;
+      ${progOggi}</section>`;
   }
   if (n.stato === 'anteprima') {
     const gg = n.ctx.giorniAllInizio;
     return `<section class="next card"><div class="next-k"><span class="pill info">Anteprima</span> Partenza tra ${gg} giorn${gg === 1 ? 'o' : 'i'}</div>
       ${a ? `<div class="next-time">${esc(M.formatDateShort(a.data))}${M.timeLabel(a) ? ' · ' + esc(M.timeLabel(a)) : ''}</div><h3>${esc(a.titolo)}</h3>
-      ${a.localita ? `<p class="muted small">${esc(a.localita)}</p>` : ''}<p class="muted small">È la prima attività del viaggio. Non puoi segnarla come fatta prima della partenza.</p>`
-      : '<p class="muted">Nessuna attività inserita.</p>'}
-      <a class="more-link" href="#programma/${esc(S.arch.giorni[0].data)}">Programma del primo giorno ${icon('right')}</a></section>`;
+      ${a.localita ? `<p class="muted small">${esc(a.localita)}</p>` : ''}` : '<p class="muted">Nessuna attività inserita.</p>'}
+      <a class="btn org prog-btn" href="#programma/${esc(S.arch.giorni[0].data)}">Anteprima del programma</a></section>`;
   }
   if (n.stato === 'libera') return `<section class="next card"><div class="next-k">Oggi</div><h3>Giornata libera</h3>
-    <p class="muted small">Nessuna attività in programma.</p><a class="more-link" href="#programma">Apri la giornata ${icon('right')}</a></section>`;
-  if (n.stato === 'completate') return `<section class="next card"><div class="next-k">Oggi</div><h3>Tutto fatto</h3>
-    <p class="muted small">Hai segnato come fatte tutte le ${n.totale} attività di oggi.</p><a class="more-link" href="#programma">Rivedi la giornata ${icon('right')}</a></section>`;
-  const tempo = { futura: 'Prossima', 'in-corso': 'Adesso', 'orario-passato': 'Orario passato', 'senza-orario': 'Prossima' }[n.tempo];
-  return `<section class="next card${n.tempo === 'in-corso' ? ' now' : ''}">
-    <div class="next-k">${n.tempo === 'orario-passato' ? `<span class="pill warn">${tempo}</span>` : n.tempo === 'in-corso' ? `<span class="pill ok">${tempo}</span>` : tempo}<a class="pos" href="#programma" aria-label="Attività ${n.posizione} di ${n.totale}: apri la giornata">${n.posizione} di ${n.totale} ${icon('right')}</a></div>
-    ${M.timeLabel(a) ? `<div class="next-time">${icon(ICONA_TIPO[a.tipo] || 'clock')} ${esc(M.timeLabel(a))}</div>` : ''}
+    <p class="muted small">Nessuna attività in programma.</p>${progOggi}</section>`;
+  if (n.stato === 'elenco') return `<section class="next card"><div class="next-k">Previsto oggi</div>
+    <p class="small muted" style="margin-bottom:6px">Senza orari: l'ordine è indicativo.</p>
+    <ul class="plain">${n.attivita.slice(0, 4).map(x => `<li>${esc(x.titolo)}</li>`).join('')}</ul>${progOggi}</section>`;
+  if (n.stato === 'nessun-altro') return `<section class="next card"><div class="next-k">Oggi</div><h3>Nessun altro impegno previsto</h3>
+    <p class="muted small">Il programma della giornata resta consultabile.</p>${progOggi}</section>`;
+  const etichetta = { adesso: 'In programma adesso', prossima: 'Prossima attività', ultimo: 'Ultimo impegno previsto' }[n.stato];
+  const s = n.seguente;
+  return `<section class="next card${n.stato === 'adesso' ? ' now' : ''}">
+    <div class="next-k">${etichetta}</div>
+    ${windowLabel(a) ? `<div class="next-time">${icon(ICONA_TIPO[a.tipo] || 'clock')} ${n.stato === 'ultimo' ? 'dalle ' : ''}${esc(windowLabel(a))}</div>` : ''}
     <h3>${esc(a.titolo)}${statoPill(a.stato_prenotazione)}</h3>
-    ${a.localita ? `<p class="muted small">${esc(a.localita)}</p>` : ''}
-    ${a.descrizione ? `<p class="small clamp2">${esc(a.descrizione)}</p>` : ''}
-    ${a.indirizzo_locale && !M.addressVerified(a) ? `<p class="addr-warn">${icon('alert')} Indirizzo da verificare</p>` : ''}
-    <div class="tools-row">
-      <button class="mini done" data-act="done" data-id="${esc(a.attivita_id)}">${icon('check')}<span>Fatto</span></button>
-      ${activityTools(a)}</div>
-    ${n.tempo === 'orario-passato' ? '<p class="muted small" style="margin:8px 2px 0">L\'orario è passato: segnala come fatta per vedere la successiva.</p>' : ''}
+    ${a.localita || a.descrizione ? `<p class="muted small clamp1">${esc([a.localita, a.descrizione].filter(Boolean).join(' · '))}</p>` : ''}
+    <div class="tools-row">${activityTools(a)}${a.indirizzo_locale && !M.addressVerified(a) ? `<span class="pill warn">${icon('alert')} indirizzo da verificare</span>` : ''}</div>
+    <div class="then">
+      ${s ? `<span class="grow"><span class="muted small">A seguire${s.ora_inizio ? ' · ' + esc(s.ora_inizio) : s.fascia ? ' · ' + esc(M.ETICHETTA_FASCIA[s.fascia].toLowerCase()) : ''}</span><br><b>${esc(s.titolo)}</b></span>` : '<span class="grow muted small">Ultimo impegno della giornata</span>'}
+      <a class="prog-link" href="#programma">Programma di oggi ${icon('right')}</a>
+    </div>
   </section>`;
 }
 
-function hotelCompact(h, label) {
-  const ok = M.addressVerified(h);
-  const map = M.linksFor(S.arch, 'hotel', h.hotel_id).find(l => l.tipo === 'mappa');
-  return `<div class="card hotel-c">
-    <div class="hc-head"><span class="badge-ico bg-blue">${icon('bed')}</span><span class="grow"><span class="sub">${esc(label)}</span><br><b>${esc(h.nome)}</b>
-      ${h.nome_cinese ? `<br><span class="zh small" lang="zh-Hans">${esc(h.nome_cinese)}</span>` : ''}</span></div>
-    ${ok ? '' : `<p class="addr-warn">${icon('alert')} Indirizzo ${h.stato_indirizzo ? esc(h.stato_indirizzo) : 'non verificato'}</p>`}
-    <div class="tools-row">
-      <button class="mini strong" data-act="taxi" data-id="${esc(h.hotel_id)}">${icon('car')}<span>Tassista</span></button>
-      ${map ? linkButton(map) : ''}
-      <a class="mini" href="#hotel/${encodeURIComponent(h.hotel_id)}">${icon('file')}<span>Dettagli</span></a>
-    </div></div>`;
+function hotelBlock(partenza, destinazione, trasferimento, giorno) {
+  const warn = h => M.addressVerified(h) ? '' : `<p class="addr-warn">${icon('alert')} Indirizzo ${h.stato_indirizzo ? esc(h.stato_indirizzo) : 'non verificato'}</p>`;
+  const map = h => M.linksFor(S.arch, 'hotel', h.hotel_id).find(l => l.tipo === 'mappa');
+  if (trasferimento) {
+    // Giorno di cambio hotel: non so a quale vuoi andare, quindi offro entrambi.
+    const row = (h, label) => `<div class="hc-row">
+      <span class="grow"><span class="sub">${esc(label)}</span><br><b>${esc(h.nome)}</b>${M.addressVerified(h) ? '' : ` <span class="pill warn">da verificare</span>`}</span>
+      <button class="mini strong" data-act="taxi" data-id="${esc(h.hotel_id)}" aria-label="Tassista: ${esc(h.nome)}">${icon('car')}<span>Tassista</span></button>
+      <a class="mini" href="#hotel/${encodeURIComponent(h.hotel_id)}" aria-label="Dettagli ${esc(h.nome)}">${icon('right')}</a></div>`;
+    return `<section class="card hotel-c"><div class="next-k">Oggi cambi hotel</div>${row(partenza, 'Da lasciare')}${row(destinazione, 'Stanotte')}</section>`;
+  }
+  const h = destinazione || partenza;
+  if (!h) return '';
+  const label = destinazione ? 'Hotel di stanotte' : 'Check-out oggi';
+  const m = map(h);
+  return `<section class="card hotel-c"><div class="next-k">${label}</div>
+    <h3>${esc(h.nome)}</h3>${h.nome_cinese ? `<p class="zh small muted" lang="zh-Hans" style="margin:0">${esc(h.nome_cinese)}${M.addressVerified(h) ? '' : ` <span class="pill warn">${icon('alert')} indirizzo ${esc(h.stato_indirizzo || 'non verificato')}</span>`}</p>` : warn(h)}
+    <div class="hc-actions">
+      <button class="btn org" data-act="taxi" data-id="${esc(h.hotel_id)}">${icon('car')} Tassista</button>
+      ${m ? linkButton(m, 'big') : ''}
+      <a class="btn" href="#hotel/${encodeURIComponent(h.hotel_id)}">Dettagli</a>
+    </div></section>`;
 }
 
 function statusLine() {
   const ready = !!navigator.serviceWorker?.controller;
   const unsaved = speseViaggio().filter(s => !S.settings.ultimo_backup || (s.modificata_il || '') > S.settings.ultimo_backup).length;
-  const agg = S.arch.aggiornato_il ? M.formatDateShort(String(S.arch.aggiornato_il).slice(0, 10)) : 'data non indicata';
   const parts = [
-    `<span>${icon(ready ? 'check' : 'cloudoff')} ${ready ? 'Pronta offline' : 'Non ancora pronta offline'}</span>`,
-    `<span>Archivio del ${esc(agg)}</span>`,
-    unsaved ? `<span class="c-amber">${unsaved} spes${unsaved === 1 ? 'a' : 'e'} senza backup</span>` : (S.settings.ultimo_backup ? '<span>Backup a posto</span>' : ''),
+    `<span>${icon(ready ? 'shield' : 'cloudoff')} ${ready ? 'Archivio disponibile offline' : 'Non ancora pronta offline'}</span>`,
+    unsaved ? `<span class="c-amber">${unsaved} spes${unsaved === 1 ? 'a' : 'e'} da salvare nel backup</span>` : '',
   ].filter(Boolean);
   return `<a class="status-line" href="#archivio">${parts.join('<span class="dot">·</span>')}</a>`;
 }
 
+function headerPlace(a, g, ctx, partenza, destinazione, trasferimento) {
+  if (ctx.fase !== 'durante') return a.viaggio;
+  if (trasferimento && partenza.citta && destinazione.citta && partenza.citta !== destinazione.citta) return `${partenza.citta} → ${destinazione.citta}`;
+  return g.zona_destinazione || a.viaggio;
+}
+
 function viewOggi() {
   const a = S.arch, t = today();
-  const n = M.nextActivity(a, t, M.nowTimeIn(a.fuso_orario), doneMap());
+  const ora = M.nowTimeIn(a.fuso_orario);
+  const n = M.nextActivity(a, t, ora);
   const ctx = n.ctx, g = ctx.giorno;
   const { partenza, destinazione, trasferimento } = M.hotelsForDay(a, g);
-  let eyebrow, city = g.zona_destinazione || a.viaggio;
-  if (ctx.fase === 'prima') { eyebrow = `${M.formatDateLong(t)} · prima della partenza`; city = a.viaggio; }
-  else if (ctx.fase === 'dopo') { eyebrow = `${M.formatDateLong(t)} · viaggio concluso`; city = a.viaggio; }
-  else eyebrow = `${M.formatDateLong(t)} · Giorno ${ctx.index + 1} di ${ctx.totale}`;
-
-  let hotels = '';
-  if (ctx.fase === 'durante') {
-    if (trasferimento) hotels = `<h2>Oggi cambi hotel</h2>${hotelCompact(partenza, 'Check-out')}${hotelCompact(destinazione, 'Stanotte · check-in')}`;
-    else if (destinazione) hotels = `<h2>Stanotte</h2>${hotelCompact(destinazione, destinazione.check_in_data === g.data ? 'Check-in oggi' : 'Il tuo hotel')}`;
-    else if (partenza) hotels = `<h2>Hotel</h2>${hotelCompact(partenza, 'Check-out oggi')}`;
-  }
-  const q = (href, ic, tone, label) => `<a href="${href}"><span class="badge-ico bg-${tone}">${icon(ic)}</span><span>${label}</span></a>`;
-
+  let eyebrow = M.formatDateLong(t);
+  if (ctx.fase === 'prima') eyebrow += ' · prima della partenza';
+  else if (ctx.fase === 'dopo') eyebrow += ' · viaggio concluso';
+  else eyebrow += ` · Giorno ${ctx.index + 1} di ${ctx.totale}`;
+  S.homeMinute = ora;
+  const q = (href, ic, tone, label) => `<a href="${href}" class="q-${tone}">${icon(ic)}<span>${label}</span></a>`;
   return `
   <header class="home-head">
-    <div class="grow"><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(city)}</h1></div>
+    <div class="grow"><div class="eyebrow">${esc(eyebrow)}</div>${(() => { const pl = headerPlace(a, g, ctx, partenza, destinazione, trasferimento); return `<h1${pl.length > 15 ? ' class="long"' : ''}>${esc(pl)}</h1>`; })()}
+      <div class="clock">${icon('clock')} <span id="home-clock">${esc(ora)}</span> · ora locale${a.dimostrativo ? ' <span class="pill danger">demo</span>' : ''}${S.settings.data_simulata ? ' <a class="pill warn" href="#impostazioni">data simulata</a>' : ''}</div></div>
     <a class="sos" href="#emergenze" aria-label="Assistenza ed emergenze">SOS</a>
   </header>
-  ${a.dimostrativo || S.settings.data_simulata ? `<p class="flags">${a.dimostrativo ? '<span class="pill danger">Dati dimostrativi</span>' : ''}${S.settings.data_simulata ? ` <a class="pill warn" href="#impostazioni">Data simulata</a>` : ''}</p>` : ''}
-  ${S.undoDone ? `<div class="undo"><span>«${esc(S.undoDone.titolo)}» segnata come fatta.</span><button data-act="done" data-id="${esc(S.undoDone.id)}">Annulla</button></div>` : ''}
   ${nextCardHTML(n)}
   <nav class="quick4" aria-label="Azioni rapide">
-    ${q('#soldi/converti', 'swap', 'green', 'Converti')}
-    ${q('#spesa/nuova', 'plus', 'green', 'Spesa')}
-    ${q('#frasi', 'translate', 'violet', 'Traduci')}
-    ${q('#strumenti', 'shortcut', 'violet', 'App')}
+    ${q('#soldi/converti', 'swap', 'money', 'Converti')}
+    ${q('#spesa/nuova', 'plus', 'money', 'Spesa')}
+    ${q('#frasi', 'translate', 'tools', 'Traduci')}
+    ${q('#strumenti', 'grid', 'tools', 'App')}
   </nav>
-  ${hotels}
+  ${ctx.fase === 'durante' ? hotelBlock(partenza, destinazione, trasferimento, g) : ''}
   ${statusLine()}`;
 }
 
-function activityRow(a, done, isToday) {
-  return `<div class="act${done ? ' done' : ''}">
-    <button class="check" data-act="done" data-id="${esc(a.attivita_id)}" aria-pressed="${!!done}" aria-label="${done ? 'Segna come da fare' : 'Segna come fatta'}: ${esc(a.titolo)}"${isToday ? '' : ''}>${icon(done ? 'done' : 'circle')}</button>
+function activityRow(a, attuale) {
+  return `<div class="act${attuale ? ' current' : ''}">
+    <div class="act-time">${esc(M.timeLabel(a) || '—')}</div>
     <div class="grow">
-      ${M.timeLabel(a) ? `<div class="sub">${esc(M.timeLabel(a))}</div>` : ''}
-      <b>${esc(a.titolo)}</b>${statoPill(a.stato_prenotazione)}
+      ${attuale ? '<span class="pill ok">Adesso</span> ' : ''}<b>${esc(a.titolo)}</b>${statoPill(a.stato_prenotazione)}
       ${a.localita ? `<div class="sub">${esc(a.localita)}</div>` : ''}
       ${a.descrizione ? `<div class="small">${esc(a.descrizione)}</div>` : ''}
       ${a.indirizzo_locale && !M.addressVerified(a) ? `<p class="addr-warn">${icon('alert')} Indirizzo da verificare</p>` : ''}
@@ -301,7 +315,8 @@ function viewProgramma(sel) {
   const docs = (a.documenti || []).filter(d => d.data === g.data);
   const strutturate = M.hasStructuredActivities(a);
   const att = strutturate ? M.activitiesForDay(a, g.data) : [];
-  const dm = doneMap();
+  const n = g.data === t ? M.nextActivity(a, t, M.nowTimeIn(a.fuso_orario)) : null;
+  const attuale = n && n.stato === 'adesso' ? n.attivita : null;
   return `
   <div class="eyebrow">Programma · giorno ${i + 1} di ${a.giorni.length}</div>
   <h1 style="margin-bottom:14px">${esc(M.formatDateLong(g.data))}</h1>
@@ -317,7 +332,7 @@ function viewProgramma(sel) {
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
   ${strutturate
-    ? (att.length ? `<div class="card tight acts">${att.map(x => activityRow(x, dm[x.attivita_id], g.data === t)).join('')}</div>`
+    ? (att.length ? `<div class="card tight acts">${att.map(x => activityRow(x, x === attuale)).join('')}</div>`
       : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)
     : `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${g.programma ? nl(g.programma) : '<span class="muted">—</span>'}</p></div>`}
   ${g.spostamenti ? `<div class="card"><h3>Spostamenti</h3><p class="pre">${nl(g.spostamenti)}</p></div>` : ''}
@@ -517,8 +532,7 @@ function viewSpesaForm(id, fromActivity) {
     <a href="${esc(S.formBack || '#soldi/spese')}" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} ${S.formBack && S.formBack !== '#soldi/spese' ? 'Indietro' : 'Spese'}</a>
     ${existing ? `<button class="btn" data-act="delete-spesa" style="width:auto;min-height:40px;color:var(--red)">Elimina</button>` : ''}
   </div>
-  <h1 style="margin-bottom:${att ? 2 : 14}px">${existing ? 'Modifica spesa' : 'Nuova spesa'}</h1>
-  ${att ? `<p class="muted small" style="margin:0 2px 12px">Da: ${esc(att.titolo)}</p>` : ''}
+  <h1 class="form-title">${existing ? 'Modifica spesa' : 'Nuova spesa'}${att ? ` <span class="muted small">da ${esc(att.titolo)}</span>` : ''}</h1>
   <label class="field amount"><span class="sr">Importo</span><input id="f-importo" data-field="importo_originale" class="amount-input big" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0,00" aria-label="Importo" value="${esc(existing ? Number(f.importo_originale).toFixed(2).replace('.', ',') : '')}"></label>
   <div class="field">${chips('valuta', Object.keys(r))}</div>
   <p class="muted small" id="f-preview" style="margin:-6px 4px 14px"></p>
@@ -941,7 +955,7 @@ async function exportBackup() {
   const backup = {
     tipo: 'backup', app: 'travel-assistant', versione_backup: 1, versione_app: APP_VERSION, creato_il: nowISO(),
     dispositivo: S.settings.dispositivo, device_id: S.settings.device_id,
-    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie, attivita_completate: S.done || {},
+    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie,
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
@@ -982,11 +996,10 @@ async function confirmRestore(withArch) {
   if (!S.arch && !pb.archivio) { S.lastImport = { ok: false, errori: ['Il backup non contiene un archivio di viaggio: importa prima un archivio.'] }; S.pendingBackup = null; return render(); }
   try {
     const meta = useArch ? { importato_il: nowISO(), origine: 'Ripristino backup', nome: 'Backup ' + fmtDateTime(pb.creato_il) } : null;
-    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, attivita_completate: pb.attivita_completate, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
+    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
     // ricarico tutto dallo stato salvato: è la verità
     S.settings = (await db.kvGet('impostazioni')) || S.settings;
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
-    S.done = (await db.kvGet('attivita_completate')) || {};
     S.spese = await db.speseAll();
     if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
@@ -1006,7 +1019,6 @@ async function onClick(e) {
     case 'import-archive': return onImportArchive();
     case 'taxi': return openTaxi(el.dataset.id);
     case 'taxi-att': return openTaxiActivity(el.dataset.id);
-    case 'done': return toggleDone(el.dataset.id);
     case 'phrase': return openPhrase(el.dataset.id);
     case 'close-overlay': return closeOverlay();
     case 'tel': location.href = 'tel:' + el.dataset.tel.replace(/[^\d+]/g, ''); return;

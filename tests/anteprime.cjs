@@ -7,9 +7,10 @@ const OUT = path.join(WORK, 'anteprime'); fs.mkdirSync(OUT, { recursive: true })
 
 const SCENARI = [
   { nome: '1-giornata-normale', ora: '2026-11-28T10:10:00+08:00' },
-  { nome: '2-trasferimento-treno', ora: '2026-11-30T10:05:00+08:00', fatte: ['A09'] },
+  { nome: '2-trasferimento-treno', ora: '2026-11-30T10:05:00+08:00' },
   { nome: '3-trasferimento-volo', ora: '2026-12-03T08:15:00+08:00' },
   { nome: '4-giornata-libera', ora: '2026-12-05T10:00:00+08:00' },
+  { nome: '4b-fine-impegni', ora: '2026-12-02T21:30:00+08:00' },
   { nome: '5-prima-della-partenza', ora: '2026-11-20T09:00:00+08:00' },
   { nome: '6-spesa-rapida', ora: '2026-11-28T12:50:00+08:00', pagina: '#spesa/nuova/A05', importo: '35,5' },
 ];
@@ -17,7 +18,8 @@ const SCENARI = [
 (async () => {
   const b = await chromium.launch();
   for (const tema of ['light', 'dark']) for (const sc of SCENARI) {
-    const ctx = await b.newContext({ ...device(), colorScheme: tema, deviceScaleFactor: 2 });
+    // 390x844: area utile dell'app aperta dall'icona su iPhone 13/14 (senza le barre di Safari)
+    const ctx = await b.newContext({ ...device(), viewport: { width: 390, height: 844 }, colorScheme: tema, deviceScaleFactor: 2 });
     const p = await ctx.newPage();
     await p.clock.install({ time: new Date(sc.ora) });
     await p.goto(URL); await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head');

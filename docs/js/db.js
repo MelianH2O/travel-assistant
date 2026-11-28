@@ -120,7 +120,7 @@ export function speseMerge(list) {
 
 // Ripristino completo in UNA transazione su entrambi gli store:
 // o va tutto a buon fine, o non cambia nulla.
-// payload: { spese[], frasi[], cambi_manuali{}, attivita_completate{}, archivio?, archivio_meta?, impostazioniBase{} }
+// payload: { spese[], frasi[], cambi_manuali{}, archivio?, archivio_meta?, impostazioniBase{} }
 export function restoreAll(payload) {
   const esito = { added: 0, updated: 0, kept: 0, frasiAggiunte: 0 };
   return tx(['kv', 'spese'], 'readwrite', t => {
@@ -147,14 +147,6 @@ export function restoreAll(payload) {
       for (const [trip, rates] of Object.entries(payload.cambi_manuali || {})) cm[trip] = { ...rates, ...(cm[trip] || {}) };
       kv.put({ ...imp, cambi_manuali: cm }, 'impostazioni');
     };
-    if (payload.attivita_completate && Object.keys(payload.attivita_completate).length) {
-      kv.get('attivita_completate').onsuccess = e => {
-        const cur = (e.target.result && typeof e.target.result === 'object') ? e.target.result : {};
-        const out = { ...cur };
-        for (const [trip, m] of Object.entries(payload.attivita_completate)) out[trip] = { ...m, ...(cur[trip] || {}) };
-        kv.put(out, 'attivita_completate');
-      };
-    }
     if (payload.archivio) {
       kv.get('archivio').onsuccess = e1 => {
         const cur = e1.target.result;

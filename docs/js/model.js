@@ -455,31 +455,15 @@ export function validateBackup(raw) {
   }
   if (raw.impostazioni !== undefined && !isObj(raw.impostazioni)) errori.push('Impostazioni non valide.');
   const cambi_manuali = normalizeManualRates(raw.impostazioni?.cambi_manuali, archivio?.id_viaggio, errori);
-  const attivita_completate = normalizeCompletions(raw.attivita_completate, errori);
 
   return {
-    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, attivita_completate,
+    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali,
     creato_il: str(raw.creato_il), dispositivo: str(raw.dispositivo),
   };
 }
 
 export { normalizeManualRates };
 
-// Attività segnate come fatte: { id_viaggio: { attivita_id: ISO } }. Facoltativo (i backup 0.2/0.3 non lo hanno).
-export function normalizeCompletions(obj, errori = []) {
-  const out = {};
-  if (obj === undefined || obj === null) return out;
-  if (!isObj(obj)) { errori.push('Attività completate: formato non valido.'); return out; }
-  for (const [trip, m] of Object.entries(obj)) {
-    if (!str(trip) || trip.length > 100 || !isObj(m)) { errori.push(`Attività completate "${trip}": non valide.`); continue; }
-    out[trip] = {};
-    for (const [id, when] of Object.entries(m)) {
-      if (!str(id) || id.length > 100 || typeof when !== 'string' || isNaN(Date.parse(when))) { errori.push(`Attività completata "${id}": non valida.`); continue; }
-      out[trip][id] = when;
-    }
-  }
-  return out;
-}
 
 // ---------- attività e prossima attività (regole deterministiche, nessuna interpretazione del testo) ----------
 const ORDINE_FASCE = { mattina: 1, pranzo: 2, pomeriggio: 3, sera: 4, notte: 5, giornata: 0 };
@@ -500,9 +484,32 @@ export function activitiesForDay(arch, data) {
 
 export function hasStructuredActivities(arch) { return Array.isArray(arch.attivita) && arch.attivita.length > 0; }
 
-// completate = { attivita_id: ISO } del viaggio corrente. nowHHMM = ora nel fuso del viaggio.
-// Un'attività NON diventa completata perché il suo orario è passato: lo diventa solo se l'utente la segna.
-export function nextActivity(arch, today, nowHHMM, completate = {}) {
+// Fasce orarie convenzionali, in ora locale del viaggio (documentate in SCHEMA).
+export const FASCE_ORARIE = { mattina: ['06:00', '12:00'], pranzo: ['12:00', '14:30'], pomeriggio: ['14:30', '19:00'], sera: ['19:00', '23:00'], notte: ['23:00', '24:00'], giornata: ['00:00', '24:00'] };
+
+// Intervallo [inizio, fine) di ogni attività del giorno. Regole, senza interpretare testo:
+// - orario: inizio = ora_inizio; fine = ora_fine, altrimenti l'inizio della prima attività successiva; se non ce n'è, fine sconosciuta;
+// - solo fascia: l'intervallo della fascia;
+// - né orario né fascia: nessun intervallo (non si sa quando si svolge).
+export function activityWindows(arch, data) {
+  const fasce = FASCE_ORARIE;
+  const list = activitiesForDay(arch, data).map(a => {
+    if (a.ora_inizio) return { a, inizio: a.ora_inizio, fine: a.ora_fine || null };
+    if (a.fascia && fasce[a.fascia]) return { a, inizio: fasce[a.fascia][0], fine: fasce[a.fascia][1], daFascia: true };
+    return { a, inizio: null, fine: null };
+  });
+  list.forEach((w, k) => {
+    if (w.inizio && !w.fine) {
+      const succ = list.slice(k + 1).find(x => x.inizio && x.inizio > w.inizio);
+      w.fine = succ ? succ.inizio : null;
+    }
+  });
+  return list;
+}
+
+// Stato della giornata in base all'ora. Un'attività non diventa "svolta" perché il suo orario è passato:
+// semplicemente non è più "adesso" e l'app propone la successiva. Il programma completo resta in Programma.
+export function nextActivity(arch, today, nowHHMM) {
   const ctx = dayContext(arch, today);
   if (ctx.fase === 'dopo') return { stato: 'concluso', ctx };
   if (!hasStructuredActivities(arch)) return { stato: 'testo', ctx, giorno: ctx.giorno };
@@ -510,23 +517,24 @@ export function nextActivity(arch, today, nowHHMM, completate = {}) {
     const primo = arch.giorni.map(g => activitiesForDay(arch, g.data)[0]).find(Boolean) || null;
     return { stato: 'anteprima', ctx, attivita: primo };
   }
-  const oggi = activitiesForDay(arch, today);
-  if (!oggi.length) return { stato: 'libera', ctx, domani: firstOfNextDays(arch, today) };
-  const pendenti = oggi.filter(a => !completate[a.attivita_id]);
-  if (!pendenti.length) return { stato: 'completate', ctx, totale: oggi.length, domani: firstOfNextDays(arch, today) };
-  const a = pendenti[0];
-  let tempo = 'senza-orario';
-  if (a.ora_inizio) {
-    const fine = a.ora_fine || a.ora_inizio;
-    tempo = nowHHMM < a.ora_inizio ? 'futura' : (nowHHMM <= fine ? 'in-corso' : 'orario-passato');
-  }
-  return { stato: 'prossima', ctx, attivita: a, tempo, posizione: oggi.indexOf(a) + 1, totale: oggi.length, rimanenti: pendenti.length, conOrari: oggi.some(x => x.ora_inizio) };
+  const w = activityWindows(arch, today);
+  if (!w.length) return { stato: 'libera', ctx };
+  const conTempo = w.filter(x => x.inizio);
+  const senzaTempo = w.filter(x => !x.inizio).map(x => x.a);
+  if (!conTempo.length) return { stato: 'elenco', ctx, attivita: w.map(x => x.a) };
+  // in corso: iniziata e non finita. Tra più attività in corso, quella iniziata più di recente (una "giornata" cede il posto a quelle puntuali).
+  const inCorso = conTempo.filter(x => x.inizio <= nowHHMM && (x.fine === null ? false : nowHHMM < x.fine));
+  inCorso.sort((x, y) => (x.a.fascia === 'giornata') - (y.a.fascia === 'giornata') || y.inizio.localeCompare(x.inizio));
+  const future = conTempo.filter(x => x.inizio > nowHHMM);
+  const dopo = x => future.find(f => f.a !== x.a) || null;
+  if (inCorso.length) { const c = inCorso[0]; return { stato: 'adesso', ctx, attivita: c.a, finestra: c, seguente: dopo(c)?.a || null, senzaTempo }; }
+  if (future.length) return { stato: 'prossima', ctx, attivita: future[0].a, finestra: future[0], seguente: future[1]?.a || null, senzaTempo };
+  // Nessuna attività in corso né futura. Se l'ultima iniziata non ha una fine nota, la mostro come "ultimo impegno" senza dire che è in corso.
+  const ultima = [...conTempo].reverse().find(x => x.inizio <= nowHHMM && x.fine === null);
+  if (ultima) return { stato: 'ultimo', ctx, attivita: ultima.a, finestra: ultima, senzaTempo };
+  return { stato: 'nessun-altro', ctx, totale: w.length, senzaTempo };
 }
 
-function firstOfNextDays(arch, today) {
-  for (const g of arch.giorni) if (g.data > today) { const l = activitiesForDay(arch, g.data); if (l.length) return l[0]; }
-  return null;
-}
 
 export function linksFor(arch, tipo, id) {
   return (arch.collegamenti || []).filter(l => l.riferimento_tipo === tipo && l.riferimento_id === id && safeUrl(l.url));
