@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.6.1';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -137,7 +137,9 @@ function render() {
     strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni,
   };
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
-  $view.innerHTML = (views[r] || viewOggi)();
+  // 0.6.1: su ogni pagina tranne la Home, una X in alto a destra riporta alla Home.
+  const homeX = views[r] && r !== 'oggi' ? `<a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a>` : '';
+  $view.innerHTML = homeX + (views[r] || viewOggi)();
   if (!arg2 || r === 'spesa') $view.scrollTop = 0;
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -644,7 +646,7 @@ function viewConverti() {
     <div class="row"><span class="grow"><b>1 EUR = ${c.unita_per_1_eur ? esc(String(c.unita_per_1_eur).replace('.', ',')) : '—'} ${esc(c.valuta)}</b>
       ${c.unita_per_1_eur && isDemoRate(c) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}${!c.unita_per_1_eur ? ' <span class="pill warn">mancante</span>' : ''}
       ${c.manuale ? ' <span class="pill info">manuale</span>' : ''}${c.online ? ' <span class="pill ok">online</span>' : ''}
-      <br><span class="sub">${esc([c.fonte, (c.data_aggiornamento || c.data_online) && 'agg. ' + (c.data_aggiornamento || c.data_online), c.online ? '' : c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
+      <br><span class="sub">${esc([c.online ? '' : c.fonte, (c.data_aggiornamento || c.data_online) && 'agg. ' + (c.data_aggiornamento || c.data_online), c.online ? '' : c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
       ${c.manualeSuperato ? '<br><span class="sub">Il tuo tasso manuale è più vecchio di quello dell\'archivio: uso l\'archivio.</span>' : ''}
       ${c.onlineNonUsato ? `<br><span class="sub">Tasso online disponibile (${esc(String(c.onlineNonUsato.v).replace('.', ','))}, agg. ${esc(c.onlineNonUsato.data)}): non usato, perché vale il tuo tasso manuale.</span>` : ''}</span>
       <button class="chip" data-act="rate-edit" data-cur="${esc(c.valuta)}">Modifica</button></div>`).join('')}
@@ -654,7 +656,7 @@ function viewConverti() {
   <p class="muted small" style="margin-top:10px">${S.cambiOnline.controllato_il ? `Ultimo controllo online riuscito: ${esc(fmtDateTime(S.cambiOnline.controllato_il))}.` : 'Nessun aggiornamento online ancora riuscito.'}
     Per ogni valuta resta salvato sul telefono l'ultimo tasso valido, con data e fonte: vale anche senza rete ed entra nel backup.
     La richiesta non contiene dati tuoi: né spese, né itinerario, né posizione.
-    Fonte: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>.</p>
+    Fonte dei tassi online: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>.</p>
   <div class="card"><h3>Quale tasso viene usato</h3>
     <ol class="order small"><li><b>Manuale</b>, se lo hai inserito: il tasso online non lo sostituisce mai. Cede solo a un archivio importato con data più recente, e l'app lo scrive. Per toglierlo: Modifica › Togli il tasso manuale.</li>
     <li><b>Online</b>, se non è più vecchio di quello dell'archivio.</li><li><b>Archivio</b> del viaggio.</li></ol>

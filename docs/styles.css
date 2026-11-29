@@ -377,3 +377,9 @@ body { position: fixed; inset: 0; display: flex; flex-direction: column; min-hei
 .net-tag { font-size: .647rem; font-weight: 600; opacity: .8; border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; }
 .view p a { color: var(--org); }
 .order { margin: 6px 0 0; padding-left: 20px; } .order li + li { margin-top: 4px; }
+
+/* 0.6.1: X che riporta alla Home, in alto a destra su ogni pagina tranne la Home. Area di tocco 44 punti. */
+.home-x { float: right; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 0 6px 12px;
+  border-radius: 99px; border: 1.5px solid var(--org-line); background: var(--card); color: var(--text); text-decoration: none; }
+.home-x .ico { width: 22px; height: 22px; }
+.home-x:active { opacity: .65; }

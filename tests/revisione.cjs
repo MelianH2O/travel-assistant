@@ -140,7 +140,7 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   for (let i = 0; i < 40 && !((await L.idb(p, 'kv', 'cambi_online')) || {}).controllato_il; i++) await p.waitForTimeout(100);
   await p.goto(URL + '#soldi/converti'); await p.waitForSelector('.seg3');
   let t = await p.textContent('#view');
-  check('UX14 tasso online in uso, con etichetta, fonte e data', t.includes('8,1234') && t.includes('online') && t.includes('ExchangeRate-API') && t.includes('2026-11-28') && !/8,1234 CNY[^]*?DIMOSTRATIVO[^]*?HKD/.test(t.split('1 EUR = 9,05')[0]));
+  check('UX14 tasso online in uso, con etichetta e data; il nome del servizio non è nelle righe (0.6.1)', t.includes('8,1234') && t.includes('online') && !(await p.textContent('#view .card.tight:has([data-act="rate-edit"])')).includes('ExchangeRate') && t.includes('agg. 2026-11-28') && !/8,1234 CNY[^]*?DIMOSTRATIVO[^]*?HKD/.test(t.split('1 EUR = 9,05')[0]));
   check('UX14 attribuzione della fonte visibile', await p.locator('a[href="https://www.exchangerate-api.com"]').count() === 1);
   const ch = x.chiamate[0];
   check('UX14 la richiesta non porta dati: GET senza parametri, corpo, cookie o referrer', x.chiamate.length >= 1 && ch.url === API && ch.method === 'GET' && !ch.body && !ch.headers.cookie && !ch.headers.referer, JSON.stringify(ch && { u: ch.url, m: ch.method, r: ch.headers.referer }));
@@ -200,7 +200,7 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   await p.click('[data-act="restore-confirm"][data-arch="0"]'); await p.waitForTimeout(500);
   await p.goto(URL + '#soldi/converti').catch(() => {}); await p.waitForSelector('.seg3');
   t = await p.textContent('#view');
-  check('Ripristino offline: i tassi online del backup sono in uso, con data e fonte', t.includes('1 EUR = 9,05 HKD') && t.includes('1 EUR = 9,32 MOP') && t.includes('agg. 2026-11-28') && t.includes('ExchangeRate-API') && x.chiamate.length === prima);
+  check('Ripristino offline: i tassi online del backup sono in uso, con data e fonte', t.includes('1 EUR = 9,05 HKD') && t.includes('1 EUR = 9,32 MOP') && t.includes('agg. 2026-11-28') && await p.locator('a[href="https://www.exchangerate-api.com"]').count() === 1 && x.chiamate.length === prima);
   check('Ripristino offline: il manuale del backup resta in testa, con l\'online indicato', t.includes('1 EUR = 7,5 CNY') && t.includes('Tasso online disponibile (8,3'));
   await p.reload().catch(() => {}); await p.goto(URL + '#soldi/converti').catch(() => {}); await p.waitForSelector('.seg3');
   check('Ripristino offline: i tassi restano dopo il riavvio', (await p.textContent('#view')).includes('1 EUR = 9,05 HKD'));
@@ -226,6 +226,26 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   await p.goto(URL + '#archivio'); await L.chooseFile(p, '[data-act="restore-backup"]', fVecchio);
   await p.click('[data-act="restore-confirm"][data-arch="0"]'); await p.waitForTimeout(500);
   check('Ripristino: un backup precedente (senza tassi online) funziona e non cancella i tassi', (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY.v === 8.6 && (await p.textContent('#view')).includes('Backup ripristinato'));
+  await c.close();
+
+  // 0.6.1: X in alto a destra che riporta alla Home, su ogni pagina tranne la Home
+  ({ c, p } = await apri(b, '2026-11-20T10:00:00+01:00'));
+  check('X: assente nella Home', await p.locator('.home-x').count() === 0);
+  const pagine = ['programma', 'hotel', 'soldi/converti', 'soldi/spese', 'soldi/riepilogo', 'altro', 'frasi', 'strumenti', 'emergenze', 'archivio', 'impostazioni', 'preparazione', 'preparazione/bagagli', 'preparazione/cose', 'preparazione/scadenze', 'spesa/nuova'];
+  const esiti = [];
+  for (const h of pagine) {
+    await p.goto(URL + '#' + h); await p.waitForTimeout(120);
+    esiti.push(await p.evaluate(h => { const x = document.querySelector('.home-x'); if (!x) return h + ': manca'; const r = x.getBoundingClientRect(), v = document.getElementById('view').getBoundingClientRect();
+      const sovr = [...document.querySelectorAll('#view a, #view button, #view input')].filter(e => e !== x && !x.contains(e)).some(e => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; });
+      return (document.querySelectorAll('.home-x').length === 1 && r.width >= 44 && r.height >= 44 && r.right <= v.right && r.right >= v.right - 40 && r.top - v.top < 30 && !sovr) ? '' : h + ': ' + JSON.stringify({ w: r.width, h: r.height, right: v.right - r.right, top: r.top - v.top, sovr }); }, h));
+  }
+  check('X: presente in alto a destra su tutte le altre pagine, 44 punti, senza sovrapposizioni', esiti.every(e => !e), esiti.filter(Boolean).join(' | '));
+  await p.goto(URL + '#hotel'); await p.click('#view a.row'); await p.waitForTimeout(150);
+  check('X: presente anche nel dettaglio di un hotel', await p.locator('.home-x').count() === 1);
+  await p.click('.home-x'); await p.waitForSelector('.home-head');
+  check('X: un tocco riporta alla Home', (await hash(p)) === '#oggi' && (await p.getAttribute('.tabbar a[aria-current="page"]', 'data-tab')) === 'oggi');
+  await p.goto(URL + '#preparazione/cose'); await p.addStyleTag({ content: 'html{font-size:26px !important}' }); await p.waitForTimeout(100);
+  check('X: con testo ingrandito resta dentro lo schermo', await p.evaluate(() => { const r = document.querySelector('.home-x').getBoundingClientRect(); return r.right <= window.innerWidth && r.left >= 0; }));
   await c.close();
 
   // tema scuro: pulsanti ancora distinti

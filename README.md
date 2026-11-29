@@ -1,4 +1,4 @@
-# Altrove — 0.6.0
+# Altrove — 0.6.1
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,16 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.6.1, ritocchi dal collaudo su iPhone della 0.6.0
+
+La 0.6.0 è stata collaudata e accettata su iPhone reale il 29/11/2026 (margini su iPhone 17, swipe, Mappe, servizio dei cambi vero, cambi nel backup).
+Due ritocchi chiesti nel collaudo:
+
+- su ogni pagina tranne la Home c'è una **X in alto a destra** che riporta alla Home (area di tocco 44 punti). I collegamenti "indietro" esistenti restano;
+- nelle righe dei tassi online resta l'etichetta "online" con la sola data. Il nome del servizio compare una volta, nella riga "Fonte dei tassi online", perché l'attribuzione è una condizione d'uso del servizio.
+
+Test: `bash tests/run.sh`, 294 controlli su 294.
 
 ## Revisione UX Altrove 0.6.0
 
