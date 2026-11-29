@@ -283,8 +283,13 @@ La regola è un ordine totale: dati gli stessi dati, ogni telefono arriva allo s
 4. **A parità anche di questo**, vince la voce il cui contenuto normalizzato viene dopo in un ordinamento fisso (chiavi ordinate, campi vuoti esclusi). È una scelta arbitraria ma uguale su tutti i telefoni.
 5. **Modifica ed eliminazione.** Un'eliminazione è una modifica con `eliminata: true`: non ricompare da dati più vecchi. Una modifica con istante successivo all'eliminazione fa tornare la spesa.
 6. **Eliminazione di una spesa mai vista.** Viene conservata comunque (serve a propagarla), è contata come eliminazione e non come spesa aggiunta, compare nell'anteprima e attiva il promemoria di inoltro.
+7. **Data obbligatoria.** Una spesa senza `modificata_il` valida o una spunta senza `il` valido (campo assente, vuoto, non ISO, senza fuso) fa rifiutare l'intero backup o pacchetto, prima di scrivere qualsiasi dato.
+8. **Voci già salvate senza data valida.** Possono esistere solo su telefoni che le hanno ricevute da versioni precedenti. Non vengono cancellate e non ricevono un fuso per ipotesi:
+   - nel **backup** escono in una sezione a parte, facoltativa, `voci_senza_data_valida: { spese: [...], preparazione_utente: { id_viaggio: { bagagli, compiti } } }`, con la data com'era; il resto del file resta valido. Al ripristino valgono come "più vecchie di tutto": vengono aggiunte se mancano e non sostituiscono mai un dato con data valida. Una voce con data valida dentro questa sezione, o presente anche nelle sezioni normali, fa rifiutare il backup;
+   - nel **pacchetto della famiglia** non entrano (la sezione non esiste e viene ignorata); chi condivide vede quante voci sono rimaste fuori;
+   - tornano normali appena la voce viene modificata di nuovo sul telefono.
 
-Funzioni: `msIstante`, `spesaVince`, `voceVince`, `mergeOnlineRates` in `docs/js/model.js`. Test: `tests/modello.mjs` sezioni 10 e 11, `tests/famiglia.cjs`.
+Funzioni: `separaSenzaData`, `msIstante`, `spesaVince`, `voceVince`, `mergeOnlineRates` in `docs/js/model.js`. Test: `tests/modello.mjs` sezioni 10, 11 e 12, `tests/famiglia.cjs`.
 
 ## Pacchetto della famiglia (0.7.0, `versione_famiglia: 1`)
 
@@ -301,7 +306,7 @@ File JSON creato da Altro › Famiglia › Condividi e letto da Ricevi. Non è p
 | `mittente` | `{ device_id, partecipante_id, dispositivo }` | `device_id` obbligatorio. `partecipante_id` è dichiarato, non autenticato: se non è fra i partecipanti dell'archivio viene ignorato con un avviso |
 | `visti` | `{ device_id: { partecipante_id, dispositivo, creato_il } }` | ultimi pacchetti che il mittente ha ricevuto da altri telefoni; chi riceve li registra come "riferiti tramite", non come ricevuti direttamente |
 | `spese` | elenco | solo del viaggio, eliminate comprese; campi dei backup più `registrata_da` e `modificata_da` (id partecipante, facoltativi) |
-| `preparazione_utente` | `{ id_viaggio: { bagagli, compiti } }` | ogni voce `{ v, il, da? }` |
+| `preparazione_utente` | `{ id_viaggio: { bagagli, compiti } }` | ogni voce `{ v, il, da? }`; `il` obbligatorio e con fuso |
 | `archivio` | archivio 1.x | facoltativo; obbligatorio solo per un telefono senza viaggio |
 
 Rifiutato senza toccare i dati: altro viaggio, versione sconosciuta, spesa non valida, modifiche datate oltre 10 minuti nel futuro rispetto al telefono che riceve.

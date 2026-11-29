@@ -272,6 +272,54 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   await L.chooseFile(A.p, '[data-act="restore-backup"]', fb);
   check('Compatibilità: un backup creato dall\'app (date con la Z finale) resta ripristinabile', await A.p.locator('[data-act="restore-confirm"]').count() >= 1 && !(await testo(A.p)).includes('fuso orario'));
 
+  // ---- terzo audit: spunta senza data. File identico a quello allegato dall'audit (altrove-spunta-senza-data.json)
+  const allegato = { tipo: 'famiglia', app: 'travel-assistant', versione_famiglia: 1, versione_app: '0.7.0', creato_il: '2026-11-20T09:00:00.000Z', id_viaggio: 'demo',
+    mittente: { device_id: 'audit-demo', partecipante_id: 'P1', dispositivo: 'Telefono di prova' }, spese: [], preparazione_utente: { demo: { bagagli: { 'BP1-1': { v: true } }, compiti: {} } } };
+  const E = await telefono(b, T0 + 2 * 3600000, true);
+  const statoE = async () => JSON.stringify([await L.idb(E.p, 'spese'), await L.idb(E.p, 'kv', 'preparazione_utente') || null, await L.idb(E.p, 'kv', 'famiglia') || null]);
+  const primaE = await statoE();
+  await E.p.goto(URL + '#famiglia'); await E.p.waitForSelector('.fam-tiles');
+  await L.chooseFile(E.p, '[data-act="fam-receive"]', w('altrove-spunta-senza-data.json', allegato));
+  t = await testo(E.p);
+  check('File dell\'audit: la spunta senza data viene rifiutata all\'importazione, con la voce e il motivo', t.includes('Pacchetto non unito') && t.includes('BP1-1') && t.includes('mancante') && await E.p.locator('[data-act="fam-confirm"]').count() === 0, t.slice(t.indexOf('Pacchetto'), t.indexOf('Pacchetto') + 250));
+  check('File dell\'audit: nessun dato scritto sul telefono', await statoE() === primaE);
+  await E.p.goto(URL + '#archivio');
+  await L.chooseFile(E.p, '[data-act="restore-backup"]', w('bk-spunta-senza-data.json', { ...bk, spese: [], archivio: undefined, impostazioni: undefined, frasi_personali: [], preparazione_utente: allegato.preparazione_utente }));
+  check('Stessa spunta dentro un backup: rifiutata, nessun dato scritto', (await testo(E.p)).includes('mancante') && await E.p.locator('[data-act="restore-confirm"]').count() === 0 && await statoE() === primaE);
+
+  // ---- dati preesistenti: sul telefono ci sono già voci con data mancante o senza fuso (salvate da una versione che le accettava)
+  await spesa(E.p, '12');
+  await E.p.evaluate(() => new Promise((ok, ko) => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const tx = q.result.transaction(['kv', 'spese'], 'readwrite'); const st = tx.objectStore('spese'), kv = tx.objectStore('kv');
+    st.getAll().onsuccess = e => { const s = e.target.result[0]; st.put({ ...s, id: 'vecchia-1', importo_originale: 33, importo_eur_stimato: 33, modificata_il: '' }); st.put({ ...s, id: 'vecchia-2', importo_originale: 44, importo_eur_stimato: 44, modificata_il: '2026-11-20T10:00:00' }); };
+    kv.put({ demo: { bagagli: { 'BP1-1': { v: true, il: '' }, 'BP1-2': { v: true, il: '2026-11-20T09:30:00.000Z' } }, compiti: { T1: { v: 'fatto', il: '' } } } }, 'preparazione_utente');
+    tx.oncomplete = ok; tx.onerror = () => ko(tx.error); }; }));
+  await E.p.goto(URL); await E.p.reload(); await E.p.waitForSelector('.home-head');
+  await E.p.goto(URL + '#preparazione/bagagli'); await E.p.waitForTimeout(300);
+  check('Dati preesistenti: l\'app si apre e mostra la spunta senza data come fatta', await E.p.locator('[data-act="bag-toggle"][data-id="BP1-1"]').count() === 1 && (await L.idb(E.p, 'kv', 'preparazione_utente')).demo.bagagli['BP1-1'].il === '');
+  const esportaE = async n => { await E.p.goto(URL + '#archivio'); const [d] = await Promise.all([E.p.waitForEvent('download'), E.p.click('[data-act="export-backup"]')]); const f = path.join(L.WORK, n); await d.saveAs(f); await E.p.waitForTimeout(200); return f; };
+  const fbE = await esportaE('bk-preesistenti.json'), bkE = JSON.parse(fs.readFileSync(fbE, 'utf8'));
+  check('Dati preesistenti: nel backup esportato le voci senza data valida sono conservate in una sezione a parte, con la data com\'era', bkE.spese.length === 1 && bkE.voci_senza_data_valida.spese.map(x => x.id).sort().join() === 'vecchia-1,vecchia-2' && bkE.voci_senza_data_valida.spese.find(x => x.id === 'vecchia-2').modificata_il === '2026-11-20T10:00:00'
+    && Object.keys(bkE.preparazione_utente.demo.bagagli).join() === 'BP1-2' && bkE.voci_senza_data_valida.preparazione_utente.demo.bagagli['BP1-1'].il === '' && bkE.voci_senza_data_valida.preparazione_utente.demo.compiti.T1.v === 'fatto');
+  const F = await telefono(b, T0 + 3 * 3600000, false);
+  await F.p.waitForSelector('[data-act="restore-backup"]');
+  await L.chooseFile(F.p, '[data-act="restore-backup"]', fbE);
+  check('Esportazione e ripristino con dati preesistenti: il backup viene accettato (prima era rifiutato per intero) e l\'app avvisa delle voci senza data', await F.p.locator('[data-act="restore-confirm"][data-arch="1"]').count() === 1 && await F.p.locator('#bk-senza-data').count() === 1 && (await F.p.textContent('#bk-senza-data')).includes('4 voci'));
+  await F.p.click('[data-act="restore-confirm"][data-arch="1"]'); await F.p.waitForTimeout(700);
+  const spF = await L.idb(F.p, 'spese'), prF = (await L.idb(F.p, 'kv', 'preparazione_utente')).demo;
+  check('Ripristino: tutte le voci arrivano sul telefono nuovo, comprese quelle senza data valida, senza date inventate', spF.length === 3 && spF.find(x => x.id === 'vecchia-1').importo_originale === 33 && spF.find(x => x.id === 'vecchia-1').modificata_il === '' && spF.find(x => x.id === 'vecchia-2').modificata_il === '2026-11-20T10:00:00'
+    && prF.bagagli['BP1-1'].v === true && prF.bagagli['BP1-1'].il === '' && prF.bagagli['BP1-2'].il === '2026-11-20T09:30:00.000Z' && prF.compiti.T1.v === 'fatto');
+  await F.p.goto(URL + '#archivio'); await L.chooseFile(F.p, '[data-act="restore-backup"]', fbE); await F.p.click('[data-act="restore-confirm"][data-arch="0"]'); await F.p.waitForTimeout(500);
+  check('Ripristino ripetuto dello stesso backup: nessun duplicato, nulla cambia', canon(await L.idb(F.p, 'spese')) === canon(spF) && JSON.stringify((await L.idb(F.p, 'kv', 'preparazione_utente')).demo) === JSON.stringify(prF));
+  const fE1 = await condividi(E.p, false), kE1 = JSON.parse(fs.readFileSync(fE1, 'utf8'));
+  t = await testo(E.p);
+  check('Pacchetto famiglia da un telefono con date non valide: contiene solo voci con data valida e l\'app dice quante ne ha lasciate fuori', kE1.spese.length === 1 && Object.keys(kE1.preparazione_utente.demo.bagagli).join() === 'BP1-2' && Object.keys(kE1.preparazione_utente.demo.compiti).length === 0 && !('voci_senza_data_valida' in kE1) && t.includes('4 voci non sono state incluse'));
+  await F.p.goto(URL + '#famiglia'); await F.p.waitForSelector('.fam-tiles'); await L.chooseFile(F.p, '[data-act="fam-receive"]', fE1);
+  check('Quel pacchetto viene accettato da un altro telefono (prima era rifiutato)', (await testo(F.p)).includes('Pacchetto letto') && await F.p.locator('[data-act="fam-confirm"]').count() >= 1);
+  await F.p.click('[data-act="fam-cancel"]');
+  await E.p.goto(URL + '#preparazione/bagagli'); await E.p.$eval('[data-act="bag-toggle"][data-id="BP1-1"]', e => e.click()); await E.p.waitForTimeout(300);
+  const bkE2 = JSON.parse(fs.readFileSync(await esportaE('bk-preesistenti-2.json'), 'utf8'));
+  check('Riparazione naturale: modificando di nuovo la voce sul telefono, questa prende una data valida e torna fra i dati normali', bkE2.preparazione_utente.demo.bagagli['BP1-1'].v === false && /Z$/.test(bkE2.preparazione_utente.demo.bagagli['BP1-1'].il) && !bkE2.voci_senza_data_valida.preparazione_utente.demo.bagagli['BP1-1'] && bkE2.voci_senza_data_valida.spese.length === 2);
+
   // ---- testo ingrandito e tema scuro: niente tagli
   await A.p.goto(URL + '#famiglia'); await A.p.addStyleTag({ content: 'html{font-size:26px !important}' }); await A.p.waitForTimeout(100);
   check('Famiglia: con testo ingrandito nulla esce dallo schermo', await A.p.evaluate(() => [...document.querySelectorAll('#view .fam-tiles button, #view .chip, #view .fam-row')].every(e => { const r = e.getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= 0; })));

@@ -318,6 +318,47 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   check('Eliminazione di una spesa non presente: il telefono che l\'ha solo ricevuta la inoltra, e sul terzo la spesa viene eliminata', inoltro.spese.some(x => x.id === 'mai-vista' && x.eliminata) && M.familyDiff([viva], vuoto, inoltro).speseEliminate === 1 && M.mergeSpeseList([viva], inoltro.spese)[0].eliminata === true);
 }
 
+// 12. Terzo audit della 0.7.0: spunta senza data nel ciclo importa → salva → esporta
+{
+  const a = M.validateArchive(demo()).archivio, trip = a.id_viaggio;
+  const T = '2026-11-20T10:00:00.000Z', piu = m => new Date(Date.parse(T) + m * 60000).toISOString();
+  // identico al file allegato dall'audit (altrove-spunta-senza-data.json); non sta nel repository perché il controllo anti-pubblicazione blocca i pacchetti
+  const allegato = () => ({ tipo: 'famiglia', app: 'travel-assistant', versione_famiglia: 1, versione_app: '0.7.0', creato_il: '2026-11-20T09:00:00.000Z', id_viaggio: 'demo',
+    mittente: { device_id: 'audit-demo', partecipante_id: 'P1', dispositivo: 'Telefono di prova' }, spese: [], preparazione_utente: { demo: { bagagli: { 'BP1-1': { v: true } }, compiti: {} } } });
+  const vA = M.validateFamilyPackage(allegato(), { idViaggio: trip, ora: piu(1), deviceId: 'dev-b' });
+  check('File dell\'audit (spunta senza "il"): pacchetto rifiutato, con la voce e il motivo', trip === 'demo' && !vA.ok && vA.errori.some(e => e.includes('BP1-1') && e.includes('mancante')), (vA.errori || []).join(' '));
+  const bkp = (prep, extra = {}) => M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [], preparazione_utente: prep, ...extra });
+  for (const [nome, voce] of [['senza "il"', { v: true }], ['con "il" vuoto', { v: true, il: '' }], ['con "il" nullo', { v: true, il: null }], ['con "il" non valido', { v: true, il: 'ieri' }], ['con "il" senza fuso', { v: true, il: '2026-11-20T10:00:00' }], ['con "il" numerico', { v: true, il: 5 }]]) {
+    const prep = { [trip]: { bagagli: { 'BP1-1': voce }, compiti: {} } }, prepC = { [trip]: { bagagli: {}, compiti: { T1: { ...voce, v: 'fatto' } } } };
+    check(`Spunta ${nome}: rifiutata nel pacchetto e nel backup, anche fra le cose da fare`, !M.validateFamilyPackage({ ...allegato(), preparazione_utente: prep }, { idViaggio: trip, ora: piu(1) }).ok && !bkp(prep).ok && !bkp(prepC).ok && !M.validateFamilyPackage({ ...allegato(), preparazione_utente: prepC }, { idViaggio: trip, ora: piu(1) }).ok);
+  }
+  // dati già salvati sul telefono da versioni che accettavano quei file
+  const sp = (id, il, extra = {}) => ({ id, id_viaggio: trip, data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: 5, unita_per_1_eur: 1, importo_eur_stimato: 5, modificata_il: il, creata_il: T, eliminata: false, ...extra });
+  const speseTel = [sp('buona', T), sp('vuota', ''), sp('senza-fuso', '2026-11-20T10:00:00', { importo_originale: 7 })];
+  const prepTel = { [trip]: { bagagli: { 'BP1-1': { v: true, il: '' }, 'BP1-2': { v: true, il: T, da: 'P1' }, 'BP1-3': { v: false, il: '2026-11-20T10:00:00' } }, compiti: { T1: { v: 'fatto', il: '' }, T2: { v: 'fatto', il: T } } } };
+  const esporta = (spese, prep) => { const sep = M.separaSenzaData(spese, prep); const b = { tipo: 'backup', app: 'travel-assistant', versione_backup: 1, creato_il: T, spese: sep.spese, preparazione_utente: sep.prep }; if (sep.n) b.voci_senza_data_valida = sep.senza; return JSON.parse(JSON.stringify(b)); };
+  const file = esporta(speseTel, prepTel), v = M.validateBackup(file);
+  check('Dati preesistenti con date non valide: il backup esportato è valido (una voce non rovina tutto il file)', v.ok && v.senzaData === 5 && v.avvisi.some(x => x.includes('data di modifica valida')), (v.errori || []).join(' '));
+  check('Dati preesistenti: nel backup le voci valide stanno al loro posto, le altre in una sezione a parte', file.spese.length === 1 && file.voci_senza_data_valida.spese.length === 2 && Object.keys(file.preparazione_utente[trip].bagagli).join() === 'BP1-2' && Object.keys(file.voci_senza_data_valida.preparazione_utente[trip].bagagli).sort().join() === 'BP1-1,BP1-3');
+  check('Dati preesistenti: conservati tutti, con la data com\'era (nessun fuso assegnato per ipotesi)', v.spese.length === 3 && v.spese.find(x => x.id === 'vuota').modificata_il === '' && v.spese.find(x => x.id === 'senza-fuso').modificata_il === '2026-11-20T10:00:00' && v.spese.find(x => x.id === 'senza-fuso').importo_originale === 7
+    && v.preparazione_utente[trip].bagagli['BP1-1'].il === '' && v.preparazione_utente[trip].bagagli['BP1-1'].v === true && v.preparazione_utente[trip].bagagli['BP1-3'].il === '2026-11-20T10:00:00' && v.preparazione_utente[trip].compiti.T1.v === 'fatto' && v.preparazione_utente[trip].bagagli['BP1-2'].da === 'P1');
+  // ripristino su telefono vuoto e su telefono che ha già dati
+  const suVuoto = M.mergeSpeseList([], v.spese), prepVuoto = M.mergePrepUser({}, v.preparazione_utente);
+  check('Ripristino su telefono vuoto: tutte le voci tornano, comprese quelle senza data valida', suVuoto.length === 3 && Object.keys(prepVuoto[trip].bagagli).length === 3 && prepVuoto[trip].compiti.T1.v === 'fatto');
+  const telB = [sp('vuota', piu(-600), { importo_originale: 99 })], prepB = { [trip]: { bagagli: { 'BP1-1': { v: false, il: piu(-600) } }, compiti: {} } };
+  check('Ripristino su telefono con dati: una voce senza data valida non sostituisce mai un dato con data valida, nemmeno vecchio', M.mergeSpeseList(telB, v.spese).find(x => x.id === 'vuota').importo_originale === 99 && M.mergePrepUser(prepB, v.preparazione_utente)[trip].bagagli['BP1-1'].v === false);
+  check('Ripristino al contrario: un dato con data valida sostituisce quello senza data rimasto sul telefono', M.mergeSpeseList(speseTel, telB).find(x => x.id === 'vuota').importo_originale === 99 && M.mergePrepUser(prepTel, prepB)[trip].bagagli['BP1-1'].v === false);
+  const file2 = esporta(suVuoto, prepVuoto);
+  check('Ciclo completo: esporta → ripristina → esporta di nuovo dà un backup ancora valido e con gli stessi dati', M.validateBackup(file2).ok && JSON.stringify(M.validateBackup(file2).spese.map(x => x.id).sort()) === JSON.stringify(v.spese.map(x => x.id).sort()) && JSON.stringify(M.validateBackup(file2).preparazione_utente) === JSON.stringify(v.preparazione_utente));
+  check('Sezione a parte usata male: una voce con data valida lì dentro, o presente due volte, fa rifiutare il backup', !M.validateBackup({ ...file, voci_senza_data_valida: { spese: [sp('x', T)] } }).ok && !M.validateBackup({ ...file, spese: [sp('vuota', T)] }).ok && !M.validateBackup({ ...file, preparazione_utente: { [trip]: { bagagli: { 'BP1-1': { v: true, il: T } }, compiti: {} } } }).ok && !M.validateBackup({ ...file, voci_senza_data_valida: 'x' }).ok);
+  check('Backup senza la sezione (tutti quelli creati finora): invariato', M.validateBackup(esporta([sp('buona', T)], { [trip]: { bagagli: { 'BP1-2': { v: true, il: T } }, compiti: {} } })).senzaData === 0 && !('voci_senza_data_valida' in esporta([sp('buona', T)], {})));
+  // pacchetto della famiglia creato da un telefono che ha voci senza data valida
+  const pacco = M.buildFamilyPackage({ arch: a, spese: speseTel, prep: prepTel, settings: { device_id: 'dev-a', partecipante_id: 'P1', dispositivo: 'A' }, famiglia: {}, ora: piu(1), versioneApp: 't' });
+  const vP = M.validateFamilyPackage(JSON.parse(JSON.stringify(pacco)), { idViaggio: trip, ora: piu(2), deviceId: 'dev-b' });
+  check('Pacchetto da un telefono con date non valide: valido, porta solo le voci con data valida e dice quante ne ha escluse', vP.ok && vP.spese.length === 1 && Object.keys(vP.preparazione_utente[trip].bagagli).join() === 'BP1-2' && Object.keys(vP.preparazione_utente[trip].compiti).join() === 'T2' && pacco.escluse === 5 && !JSON.stringify(pacco).includes('escluse'), (vP.errori || []).join(' '));
+  check('Il pacchetto della famiglia non accetta la sezione delle voci senza data: lì vale solo la regola stretta', (() => { const q = { ...allegato(), preparazione_utente: {}, voci_senza_data_valida: { preparazione_utente: { demo: { bagagli: { 'BP1-1': { v: true } }, compiti: {} } } } }; const r = M.validateFamilyPackage(q, { idViaggio: trip, ora: piu(1) }); return r.ok && !r.preparazione_utente[trip]; })());
+}
+
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
 console.log(`\n${out.length - f}/${out.length} superati`);

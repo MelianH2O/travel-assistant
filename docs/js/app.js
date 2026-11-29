@@ -1045,6 +1045,7 @@ function backupPanelHTML() {
   const nuovo = !S.arch;
   return `<div class="notice warn" style="margin-top:12px"><b>Backup letto:</b> ${pb.spese.length} spese, ${pb.frasi.length} frasi personali, creato ${esc(fmtDateTime(pb.creato_il))} su ${esc(pb.dispositivo || '—')}${pb.archivio ? `, archivio "${esc(pb.archivio.viaggio)}"` : ', senza archivio'}.
     Le spese vengono <b>unite</b> a quelle presenti, senza duplicati.
+    ${pb.senzaData ? `<br><span id="bk-senza-data">${pb.senzaData} ${pb.senzaData === 1 ? 'voce non ha' : 'voci non hanno'} una data di modifica valida: ${pb.senzaData === 1 ? 'viene aggiunta solo se manca' : 'vengono aggiunte solo se mancano'} su questo telefono e non ${pb.senzaData === 1 ? 'sostituisce' : 'sostituiscono'} mai un dato con una data valida.</span>` : ''}
     <div class="stack" style="margin-top:10px">
       ${nuovo ? `<button class="btn green" data-act="restore-confirm" data-arch="1">Ripristina tutto</button>`
         : `<button class="btn green" data-act="restore-confirm" data-arch="0">Unisci le spese</button>
@@ -1223,7 +1224,7 @@ async function famShare() {
   if (!ok) return;
   // condivisione AVVIATA: l'app non può sapere se l'altro telefono ha davvero ricevuto il file
   await famSave({ ...famTrip(), inviato_il: ora, in_attesa: 0, da_inoltrare: false });
-  S.famEsito = { ok: true, msg: 'Pacchetto creato e condivisione avviata. Gli altri sono aggiornati solo dopo aver fatto Famiglia › Ricevi con questo file.' };
+  S.famEsito = { ok: true, msg: 'Pacchetto creato e condivisione avviata. Gli altri sono aggiornati solo dopo aver fatto Famiglia › Ricevi con questo file.' + (pack.escluse ? ` ${pack.escluse} ${pack.escluse === 1 ? 'voce non è stata inclusa perché non ha' : 'voci non sono state incluse perché non hanno'} una data di modifica valida: ${pack.escluse === 1 ? 'resta' : 'restano'} su questo telefono e nel backup; ${pack.escluse === 1 ? 'modificala' : 'modificale'} di nuovo per condividerl${pack.escluse === 1 ? 'a' : 'e'}.` : '') };
   render();
 }
 async function famReceive() {
@@ -1333,12 +1334,15 @@ async function shareOrDownload(name, text, mime) {
 function stamp() { return new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-'); }
 
 async function exportBackup() {
+  // voci con data di modifica mancante o non valida: in una sezione a parte, così non rendono inutilizzabile l'intero backup
+  const sep = M.separaSenzaData(S.spese, S.prep);
   const backup = {
     tipo: 'backup', app: 'travel-assistant', versione_backup: 1, versione_app: APP_VERSION, creato_il: nowISO(),
     dispositivo: S.settings.dispositivo, device_id: S.settings.device_id,
-    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie, preparazione_utente: S.prep, cambi_online: S.cambiOnline,
+    archivio: S.arch, archivio_meta: S.meta, spese: sep.spese, frasi_personali: S.frasiMie, preparazione_utente: sep.prep, cambi_online: S.cambiOnline,
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
+  if (sep.n) backup.voci_senza_data_valida = sep.senza;
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
   if (ok) {
     // esportazione AVVIATA: non sappiamo se il file è stato davvero salvato finché non lo conferma l'utente

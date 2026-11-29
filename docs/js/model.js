@@ -562,7 +562,7 @@ export function mergeSpeseList(cur, inc) {
 // ---------- backup ----------
 const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio', 'attivita_id', 'registrata_da', 'modificata_da'];
 
-export function normalizeSpesa(s, idx, errori) {
+export function normalizeSpesa(s, idx, errori, { senzaData = false } = {}) {
   const dove = `Spesa ${idx + 1}`;
   if (!isObj(s)) { errori.push(`${dove}: non è un oggetto.`); return null; }
   const o = {};
@@ -580,7 +580,8 @@ export function normalizeSpesa(s, idx, errori) {
   if (o.importo_eur_stimato !== null && !(typeof o.importo_eur_stimato === 'number' && Number.isFinite(o.importo_eur_stimato) && o.importo_eur_stimato >= 0)) errori.push(`${dove} (${o.id}): importo in euro non valido.`);
   if (s.eliminata !== undefined && typeof s.eliminata !== 'boolean') errori.push(`${dove} (${o.id}): campo "eliminata" non valido.`);
   o.eliminata = s.eliminata === true;
-  if (!isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): data di modifica ${erroreData(o.modificata_il)}.`);
+  if (senzaData) { if (isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): ha una data di modifica valida, non può stare fra le voci senza data valida.`); o.modificata_il = o.modificata_il.slice(0, 40); } // conservata com'è: nessun fuso assegnato per ipotesi
+  else if (!isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): data di modifica ${o.modificata_il ? erroreData(o.modificata_il) : 'mancante'}.`);
   else o.modificata_il = isoUTC(o.modificata_il); // stesso formato UTC per tutti: nessun confronto fra rappresentazioni diverse
   if (o.creata_il) o.creata_il = isoUTC(o.creata_il) || o.creata_il;
   if (o.tipo_spesa && !['viaggio', 'prenotazione'].includes(o.tipo_spesa)) errori.push(`${dove} (${o.id}): tipo "${o.tipo_spesa}" non valido.`);
@@ -615,6 +616,17 @@ export function validateBackup(raw) {
   if (raw.spese.length > 20000) return { ok: false, errori: ['Il backup contiene troppe spese.'] };
 
   const spese = raw.spese.map((s, i) => normalizeSpesa(s, i, errori)).filter(Boolean);
+  // Voci che sul telefono di origine avevano una data di modifica mancante o non valida (vedi separaSenzaData): conservate, mai vincenti.
+  const sd = raw.voci_senza_data_valida;
+  let nSenzaData = 0, prepSenzaData = {};
+  if (sd !== undefined && sd !== null) {
+    if (!isObj(sd) || (sd.spese !== undefined && !Array.isArray(sd.spese))) errori.push('Sezione delle voci senza data valida non corretta.');
+    else {
+      const extra = (sd.spese || []).slice(0, 20000).map((s, i) => normalizeSpesa(s, raw.spese.length + i, errori, { senzaData: true })).filter(Boolean);
+      spese.push(...extra); nSenzaData += extra.length;
+      prepSenzaData = normalizePrepUser(sd.preparazione_utente, errori, { senzaData: true });
+    }
+  }
   const ids = new Set();
   spese.forEach(s => { if (ids.has(s.id)) errori.push(`Spesa ${s.id}: presente due volte.`); ids.add(s.id); });
 
@@ -642,10 +654,15 @@ export function validateBackup(raw) {
   if (raw.impostazioni !== undefined && !isObj(raw.impostazioni)) errori.push('Impostazioni non valide.');
   const cambi_manuali = normalizeManualRates(raw.impostazioni?.cambi_manuali, archivio?.id_viaggio, errori);
   const preparazione_utente = normalizePrepUser(raw.preparazione_utente, errori);
+  for (const [trip, t] of Object.entries(prepSenzaData)) for (const sez of ['bagagli', 'compiti']) for (const [id, r] of Object.entries(t[sez])) {
+    const o = preparazione_utente[trip] = preparazione_utente[trip] || { bagagli: {}, compiti: {} };
+    if (o[sez][id]) errori.push(`Preparazione "${trip}": voce "${id}" presente due volte.`); else { o[sez][id] = r; nSenzaData++; }
+  }
+  if (nSenzaData) avvisi.push(`${nSenzaData} ${nSenzaData === 1 ? 'voce del backup non ha' : 'voci del backup non hanno'} una data di modifica valida: ${nSenzaData === 1 ? 'viene aggiunta solo se manca' : 'vengono aggiunte solo se mancano'} su questo telefono e non ${nSenzaData === 1 ? 'sostituisce' : 'sostituiscono'} mai un dato con una data valida.`);
   const cambi_online = normalizeOnlineRates(raw.cambi_online, errori);
 
   return {
-    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, preparazione_utente, cambi_online,
+    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, preparazione_utente, cambi_online, senzaData: nSenzaData,
     creato_il: str(raw.creato_il), dispositivo: str(raw.dispositivo),
   };
 }
@@ -655,7 +672,7 @@ export { normalizeManualRates };
 // Spunte dei bagagli e stato delle cose da fare: dati dell'utente, separati dall'archivio importato.
 // Forma: { id_viaggio: { bagagli: { voce_id: { v: true|false, il: ISO } }, compiti: { compito_id: { v: stato, il: ISO } } } }
 export const STATI_COMPITO = ['da fare', 'fatto', 'non necessario'];
-export function normalizePrepUser(raw, errori = []) {
+export function normalizePrepUser(raw, errori = [], { senzaData = false } = {}) {
   const out = {};
   if (raw === undefined || raw === null) return out;
   if (!isObj(raw)) { errori.push('Dati della preparazione non validi.'); return out; }
@@ -668,8 +685,11 @@ export function normalizePrepUser(raw, errori = []) {
       if (!isObj(t[sez])) { errori.push(`Preparazione "${trip}": "${sez}" non valido.`); continue; }
       for (const [id, r] of Object.entries(t[sez])) {
         if (!RE.test(id) || !isObj(r) || !ok(r.v)) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
-        if (r.il !== undefined && !isoUTC(r.il)) { errori.push(`Preparazione "${trip}": voce "${id}", data di modifica ${erroreData(r.il)}.`); continue; }
-        o[sez][id] = { v: r.v, il: r.il ? isoUTC(r.il) : '' };
+        // Una voce senza data di modifica valida non può partecipare a "vince la più recente": si rifiuta il file, prima di scrivere qualsiasi cosa.
+        // Unica eccezione, la sezione dichiarata "voci_senza_data_valida" dei backup: lì la data resta com'è e la voce non sostituisce mai nulla.
+        if (senzaData) { if (isoUTC(r.il)) { errori.push(`Preparazione "${trip}": voce "${id}" ha una data valida, non può stare fra le voci senza data valida.`); continue; } }
+        else if (!isoUTC(r.il)) { errori.push(`Preparazione "${trip}": voce "${id}", data di modifica ${r.il === undefined || r.il === '' ? 'mancante' : erroreData(r.il)}.`); continue; }
+        o[sez][id] = { v: r.v, il: senzaData ? (typeof r.il === 'string' ? r.il.slice(0, 40) : '') : isoUTC(r.il) };
         if (typeof r.da === 'string' && RE.test(r.da)) o[sez][id].da = r.da; // chi ha fatto la modifica (0.7.0)
       }
     }
@@ -869,15 +889,17 @@ export function normalizeFamilyState(raw) {
 
 export function buildFamilyPackage({ arch, spese, prep, settings, famiglia, ora, versioneApp, conArchivio }) {
   const trip = arch.id_viaggio;
+  const valide = separaSenzaData((spese || []).filter(s => s.id_viaggio === trip), { [trip]: (prep || {})[trip] || {} });
   const visti = {};
   for (const [id, d] of Object.entries(famiglia?.[trip]?.dispositivi || {})) if (id !== settings.device_id && d.creato_il) visti[id] = { partecipante_id: d.partecipante_id, dispositivo: d.dispositivo, creato_il: d.creato_il };
   const p = {
     tipo: 'famiglia', app: 'travel-assistant', versione_famiglia: VERSIONE_FAMIGLIA, versione_app: versioneApp || '', creato_il: ora, id_viaggio: trip,
     mittente: { device_id: settings.device_id, partecipante_id: settings.partecipante_id || '', dispositivo: settings.dispositivo || '' },
     visti,
-    spese: (spese || []).filter(s => s.id_viaggio === trip),
-    preparazione_utente: { [trip]: { bagagli: {}, compiti: {}, ...((prep || {})[trip] || {}) } },
+    spese: valide.spese,
+    preparazione_utente: { [trip]: { bagagli: {}, compiti: {}, ...(valide.prep[trip] || {}) } },
   };
+  if (valide.n) Object.defineProperty(p, 'escluse', { value: valide.n, enumerable: false }); // non finisce nel file: serve solo per avvisare chi condivide
   if (conArchivio) p.archivio = arch;
   return p;
 }
@@ -935,6 +957,24 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '',
   }
   if (deviceId && mittente.device_id === deviceId) avvisi.push('Questo pacchetto è stato creato da questo stesso telefono: unirlo non cambia nulla.');
   return { ok: errori.length === 0, errori, avvisi, id_viaggio: trip, creato_il: isoUTC(raw.creato_il), mittente, visti, spese, preparazione_utente, archivio };
+}
+
+// Dati già salvati sul telefono con una data di modifica mancante o non valida (arrivati da file accettati da versioni precedenti).
+// Non si cancellano e non si inventa un fuso: nel backup vanno in una sezione a parte, così il resto del file resta valido;
+// nel pacchetto della famiglia non entrano. Tornano normali appena la voce viene modificata di nuovo sul telefono.
+export function separaSenzaData(spese, prep) {
+  const buone = [], senza = { spese: [], preparazione_utente: {} }; let n = 0;
+  for (const s of spese || []) if (isoUTC(s?.modificata_il)) buone.push(s); else { senza.spese.push(s); n++; }
+  const ok = {};
+  for (const [trip, t] of Object.entries(isObj(prep) ? prep : {})) {
+    if (!isObj(t)) { ok[trip] = t; continue; }
+    ok[trip] = { ...t, bagagli: {}, compiti: {} };
+    for (const sez of ['bagagli', 'compiti']) for (const [id, r] of Object.entries(isObj(t[sez]) ? t[sez] : {})) {
+      if (isoUTC(r?.il)) ok[trip][sez][id] = r;
+      else { const q = senza.preparazione_utente[trip] = senza.preparazione_utente[trip] || { bagagli: {}, compiti: {} }; q[sez][id] = r; n++; }
+    }
+  }
+  return { spese: buone, prep: ok, senza, n };
 }
 
 // Che cosa cambierebbe unendo il pacchetto: serve per l'anteprima prima della conferma. Non modifica nulla.
