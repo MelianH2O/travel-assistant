@@ -146,6 +146,39 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   check('Precedenza: senza online il comportamento della 0.5 è invariato', r.CNY.manuale !== true && r.CNY.manualeSuperato === true && r.CNY.unita_per_1_eur === a.cambi.find(c => c.valuta === 'CNY').unita_per_1_eur);
 }
 
+// 9. Famiglia (0.7.0): pacchetto, orologi, stato dei telefoni
+{
+  const a = M.validateArchive(demo()).archivio, trip = a.id_viaggio;
+  check('Archivio già validato: rivalidarlo non perde la partenza (backup e pacchetti)', JSON.stringify(M.validateArchive(JSON.parse(JSON.stringify(a))).archivio) === JSON.stringify(a) && !!a.partenza);
+  const sp = (id, il, extra = {}) => ({ id, id_viaggio: trip, data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: 5, unita_per_1_eur: 1, importo_eur_stimato: 5, modificata_il: il, creata_il: il, eliminata: false, ...extra });
+  const T = '2026-11-20T10:00:00.000Z', piu = m => new Date(Date.parse(T) + m * 60000).toISOString();
+  const imp = { device_id: 'dev-a', partecipante_id: 'P1', dispositivo: 'Telefono A', cambi_manuali: { [trip]: { CNY: { unita_per_1_eur: 7, data: '2026-11-20' } } }, data_simulata: '2026-11-20' };
+  const pk = (over = {}) => JSON.parse(JSON.stringify({ ...M.buildFamilyPackage({ arch: a, spese: [sp('s1', T, { registrata_da: 'P1' }), sp('altro', T, { id_viaggio: 'altro' })], prep: { [trip]: { bagagli: { 'BP1-1': { v: true, il: T, da: 'P1' } }, compiti: {} }, altro: { bagagli: {}, compiti: {} } }, settings: imp, famiglia: {}, ora: T, versioneApp: 't', conArchivio: false }), ...over }));
+  const p = pk();
+  check('Pacchetto: solo le spese e le spunte del viaggio corrente, niente impostazioni', p.spese.length === 1 && Object.keys(p.preparazione_utente).join() === trip && !JSON.stringify(p).includes('cambi_manuali') && !JSON.stringify(p).includes('data_simulata') && !('archivio' in p));
+  const ok = M.validateFamilyPackage(p, { idViaggio: trip, ora: piu(1), deviceId: 'dev-b' });
+  check('Pacchetto valido: accettato, con mittente e campo "chi" conservati', ok.ok && ok.mittente.partecipante_id === 'P1' && ok.spese[0].registrata_da === 'P1' && ok.preparazione_utente[trip].bagagli['BP1-1'].da === 'P1');
+  check('Orologio: 9 minuti avanti tollerati, 11 minuti rifiutati', M.validateFamilyPackage(pk({ creato_il: piu(9) }), { idViaggio: trip, ora: T }).ok && !M.validateFamilyPackage(pk({ creato_il: piu(11) }), { idViaggio: trip, ora: T }).ok);
+  const fut = pk(); fut.preparazione_utente[trip].bagagli['BP1-1'].il = piu(180);
+  const vf = M.validateFamilyPackage(fut, { idViaggio: trip, ora: T });
+  check('Orologio: anche una sola spunta con data nel futuro blocca il pacchetto, con spiegazione', !vf.ok && vf.errori.some(e => e.includes('3 ore') && e.includes('data e ora automatiche')));
+  check('Pacchetto vecchio (orologio indietro o file vecchio): accettato, non può vincere su modifiche più recenti', M.validateFamilyPackage(pk({ creato_il: piu(-5000) }), { idViaggio: trip, ora: T }).ok);
+  check('Senza viaggio sul telefono: serve l\'archivio nel pacchetto', !M.validateFamilyPackage(p, { idViaggio: '', ora: T }).ok && M.validateFamilyPackage(pk({ archivio: a }), { idViaggio: '', ora: T }).ok);
+  check('Archivio di un altro viaggio dentro il pacchetto: rifiutato', !M.validateFamilyPackage(pk({ archivio: { ...a, id_viaggio: 'altro' } }), { idViaggio: trip, ora: T }).ok);
+  check('Spesa di un altro viaggio dentro il pacchetto: rifiutata', !M.validateFamilyPackage(pk({ spese: [sp('x', T, { id_viaggio: 'altro' })] }), { idViaggio: trip, ora: T }).ok);
+  check('Campo "da" non valido: scartato senza far entrare testo arbitrario', (() => { const q = pk(); q.preparazione_utente[trip].bagagli['BP1-1'].da = '<b>x</b>'; const v = M.validateFamilyPackage(q, { idViaggio: trip, ora: T }); return v.ok && v.preparazione_utente[trip].bagagli['BP1-1'].da === undefined; })());
+  const d = M.familyDiff([sp('s1', piu(-10)), sp('s2', T)], { [trip]: { bagagli: {}, compiti: {} } }, M.validateFamilyPackage(pk({ spese: [sp('s1', T), sp('s2', piu(-1), { eliminata: true }), sp('s3', T)] }), { idViaggio: trip, ora: piu(1) }));
+  check('Anteprima: conta nuove e modificate, ignora ciò che è più vecchio (aggiornamento obsoleto)', d.speseNuove === 1 && d.speseAggiornate === 1 && d.speseEliminate === 0 && d.spunte === 1);
+  let st = M.familyAfterReceive({}, ok, piu(1), 'dev-b');
+  check('Stato Famiglia: ricorda telefono, partecipante e momento', st[trip].dispositivi['dev-a'].creato_il === T && st[trip].dispositivi['dev-a'].ricevuto_il === piu(1) && st[trip].dispositivi['dev-a'].partecipante_id === 'P1');
+  st = M.familyAfterReceive(st, M.validateFamilyPackage(pk({ creato_il: piu(-30) }), { idViaggio: trip, ora: piu(2) }), piu(2), 'dev-b');
+  check('Stato Famiglia: un pacchetto più vecchio non porta indietro "ultimo aggiornamento"', st[trip].dispositivi['dev-a'].creato_il === T);
+  const terzo = M.validateFamilyPackage(pk({ mittente: { device_id: 'dev-c', partecipante_id: 'P3', dispositivo: 'C' }, visti: { 'dev-a': { partecipante_id: 'P1', dispositivo: 'Telefono A', creato_il: piu(3) }, 'dev-b': { partecipante_id: 'P2', dispositivo: 'B', creato_il: T } }, creato_il: piu(4) }), { idViaggio: trip, ora: piu(5), deviceId: 'dev-b' });
+  st = M.familyAfterReceive(st, terzo, piu(5), 'dev-b');
+  check('Stato Famiglia: aggiornamenti indiretti (A arriva tramite C), mai il proprio telefono', st[trip].dispositivi['dev-a'].creato_il === piu(3) && !!st[trip].dispositivi['dev-c'] && !st[trip].dispositivi['dev-b'] && M.familyLastByParticipant(st, trip).P3.dispositivo === 'C');
+  check('Stato Famiglia salvato male: normalizzato senza eccezioni', JSON.stringify(M.normalizeFamilyState({ [trip]: { dispositivi: { 'x y': {}, ok: { creato_il: 'boh' } }, in_attesa: -3 }, '<x>': 1 })) === JSON.stringify({ [trip]: { dispositivi: { ok: { partecipante_id: '', dispositivo: '', creato_il: '' } }, inviato_il: '', in_attesa: 0 } }));
+}
+
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
 console.log(`\n${out.length - f}/${out.length} superati`);

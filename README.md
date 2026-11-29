@@ -1,4 +1,4 @@
-# Altrove — 0.6.1
+# Altrove — 0.7.0 (ramo famiglia-0.7.0, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,22 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.7.0, Famiglia: scambio manuale fra i telefoni (Passo 1)
+
+Non è una sincronizzazione automatica e l'app non la presenta come tale: nessun servizio online, nessuna dipendenza nuova.
+
+- **Altro › Famiglia**: chi usa questo telefono (scelto fra i partecipanti dell'archivio, impostazione individuale), ultimo aggiornamento ricevuto da ciascun partecipante, modifiche locali ancora da condividere, **Condividi** e **Ricevi**.
+- **Pacchetto della famiglia** (`tipo: "famiglia"`, `versione_famiglia: 1`): spese del viaggio comprese le eliminazioni, spunte dei bagagli, stato delle cose da fare; a richiesta l'archivio. Mai impostazioni, frasi personali, tassi manuali.
+- **Unione** in una sola transazione, con le regole dei backup: per ogni voce vince la modifica più recente, nessun duplicato, un'eliminazione non ricompare da un pacchetto vecchio. Prima di unire l'app mostra che cosa cambia.
+- **Chi ha fatto cosa**: ogni spesa porta `registrata_da` e `modificata_da`, ogni spunta `da` (identificativo del partecipante). Campi facoltativi, compatibili con i backup esistenti.
+- **Orologi**: un pacchetto con modifiche datate più di 10 minuti nel futuro viene rifiutato con la spiegazione, perché falserebbe "vince la più recente".
+- **Telefono nuovo**: "Ricevi dalla famiglia" nella schermata iniziale installa viaggio e dati condivisi senza copiare le impostazioni di chi invia.
+- **Archivio aggiornato**: se il pacchetto contiene un archivio diverso, l'app lo segnala e lascia scegliere; il precedente resta recuperabile.
+- **Difetto corretto**: un archivio già validato (dentro un backup) perdeva l'istante di partenza quando veniva rivalidato al ripristino.
+
+Da verificare su iPhone reale: AirDrop dall'app installata, dove iOS salva il file ricevuto, numero di tocchi per chi riceve.
+Test: `bash tests/run.sh`, 354 controlli su 354; `tests/famiglia.cjs` simula due telefoni con profili separati.
 
 ## 0.6.1, ritocchi dal collaudo su iPhone della 0.6.0
 

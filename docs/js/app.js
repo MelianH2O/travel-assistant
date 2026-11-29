@@ -2,12 +2,12 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.6.1';
+export const APP_VERSION = '0.7.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
 
-const S = { prep: {}, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
+const S = { prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
 const $view = document.getElementById('view');
 
 // ---------- utilità ----------
@@ -49,6 +49,7 @@ async function init() {
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
     S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
+    S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -127,14 +128,14 @@ function render() {
   if (r === 'preparazione' && !prepVisible()) { history.replaceState(null, '', '#oggi'); r = 'oggi'; }
   if (r === 'spesa' && S.lastRoute !== 'spesa') S.formBack = ['oggi', 'programma'].includes(S.lastRoute) ? S.lastHash : '#soldi/spese';
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
-  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro' };
+  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro' };
   document.querySelectorAll('.tabbar a').forEach(a => {
     if (a.dataset.tab === tabOf[r]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   const views = {
     oggi: viewOggi, preparazione: () => viewPreparazione(arg, arg2), programma: () => viewProgramma(arg), hotel: () => arg ? viewHotel(arg) : viewHotelList(),
     soldi: () => viewSoldi(arg || 'converti'), spesa: () => viewSpesaForm(arg, arg2), altro: viewAltro, frasi: viewFrasi,
-    strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni,
+    strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni, famiglia: viewFamiglia,
   };
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   // 0.6.1: su ogni pagina tranne la Home, una X in alto a destra riporta alla Home.
@@ -158,10 +159,13 @@ function viewWelcome() {
     <button class="btn primary" data-act="load-demo">${icon('database')} Carica dati dimostrativi</button>
     <button class="btn" data-act="import-archive">${icon('upload')} Importa archivio JSON</button>
     <button class="btn" data-act="restore-backup">${icon('upload')} Ripristina da backup</button>
+    <button class="btn" data-act="fam-receive">${icon('download')} Ricevi dalla famiglia</button>
   </div>
-  <p class="muted small" style="margin-top:10px">Telefono nuovo o app reinstallata? "Ripristina da backup" recupera archivio, spese e frasi da un backup esportato in precedenza.</p>
+  <p class="muted small" style="margin-top:10px">Telefono nuovo o app reinstallata? "Ripristina da backup" recupera archivio, spese e frasi da un backup esportato in precedenza. "Ricevi dalla famiglia" apre un pacchetto condiviso da un altro partecipante: porta viaggio, spese e preparativi, non le impostazioni personali.</p>
   ${importResultHTML()}
   ${backupPanelHTML()}
+  ${famEsitoHTML()}
+  ${famPanelHTML()}
   <p class="muted small" style="margin-top:28px">Versione app ${APP_VERSION}</p>`;
 }
 
@@ -329,9 +333,10 @@ function prepTrip() { const t = S.prep[S.arch.id_viaggio] || {}; return { bagagl
 async function setPrep(sez, id, v) {
   const trip = S.arch.id_viaggio;
   const all = { ...S.prep, [trip]: { bagagli: {}, compiti: {}, ...(S.prep[trip] || {}) } };
-  all[trip][sez] = { ...all[trip][sez], [id]: { v, il: nowISO() } };
+  all[trip][sez] = { ...all[trip][sez], [id]: { v, il: nowISO(), ...(me() ? { da: me() } : {}) } };
   await db.kvSet('preparazione_utente', all);
   S.prep = all;
+  await famTouch();
 }
 function personName(id) { if (!id || id === 'COMUNE') return 'Comune'; return (S.arch.partecipanti || []).find(p => p.partecipante_id === id)?.nome || id; }
 function luggageTotal() {
@@ -442,7 +447,7 @@ function taskCard(c, st) {
     <div class="grow">
       <b>${esc(c.titolo)}</b>${s === 'non necessario' ? ' <span class="pill neutral">non necessario</span>' : ''}
       ${c.descrizione ? `<div class="small">${esc(c.descrizione)}</div>` : ''}
-      <div class="sub">${esc([personName(c.partecipante_id), c.categoria].filter(Boolean).join(' · '))}</div>
+      <div class="sub">${esc([personName(c.partecipante_id), c.categoria, s !== 'da fare' && st[c.compito_id]?.da ? 'segnato da ' + personName(st[c.compito_id].da) : ''].filter(Boolean).join(' · '))}</div>
       ${sc ? `<a class="sc-link" href="#preparazione/scadenze">${icon('calendar')} ${esc(deadlineWhen(sc))} · ${esc(relDeadline(sc))}</a>` : ''}
       <div class="tools-row">${links.map(l => linkButton(l)).join('')}</div>
     </div></div>`;
@@ -719,7 +724,7 @@ function viewSpeseList() {
 function spesaRow(s) {
   return `<a class="row" href="#spesa/${encodeURIComponent(s.id)}">
     <span class="grow"><b>${esc(s.descrizione || s.categoria)}</b>${s.tipo_spesa === 'prenotazione' ? ' <span class="pill neutral">Prenotazione</span>' : ''}<br>
-    <span class="sub">${esc([s.ora_locale, s.categoria, s.metodo_pagamento, s.dispositivo].filter(Boolean).join(' · '))}</span></span>
+    <span class="sub">${esc([s.ora_locale, s.categoria, s.metodo_pagamento, s.registrata_da ? personName(s.registrata_da) : s.dispositivo].filter(Boolean).join(' · '))}</span></span>
     <span class="spesa-amt">${M.fmtMoney(s.importo_originale, s.valuta)}<br><span class="sub">${s.valuta === 'EUR' ? '' : '≈ ' + M.fmtMoney(s.importo_eur_stimato, 'EUR')}</span></span></a>`;
 }
 
@@ -787,7 +792,7 @@ function viewSpesaForm(id, fromActivity) {
     <label class="field"><span>Riferimento prenotazione</span><input data-field="riferimento_prenotazione" value="${esc(f.riferimento_prenotazione || '')}" autocomplete="off"></label>
     <label class="field"><span>Note</span><textarea data-field="note">${esc(f.note || '')}</textarea></label>
   </details>
-  ${existing ? `<p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))} su ${esc(existing.dispositivo || '—')}. Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.</p>` : ''}`;
+  ${existing ? `<p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))}${existing.registrata_da ? ' da ' + esc(personName(existing.registrata_da)) : ''} su ${esc(existing.dispositivo || '—')}.${existing.modificata_da && existing.modificata_il !== existing.creata_il ? ' Ultima modifica di ' + esc(personName(existing.modificata_da)) + ', ' + esc(fmtDateTime(existing.modificata_il)) + '.' : ''} Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.</p>` : ''}`;
 }
 
 function updateSpesaPreview() {
@@ -822,6 +827,7 @@ async function saveSpesa(btn) {
     ricevuta_file: existing?.ricevuta_file || '',
     dispositivo: existing ? existing.dispositivo : (S.settings.dispositivo || 'iPhone'), device_id: existing ? existing.device_id : S.settings.device_id,
     creata_il: existing ? existing.creata_il : now, modificata_il: now, eliminata: false,
+    registrata_da: existing ? (existing.registrata_da || '') : me(), modificata_da: me(),
   };
   delete s._draftId;
   S.saving = true; if (btn) btn.disabled = true;
@@ -834,15 +840,17 @@ async function saveSpesa(btn) {
   if (i >= 0) S.spese[i] = s; else S.spese.push(s);
   toast(existing ? 'Spesa aggiornata' : 'Spesa salvata sul telefono');
   requestPersistence();
+  await famTouch();
   location.hash = S.formBack || '#soldi/spese';
 }
 
 async function deleteSpesa(btn) {
   if (S.deleteArmed !== S.form.id) { S.deleteArmed = S.form.id; btn.textContent = 'Conferma eliminazione'; btn.className = 'btn red'; btn.style.color = '#fff'; return; }
-  const s = { ...S.spese.find(x => x.id === S.form.id), eliminata: true, modificata_il: nowISO() };
+  const s = { ...S.spese.find(x => x.id === S.form.id), eliminata: true, modificata_il: nowISO(), modificata_da: me() };
   await db.spesaPut(s); // eliminazione "soft": resta traccia per la futura sincronizzazione
   S.spese[S.spese.findIndex(x => x.id === s.id)] = s;
   S.deleteArmed = null;
+  await famTouch();
   toast('Spesa eliminata');
   location.hash = '#soldi/spese';
 }
@@ -862,6 +870,7 @@ function viewAltro() {
   </div>
   <h2>Dati</h2>
   <div class="card tight">
+    ${row('#famiglia', 'mobile', 'blue', 'Famiglia', famTrip().in_attesa ? `${famTrip().in_attesa} ${famTrip().in_attesa === 1 ? 'modifica' : 'modifiche'} da condividere` : 'Condividi spese e preparativi con gli altri telefoni')}
     ${row('#archivio', 'database', 'grey', 'Archivio e backup', 'Importa, esporta, ripristina')}
     ${row('#impostazioni', 'gear', 'grey', 'Impostazioni', 'Nome dispositivo, data simulata')}
   </div>
@@ -1121,6 +1130,135 @@ function viewImpostazioni() {
   </dl></div>`;
 }
 
+// ---------- Famiglia (0.7.0): scambio manuale fra i telefoni. Nessun servizio online: la sincronizzazione automatica non esiste ancora. ----------
+function me() { const id = S.settings.partecipante_id; return id && S.arch && (S.arch.partecipanti || []).some(p => p.partecipante_id === id) ? id : ''; }
+function famTrip() { return (S.arch && S.famiglia[S.arch.id_viaggio]) || { dispositivi: {}, inviato_il: '', in_attesa: 0 }; }
+async function famSave(t) { const all = { ...S.famiglia, [S.arch.id_viaggio]: t }; S.famiglia = all; await db.kvSet('famiglia', all); }
+// Una modifica locale ai dati condivisi: resta "da condividere" fino al prossimo Condividi.
+async function famTouch() { try { await famSave({ ...famTrip(), in_attesa: famTrip().in_attesa + 1 }); } catch { /* il contatore è solo un promemoria */ } }
+function fa(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms)) return '—';
+  const min = Math.round(ms / 60000);
+  if (min < 1) return 'adesso';
+  if (min < 60) return min === 1 ? '1 minuto fa' : `${min} minuti fa`;
+  const ore = Math.round(min / 60);
+  if (ore < 24) return ore === 1 ? '1 ora fa' : `${ore} ore fa`;
+  return fmtDateTime(iso);
+}
+function famEsitoHTML() {
+  const r = S.famEsito;
+  if (!r) return '';
+  if (!r.ok) return `<div class="notice err" style="margin-top:16px"><b>Pacchetto non unito.</b> I dati già presenti non sono stati toccati.<ul>${r.errori.slice(0, 12).map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`;
+  return `<div class="notice ok" style="margin-top:16px"><b>${esc(r.msg)}</b></div>`;
+}
+function famPanelHTML() {
+  const p = S.famPack;
+  if (!p) return '';
+  const d = p.diff, chi = p.mittente.partecipante_id && S.arch ? personName(p.mittente.partecipante_id) : '';
+  const righe = [[d.speseNuove, 'spesa nuova', 'spese nuove'], [d.speseAggiornate, 'spesa modificata', 'spese modificate'], [d.speseEliminate, 'spesa eliminata', 'spese eliminate'], [d.spunte, 'spunta dei bagagli', 'spunte dei bagagli'], [d.compiti, 'cosa da fare', 'cose da fare']].filter(x => x[0]).map(([n, uno, tanti]) => [n, n === 1 ? uno : tanti]);
+  const archDiverso = p.archivio && (!S.arch || JSON.stringify(p.archivio) !== JSON.stringify(S.arch));
+  const piuVecchio = archDiverso && S.arch && p.archivio.aggiornato_il && S.arch.aggiornato_il && p.archivio.aggiornato_il < S.arch.aggiornato_il;
+  return `<div class="notice warn" style="margin-top:12px" id="fam-panel"><b>Pacchetto letto:</b> creato ${esc(fmtDateTime(p.creato_il))} da ${esc([chi, p.mittente.dispositivo].filter(Boolean).join(', ') || 'un altro telefono')}.
+    ${S.arch ? (righe.length ? `<ul>${righe.map(([n, t]) => `<li>${n} ${t}</li>`).join('')}</ul>` : '<br>Non contiene novità rispetto a questo telefono.') : `<br>Contiene il viaggio "${esc(p.archivio.viaggio || p.id_viaggio)}" e ${p.spese.filter(x => !x.eliminata).length} spese.`}
+    ${p.avvisi.length ? `<ul>${p.avvisi.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${S.arch && archDiverso ? `<p style="margin:8px 0 0">Il pacchetto contiene anche un archivio del viaggio diverso dal tuo${p.archivio.aggiornato_il ? ` (aggiornato il ${esc(p.archivio.aggiornato_il)}${S.arch.aggiornato_il ? '; il tuo: ' + esc(S.arch.aggiornato_il) : ''})` : ''}.${piuVecchio ? ' <b>È più vecchio del tuo.</b>' : ''}</p>` : ''}
+    Per ogni voce resta la modifica più recente. Impostazioni, frasi personali e tassi manuali non vengono toccati.
+    <div class="stack" style="margin-top:10px">
+      ${!S.arch ? '<button class="btn green" data-act="fam-confirm" data-arch="1">Installa viaggio e dati condivisi</button>'
+        : `<button class="btn green" data-act="fam-confirm" data-arch="0">Unisci</button>
+           ${archDiverso ? '<button class="btn" data-act="fam-confirm" data-arch="1">Unisci e aggiorna anche l\'archivio</button>' : ''}`}
+      <button class="btn ghost" data-act="fam-cancel">Annulla</button></div></div>`;
+}
+function viewFamiglia() {
+  const t = famTrip(), io = me();
+  const pp = (S.arch.partecipanti || []).slice().sort((a, b) => (a.ordine ?? Infinity) - (b.ordine ?? Infinity));
+  const ultimi = M.familyLastByParticipant(S.famiglia, S.arch.id_viaggio);
+  const riga = (iniz, nome, sub) => `<div class="fam-row"><span class="avatar" aria-hidden="true">${esc(iniz)}</span><span class="grow"><b>${esc(nome)}</b><br><span class="sub">${sub}</span></span></div>`;
+  const stato = t.in_attesa ? [`${t.in_attesa} ${t.in_attesa === 1 ? 'modifica' : 'modifiche'} da condividere`, 'Su questo telefono, dopo l\'ultima condivisione.']
+    : t.inviato_il ? ['Tutto condiviso', 'Nessuna modifica fatta su questo telefono dopo l\'ultima condivisione.'] : ['Nessuno scambio ancora', 'Tocca Condividi per mandare i tuoi dati a un altro telefono.'];
+  return `
+  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
+  <h1 style="margin-bottom:14px">Famiglia</h1>
+  <div class="card"><h3 class="cap">Questo dispositivo</h3>
+    <div class="fam-row"><span class="fam-ico">${icon('mobile')}</span><span class="grow"><b>${io ? esc(personName(io)) : 'Chi usa questo telefono?'}</b><br><span class="sub">${esc(S.settings.dispositivo || 'iPhone')}</span></span>${io ? `<span class="fam-ok" aria-label="Identificato">${icon('check')}</span>` : ''}</div>
+    ${pp.length ? `<div class="chips" style="margin-top:10px">${pp.map(p => `<button class="chip green" data-act="fam-who" data-id="${esc(p.partecipante_id)}" aria-pressed="${p.partecipante_id === io}">${esc(p.nome)}</button>`).join('')}</div>
+      <p class="muted small" style="margin:8px 0 0">Serve a indicare chi registra una spesa o segna una voce. Resta su questo telefono. Il nome del telefono si cambia in <a href="#impostazioni">Impostazioni</a>.</p>`
+      : '<p class="muted small" style="margin:8px 0 0">L\'archivio di questo viaggio non elenca i partecipanti: lo scambio funziona lo stesso, con il nome del telefono.</p>'}
+  </div>
+  <div class="card"><h3 class="cap">Partecipanti</h3>
+    ${pp.map(p => { const u = ultimi[p.partecipante_id]; return riga((p.nome || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase(), p.nome,
+      p.partecipante_id === io ? 'Questo telefono' : u ? `Ultimo aggiornamento ricevuto: ${esc(fa(u.creato_il))}${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}` : 'Nessun aggiornamento ricevuto'); }).join('')}
+    ${ultimi[''] ? riga('?', ultimi[''].dispositivo || 'Telefono senza nome', `Ultimo aggiornamento ricevuto: ${esc(fa(ultimi[''].creato_il))} · non ha indicato chi lo usa`) : ''}
+    ${!pp.length && !ultimi[''] ? '<p class="muted small" style="margin:0">Nessun aggiornamento ricevuto.</p>' : ''}
+  </div>
+  <div class="card"><b>${esc(stato[0])}</b><br><span class="sub">${esc(stato[1])}</span>
+    ${t.inviato_il ? `<br><span class="sub">Ultima condivisione da questo telefono: ${esc(fa(t.inviato_il))}.</span>` : ''}
+    <p class="muted small" style="margin:8px 0 0">La sincronizzazione automatica non è ancora attiva: per ora i telefoni si aggiornano solo con lo scambio manuale qui sotto.</p></div>
+  <h2>Scambio manuale</h2>
+  <div class="fam-tiles">
+    <button data-act="fam-share">${icon('upload')}<span>Condividi</span></button>
+    <button data-act="fam-receive">${icon('download')}<span>Ricevi</span></button>
+  </div>
+  <label class="fam-check"><input type="checkbox" id="fam-arch" ${S.famArch ? 'checked' : ''}> <span>Includi anche l'archivio del viaggio (itinerario, hotel, liste). Serve la prima volta e quando l'archivio è stato aggiornato.</span></label>
+  ${famEsitoHTML()}
+  ${famPanelHTML()}
+  <div class="card"><h3>Come funziona</h3>
+    <ol class="order small"><li><b>Condividi</b>: scegli AirDrop, Messaggi o "Salva su File". AirDrop funziona anche senza Internet.</li>
+    <li>Sull'altro telefono: salva il file, apri Altrove, <b>Famiglia › Ricevi</b> e scegli il file.</li>
+    <li>L'app mostra che cosa cambia e unisce: per ogni voce resta la modifica più recente, senza duplicati.</li></ol>
+    <p class="muted small" style="margin:8px 0 0">Nel pacchetto: spese (anche quelle eliminate), spunte dei bagagli, cose da fare. Mai: impostazioni, frasi personali, tassi manuali. Il file non è cifrato, come i backup: scambialo solo con chi viaggia con te.</p></div>`;
+}
+async function famShare() {
+  const ora = nowISO();
+  const pack = M.buildFamilyPackage({ arch: S.arch, spese: S.spese, prep: S.prep, settings: S.settings, famiglia: S.famiglia, ora, versioneApp: APP_VERSION, conArchivio: !!S.famArch });
+  const chi = (me() || S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '');
+  const ok = await shareOrDownload(`famiglia-${S.arch.id_viaggio}-${chi}-${stamp()}.json`, JSON.stringify(pack), 'application/json');
+  if (!ok) return;
+  // condivisione AVVIATA: l'app non può sapere se l'altro telefono ha davvero ricevuto il file
+  await famSave({ ...famTrip(), inviato_il: ora, in_attesa: 0 });
+  S.famEsito = { ok: true, msg: 'Pacchetto creato. Sull\'altro telefono: Famiglia › Ricevi.' };
+  render();
+}
+async function famReceive() {
+  const file = await pickFile('.json,application/json');
+  if (!file) return;
+  S.famPack = null;
+  try {
+    const raw = await readJSONFile(file);
+    const v = M.validateFamilyPackage(raw, { idViaggio: S.arch ? S.arch.id_viaggio : '', ora: nowISO(), deviceId: S.settings.device_id });
+    if (!v.ok) S.famEsito = { ok: false, errori: v.errori };
+    else {
+      const visto = S.arch ? famTrip().dispositivi[v.mittente.device_id] : null;
+      if (visto && visto.creato_il >= v.creato_il) v.avvisi.push('Da questo telefono hai già ricevuto un pacchetto più recente: unirlo non riporta indietro nulla.');
+      v.diff = M.familyDiff(S.spese, S.prep, v);
+      S.famPack = v; S.famEsito = null;
+    }
+  } catch (e) { S.famEsito = { ok: false, errori: [e.message] }; }
+  render();
+  document.getElementById('fam-panel')?.scrollIntoView({ block: 'nearest' });
+}
+async function famConfirm(conArchivio) {
+  const p = S.famPack; if (!p) return;
+  const nuovo = !S.arch;
+  const usaArch = !!p.archivio && (conArchivio || nuovo);
+  const ora = nowISO();
+  try {
+    const meta = usaArch ? { importato_il: ora, origine: 'Famiglia', nome: `Da ${p.mittente.dispositivo || 'un altro telefono'}, ${fmtDateTime(p.creato_il)}` } : null;
+    const r = await db.familyMerge({ spese: p.spese, preparazione_utente: p.preparazione_utente, archivio: usaArch ? p.archivio : null, archivio_meta: meta, famiglia: M.familyAfterReceive(S.famiglia, p, ora, S.settings.device_id) });
+    S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
+    S.prep = (await db.kvGet('preparazione_utente')) || {};
+    S.spese = await db.speseAll();
+    if (usaArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
+    const n = p.diff.spunte + p.diff.compiti;
+    S.famEsito = { ok: true, msg: `Unito. Spese: ${r.added} ${r.added === 1 ? 'aggiunta' : 'aggiunte'}, ${r.updated} ${r.updated === 1 ? 'aggiornata' : 'aggiornate'}. Preparazione: ${n} ${n === 1 ? 'voce cambiata' : 'voci cambiate'}.${usaArch ? ' Archivio aggiornato.' : ''}` };
+    requestPersistence(); if (usaArch) refreshRates();
+  } catch (e) { S.famEsito = { ok: false, errori: ['Unione non riuscita, nessun dato modificato: ' + (e.message || e)] }; }
+  S.famPack = null;
+  if (nuovo && S.arch) { location.hash = '#famiglia'; }
+  render();
+}
+
 // ---------- import / export ----------
 function pickFile(accept) {
   return new Promise(resolve => {
@@ -1322,6 +1460,11 @@ async function onClick(e) {
     case 'backup-saved': return confirmBackupSaved(true);
     case 'backup-not-saved': return confirmBackupSaved(false);
     case 'export-csv': return exportCSV();
+    case 'fam-who': S.settings.partecipante_id = el.dataset.id === S.settings.partecipante_id ? '' : el.dataset.id; await saveSettings(); return renderKeep();
+    case 'fam-share': return famShare();
+    case 'fam-receive': return famReceive();
+    case 'fam-confirm': return famConfirm(el.dataset.arch === '1');
+    case 'fam-cancel': S.famPack = null; return render();
     case 'restore-backup': return onRestoreBackup();
     case 'restore-confirm': return confirmRestore(el.dataset.arch === '1');
     case 'restore-cancel': S.pendingBackup = null; return render();
@@ -1382,6 +1525,7 @@ function initSwipe() {
 function onInput(e) {
   const t = e.target;
   if (t.id === 'conv-amt') { S.convAmt = t.value; return updateConverter(); }
+  if (t.id === 'fam-arch') { S.famArch = t.checked; return; }
   if (t.dataset.field && S.form) { S.formDirty = true; S.form[t.dataset.field] = t.value; if (t.dataset.field === 'importo_originale') updateSpesaPreview(); }
 }
 function onChange(e) { onInput(e); }

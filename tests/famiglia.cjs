@@ -1,0 +1,191 @@
+// Famiglia (0.7.0): scambio manuale fra due "telefoni" (due profili separati di Chromium). NON sostituisce la prova con AirDrop su iPhone.
+const { chromium } = require('playwright');
+const fs = require('fs'); const path = require('path');
+const L = require('./lib.cjs');
+const { URL } = L;
+const R = L.results(); const check = R.check;
+const errs = [];
+const T0 = Date.parse('2026-11-20T10:00:00+01:00');
+
+async function telefono(b, ora, demo) {
+  const c = await b.newContext({ ...L.device(), viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  await c.clock.install({ time: new Date(ora) });
+  const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
+  await p.goto(URL);
+  if (demo) { await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head'); }
+  return { c, p };
+}
+const spesa = async (p, importo) => { await p.goto(URL + '#spesa/nuova'); await p.waitForSelector('#f-importo'); await p.fill('#f-importo', importo); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400); };
+let nFile = 0;
+async function condividi(p, conArchivio) {
+  await p.goto(URL + '#famiglia'); await p.waitForSelector('.fam-tiles');
+  if (conArchivio) await p.check('#fam-arch');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="fam-share"]')]);
+  const f = path.join(L.WORK, `famiglia-${++nFile}.json`); await dl.saveAs(f); await p.waitForTimeout(300);
+  return f;
+}
+async function ricevi(p, f, conferma = '[data-act="fam-confirm"][data-arch="0"]') {
+  if (await p.locator('.fam-tiles').count() === 0 && await p.locator('.tabbar:not([hidden])').count()) { await p.goto(URL + '#famiglia'); await p.waitForSelector('.fam-tiles'); }
+  await L.chooseFile(p, '[data-act="fam-receive"]', f);
+  if (conferma && await p.locator(conferma).count()) { await p.click(conferma); await p.waitForTimeout(500); return true; }
+  return false;
+}
+const vive = async p => (await L.idb(p, 'spese')).filter(s => !s.eliminata);
+const testo = p => p.textContent('#view');
+// stesso contenuto a prescindere dall'ordine delle chiavi e delle righe
+const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1))).sort((x, y) => x.id < y.id ? -1 : 1));
+
+(async () => {
+  const b = await chromium.launch();
+  const A = await telefono(b, T0, true);
+
+  // ---- sezione Famiglia e identità del telefono
+  await A.p.goto(URL + '#altro');
+  check('Altro: c\'è la voce Famiglia', await A.p.locator('#view a.row[href="#famiglia"]').count() === 1);
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+  let t = await testo(A.p);
+  check('Famiglia: sezioni del riferimento (dispositivo, partecipanti, stato, scambio manuale)', /Questo dispositivo/i.test(t) && /Partecipanti/i.test(t) && /Scambio manuale/i.test(t) && await A.p.locator('.fam-tiles button').count() === 2 && await A.p.locator('.fam-row .avatar').count() === 3);
+  check('Famiglia: non presenta la sincronizzazione automatica come attiva', t.includes('La sincronizzazione automatica non è ancora attiva') && !/Sincronizzato|Sincronizza adesso/.test(t));
+  check('Famiglia: senza identità chiede chi usa il telefono', t.includes('Chi usa questo telefono?'));
+  await A.p.click('[data-act="fam-who"][data-id="P1"]'); await A.p.waitForTimeout(200);
+  check('Famiglia: identità salvata nelle impostazioni del telefono', (await L.idb(A.p, 'kv', 'impostazioni')).partecipante_id === 'P1' && (await testo(A.p)).includes('Questo telefono') && await A.p.locator('.fam-ok').count() === 1);
+  check('Famiglia: X per tornare alla Home presente', await A.p.locator('.home-x').count() === 1);
+
+  // ---- A lavora: una spesa, una spunta, una cosa fatta
+  await spesa(A.p, '10');
+  await A.p.goto(URL + '#preparazione/bagagli'); await A.p.locator('[data-act="bag-toggle"]').first().click(); await A.p.waitForTimeout(200);
+  await A.p.goto(URL + '#preparazione/cose'); await A.p.locator('[data-act="task-toggle"]').first().click(); await A.p.waitForTimeout(200);
+  const prepA = (await L.idb(A.p, 'kv', 'preparazione_utente'))['demo-cina-sud'] || Object.values(await L.idb(A.p, 'kv', 'preparazione_utente'))[0];
+  const bagA = Object.keys(prepA.bagagli)[0], taskA = Object.keys(prepA.compiti)[0];
+  check('Tracciamento: spunte e spese portano chi le ha fatte', prepA.bagagli[bagA].da === 'P1' && prepA.compiti[taskA].da === 'P1' && (await vive(A.p))[0].registrata_da === 'P1' && (await vive(A.p))[0].modificata_da === 'P1');
+  check('Tracciamento: "segnato da" visibile nelle cose da fare', (await testo(A.p)).includes('segnato da Persona A'));
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+  check('Famiglia: 3 modifiche da condividere', (await testo(A.p)).includes('3 modifiche da condividere'));
+  await A.p.goto(URL + '#frasi'); // dati personali che NON devono viaggiare
+  await A.p.goto(URL + '#soldi/converti'); await A.p.click('[data-act="rate-edit"][data-cur="CNY"]'); await A.p.fill('#rate-val', '7,7'); await A.p.click('[data-act="rate-save"]'); await A.p.waitForTimeout(300);
+
+  const f1 = await condividi(A.p, true);
+  const k1 = JSON.parse(fs.readFileSync(f1, 'utf8'));
+  check('Pacchetto: solo dati condivisi (niente impostazioni, frasi, tassi, identificativi di backup)', k1.tipo === 'famiglia' && k1.app === 'travel-assistant' && !('impostazioni' in k1) && !('frasi_personali' in k1) && !('cambi_online' in k1) && !JSON.stringify({ ...k1, archivio: null }).includes('cambi_manuali'));
+  check('Pacchetto: mittente, viaggio, spese e spunte presenti; archivio solo perché richiesto', k1.mittente.partecipante_id === 'P1' && !!k1.mittente.device_id && k1.spese.length === 1 && !!k1.archivio && Object.keys(k1.preparazione_utente).length === 1);
+  check('Famiglia: dopo Condividi il contatore torna a zero', (await testo(A.p)).includes('Tutto condiviso') && (await L.idb(A.p, 'kv', 'famiglia'))[k1.id_viaggio].in_attesa === 0);
+
+  // ---- B: telefono nuovo, riceve tutto dal pacchetto, senza le impostazioni personali di A
+  const B = await telefono(b, T0 + 5 * 60000, false);
+  await B.p.waitForSelector('[data-act="load-demo"]');
+  check('Telefono nuovo: "Ricevi dalla famiglia" nella schermata iniziale', await B.p.locator('[data-act="fam-receive"]').count() === 1);
+  await L.chooseFile(B.p, '[data-act="fam-receive"]', f1);
+  check('Telefono nuovo: anteprima prima di installare', (await testo(B.p)).includes('Pacchetto letto') && await B.p.locator('[data-act="fam-confirm"][data-arch="1"]').count() === 1 && !(await L.idb(B.p, 'kv', 'archivio')));
+  await B.p.click('[data-act="fam-confirm"][data-arch="1"]'); await B.p.waitForSelector('.fam-tiles');
+  const archA = await L.idb(A.p, 'kv', 'archivio'), archB = await L.idb(B.p, 'kv', 'archivio');
+  check('Telefono nuovo: archivio identico a quello di chi invia, partenza compresa', JSON.stringify(archA) === JSON.stringify(archB) && !!archB.partenza);
+  const impB = await L.idb(B.p, 'kv', 'impostazioni');
+  check('Telefono nuovo: spese e preparativi arrivati; impostazioni, tassi manuali e identità NON copiati', (await vive(B.p)).length === 1 && (await L.idb(B.p, 'kv', 'preparazione_utente'))[k1.id_viaggio].bagagli[bagA].v === true && !impB.partecipante_id && !Object.keys(impB.cambi_manuali || {}).length && impB.device_id !== k1.mittente.device_id);
+  t = await testo(B.p);
+  check('Famiglia: B vede l\'ultimo aggiornamento ricevuto da Persona A', /Persona A[^]*?Ultimo aggiornamento ricevuto: (adesso|\d+ minut)/.test(t));
+  await B.p.click('[data-act="fam-who"][data-id="P2"]'); await B.p.waitForTimeout(200);
+
+  // ---- modifiche offline su entrambi, nello stesso periodo
+  const idS1 = (await vive(B.p))[0].id;
+  await B.p.goto(URL + '#soldi/spese'); await B.p.click('#view a.row'); await B.p.waitForSelector('#f-importo'); await B.p.fill('#f-importo', '15'); await B.p.click('[data-act="save-spesa"]'); await B.p.waitForTimeout(400);
+  await spesa(B.p, '20');
+  await B.p.goto(URL + '#preparazione/bagagli'); await B.p.$eval(`[data-act="bag-toggle"][data-id="${bagA}"]`, e => e.click()); /* è nel gruppo richiuso delle voci fatte */ await B.p.waitForTimeout(200); // B toglie la spunta di A
+  const f2 = await condividi(B.p, false);
+  const k2 = JSON.parse(fs.readFileSync(f2, 'utf8'));
+  check('Pacchetto senza archivio quando non richiesto; porta i telefoni già visti', !('archivio' in k2) && !!k2.visti[k1.mittente.device_id]);
+
+  await A.c.clock.fastForward(10 * 60000);
+  await spesa(A.p, '30');
+  await A.p.goto(URL + '#preparazione/bagagli'); await A.p.locator(`[data-act="bag-toggle"]:not([data-id="${bagA}"])`).first().click(); await A.p.waitForTimeout(200); // A spunta un'altra voce
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+  await L.chooseFile(A.p, '[data-act="fam-receive"]', f2);
+  t = await testo(A.p);
+  check('Ricevi: anteprima con il conteggio di ciò che cambia, prima di unire', t.includes('1 spesa nuova') && t.includes('1 spesa modificata') && t.includes('1 spunta dei bagagli') && (await vive(A.p)).length === 2);
+  await A.p.click('[data-act="fam-confirm"][data-arch="0"]'); await A.p.waitForTimeout(500);
+  let sA = await vive(A.p);
+  const prep2 = (await L.idb(A.p, 'kv', 'preparazione_utente'))[k1.id_viaggio];
+  check('Unione: tre spese, nessun duplicato', sA.length === 3 && new Set(sA.map(s => s.id)).size === 3);
+  check('Unione: la modifica più recente vince (spesa corretta da B) e resta scritto chi l\'ha fatta', sA.find(s => s.id === idS1).importo_originale === 15 && sA.find(s => s.id === idS1).modificata_da === 'P2' && sA.find(s => s.id === idS1).registrata_da === 'P1');
+  check('Unione: modifiche offline di entrambi conservate (spunta tolta da B, altra spunta messa da A)', prep2.bagagli[bagA].v === false && prep2.bagagli[bagA].da === 'P2' && Object.values(prep2.bagagli).filter(x => x.v === true && x.da === 'P1').length === 1);
+  check('Unione: impostazioni di A intatte (identità e tasso manuale)', (await L.idb(A.p, 'kv', 'impostazioni')).partecipante_id === 'P1' && Object.values((await L.idb(A.p, 'kv', 'impostazioni')).cambi_manuali)[0].CNY.unita_per_1_eur === 7.7);
+  await A.p.goto(URL + '#soldi/spese');
+  check('Tracciamento: nell\'elenco delle spese compare chi ha registrato', (await testo(A.p)).includes('Persona B') && (await testo(A.p)).includes('Persona A'));
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+  await L.chooseFile(A.p, '[data-act="fam-receive"]', f2);
+  t = await testo(A.p);
+  check('Stesso pacchetto due volte: nessuna novità, avviso di pacchetto già ricevuto', t.includes('Non contiene novità') && t.includes('già ricevuto un pacchetto più recente'));
+  await A.p.click('[data-act="fam-confirm"][data-arch="0"]'); await A.p.waitForTimeout(400);
+  check('Stesso pacchetto due volte: nulla cambia', (await vive(A.p)).length === 3);
+
+  // ---- eliminazione: viaggia come modifica e non ricompare
+  const idB = sA.find(s => s.registrata_da === 'P2').id;
+  await A.p.goto(URL + '#soldi/spese'); await A.p.click(`#view a.row[href*="${idB}"]`); await A.p.waitForSelector('[data-act="delete-spesa"]');
+  await A.p.click('[data-act="delete-spesa"]'); await A.p.click('[data-act="delete-spesa"]'); await A.p.waitForTimeout(400);
+  const f3 = await condividi(A.p, false);
+  await B.c.clock.fastForward(10 * 60000);
+  await B.p.goto(URL + '#famiglia'); await B.p.waitForSelector('.fam-tiles');
+  await L.chooseFile(B.p, '[data-act="fam-receive"]', f3);
+  check('Eliminazione: annunciata nell\'anteprima', (await testo(B.p)).includes('1 spesa eliminata'));
+  await B.p.click('[data-act="fam-confirm"][data-arch="0"]'); await B.p.waitForTimeout(500);
+  const tuttiB = await L.idb(B.p, 'spese');
+  check('Eliminazione: arriva sull\'altro telefono, con chi l\'ha fatta', tuttiB.find(s => s.id === idB).eliminata === true && tuttiB.find(s => s.id === idB).modificata_da === 'P1' && (await vive(B.p)).length === 2);
+  await ricevi(A.p, f2);
+  check('Eliminazione: un pacchetto vecchio non fa ricomparire la spesa', (await L.idb(A.p, 'spese')).find(s => s.id === idB).eliminata === true);
+  check('Convergenza: i due telefoni hanno le stesse spese e le stesse spunte', canon(await L.idb(A.p, 'spese')) === canon(await L.idb(B.p, 'spese'))
+    && JSON.stringify((await L.idb(A.p, 'kv', 'preparazione_utente'))[k1.id_viaggio].bagagli[bagA]) === JSON.stringify((await L.idb(B.p, 'kv', 'preparazione_utente'))[k1.id_viaggio].bagagli[bagA]));
+
+  // ---- pacchetti da rifiutare: nessun dato toccato
+  const prima = JSON.stringify([await L.idb(A.p, 'spese'), await L.idb(A.p, 'kv', 'preparazione_utente'), await L.idb(A.p, 'kv', 'archivio')]);
+  const w = (n, o) => { const f = path.join(L.WORK, n); fs.writeFileSync(f, JSON.stringify(o)); return f; };
+  const futuro = JSON.parse(JSON.stringify(k2)); futuro.spese[0].modificata_il = new Date(T0 + 5 * 3600000).toISOString(); futuro.spese[0].importo_originale = 999;
+  const casi = [
+    ['orologio avanti (modifica con data nel futuro)', w('fam-futuro.json', futuro), 'data nel futuro'],
+    ['altro viaggio', w('fam-altro.json', { ...k2, id_viaggio: 'altro-viaggio', spese: [], preparazione_utente: {} }), 'altro viaggio'],
+    ['spesa non valida', w('fam-rotto.json', { ...k2, spese: [{ id: 'x', importo_originale: -5 }] }), 'non valid'],
+    ['versione sconosciuta', w('fam-vers.json', { ...k2, versione_famiglia: 99 }), 'non supportata'],
+    ['file qualsiasi', w('fam-nulla.json', { ciao: 1 }), 'non è un pacchetto'],
+  ];
+  for (const [nome, f, atteso] of casi) {
+    await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+    await L.chooseFile(A.p, '[data-act="fam-receive"]', f);
+    const tt = await testo(A.p);
+    check(`Rifiutato: ${nome}`, tt.includes('Pacchetto non unito') && tt.includes(atteso) && await A.p.locator('[data-act="fam-confirm"]').count() === 0, tt.includes(atteso) ? '' : tt.slice(tt.indexOf('Pacchetto non unito'), tt.indexOf('Pacchetto non unito') + 200));
+  }
+  await A.p.goto(URL + '#archivio');
+  const [dlb] = await Promise.all([A.p.waitForEvent('download'), A.p.click('[data-act="export-backup"]')]);
+  const fb = path.join(L.WORK, 'fam-backup.json'); await dlb.saveAs(fb);
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles'); await L.chooseFile(A.p, '[data-act="fam-receive"]', fb);
+  check('Rifiutato: un backup scelto per errore, con l\'indicazione giusta', (await testo(A.p)).includes('è un backup'));
+  check('Rifiuti: nessun dato modificato', JSON.stringify([await L.idb(A.p, 'spese'), await L.idb(A.p, 'kv', 'preparazione_utente'), await L.idb(A.p, 'kv', 'archivio')]) === prima);
+  await L.chooseFile(A.p, '[data-act="fam-receive"]', f3);
+  check('Pacchetto del proprio telefono: avviso', (await testo(A.p)).includes('creato da questo stesso telefono'));
+  await A.p.click('[data-act="fam-cancel"]');
+
+  // ---- compatibilità con i backup
+  const bk = JSON.parse(fs.readFileSync(fb, 'utf8'));
+  check('Backup: formato invariato, con i nuovi campi "chi"; lo stato Famiglia del telefono non entra', bk.versione_backup === 1 && bk.spese.some(s => s.registrata_da === 'P2') && Object.values(bk.preparazione_utente)[0].bagagli[bagA].da === 'P2' && !('famiglia' in bk));
+  const C = await telefono(b, T0 + 30 * 60000, false);
+  await L.chooseFile(C.p, '[data-act="restore-backup"]', fb); await C.p.click('[data-act="restore-confirm"][data-arch="1"]'); await C.p.waitForTimeout(600);
+  check('Backup ripristinato su un telefono nuovo: la partenza del viaggio non va persa (difetto corretto)', JSON.stringify(await L.idb(C.p, 'kv', 'archivio')) === JSON.stringify(archA) && (await L.idb(C.p, 'spese')).some(s => s.modificata_da === 'P2'));
+
+  // ---- aggiornamento dell'archivio distribuito con il pacchetto
+  const nuovoArch = JSON.parse(fs.readFileSync(L.DEMO + 'viaggio-demo.json', 'utf8')); nuovoArch.hotel[0].nome = 'Hotel Aggiornato (DEMO)'; nuovoArch.aggiornato_il = '2026-11-21';
+  await A.p.goto(URL + '#archivio'); await L.chooseFile(A.p, '[data-act="import-archive"]', w('arch-nuovo.json', nuovoArch));
+  const f4 = await condividi(A.p, true);
+  await B.p.goto(URL + '#famiglia'); await B.p.waitForSelector('.fam-tiles'); await L.chooseFile(B.p, '[data-act="fam-receive"]', f4);
+  t = await testo(B.p);
+  check('Archivio aggiornato: l\'app lo segnala e lascia scegliere', t.includes('archivio del viaggio diverso dal tuo') && await B.p.locator('[data-act="fam-confirm"]').count() === 2);
+  await B.p.click('[data-act="fam-confirm"][data-arch="0"]'); await B.p.waitForTimeout(400);
+  check('Archivio aggiornato: con "Unisci" l\'archivio non cambia', (await L.idb(B.p, 'kv', 'archivio')).hotel[0].nome !== 'Hotel Aggiornato (DEMO)');
+  await L.chooseFile(B.p, '[data-act="fam-receive"]', f4); await B.p.click('[data-act="fam-confirm"][data-arch="1"]'); await B.p.waitForTimeout(500);
+  const impB2 = await L.idb(B.p, 'kv', 'impostazioni');
+  check('Archivio aggiornato: con la seconda scelta arriva, il precedente resta recuperabile, impostazioni intatte', (await L.idb(B.p, 'kv', 'archivio')).hotel[0].nome === 'Hotel Aggiornato (DEMO)' && !!(await L.idb(B.p, 'kv', 'archivio_precedente')) && impB2.partecipante_id === 'P2' && (await vive(B.p)).length === 2);
+
+  // ---- testo ingrandito e tema scuro: niente tagli
+  await A.p.goto(URL + '#famiglia'); await A.p.addStyleTag({ content: 'html{font-size:26px !important}' }); await A.p.waitForTimeout(100);
+  check('Famiglia: con testo ingrandito nulla esce dallo schermo', await A.p.evaluate(() => [...document.querySelectorAll('#view .fam-tiles button, #view .chip, #view .fam-row')].every(e => { const r = e.getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= 0; })));
+
+  check('Nessun errore JavaScript', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await b.close();
+  process.exit(R.print() ? 1 : 0);
+})().catch(e => { R.print(); console.error(e); process.exit(1); });

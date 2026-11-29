@@ -269,12 +269,14 @@ export function validateArchive(raw) {
 
   // ---- 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze ----
   let partenza = null;
-  const pdo = str(raw.partenza_data_ora), pfu = str(raw.partenza_fuso);
+  // Un archivio già passato da qui (dentro un backup o un pacchetto della famiglia) ha "partenza" come oggetto: lo rileggo, altrimenti andrebbe perso.
+  const pGia = isObj(raw.partenza) && !raw.partenza_data_ora ? raw.partenza : null;
+  const pdo = pGia ? `${str(pGia.data)}T${str(pGia.ora)}` : str(raw.partenza_data_ora), pfu = pGia ? str(pGia.fuso) : str(raw.partenza_fuso);
   if (pdo || pfu) {
     const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(pdo);
     if (!m || !isValidDate(m[1]) || !RE_ORA.test(m[2])) errori.push(`partenza_data_ora "${pdo}" non valida (AAAA-MM-GGTHH:MM).`);
     else if (!pfu || !isValidTimeZone(pfu)) errori.push(`partenza_fuso "${pfu}" non valido.`);
-    else partenza = { data: m[1], ora: m[2], fuso: pfu, luogo: str(raw.partenza_luogo) };
+    else partenza = { data: m[1], ora: m[2], fuso: pfu, luogo: str(pGia ? pGia.luogo : raw.partenza_luogo) };
   }
   const RE_ID = /^[A-Za-z0-9._-]{1,80}$/;
   const unici = (list, campo, nome) => { const v = new Set(); list.forEach((x, i) => {
@@ -505,7 +507,7 @@ export function speseToCSV(spese) {
 }
 
 // ---------- backup ----------
-const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio', 'attivita_id'];
+const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio', 'attivita_id', 'registrata_da', 'modificata_da'];
 
 export function normalizeSpesa(s, idx, errori) {
   const dove = `Spesa ${idx + 1}`;
@@ -612,6 +614,7 @@ export function normalizePrepUser(raw, errori = []) {
       for (const [id, r] of Object.entries(t[sez])) {
         if (!RE.test(id) || !isObj(r) || !ok(r.v) || (r.il !== undefined && (typeof r.il !== 'string' || isNaN(Date.parse(r.il))))) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
         o[sez][id] = { v: r.v, il: r.il || '' };
+        if (typeof r.da === 'string' && RE.test(r.da)) o[sez][id].da = r.da; // chi ha fatto la modifica (0.7.0)
       }
     }
     out[trip] = o;
@@ -777,3 +780,137 @@ export function daysToDeparture(arch, simulated) {
 // Nome leggibile di un fuso: "Europe/Rome" -> "ora di Rome" (con qualche nome italiano noto).
 const CITTA_FUSO = { 'Europe/Rome': 'ora italiana', 'Asia/Shanghai': 'ora della Cina', 'Asia/Hong_Kong': 'ora di Hong Kong', 'Asia/Macau': 'ora di Macao' };
 export function tzLabel(tz) { return CITTA_FUSO[tz] || `ora di ${String(tz).split('/').pop().replace(/_/g, ' ')}`; }
+
+// ---------- Famiglia (0.7.0): scambio fra i telefoni dei partecipanti ----------
+// Pacchetto ridotto: solo i dati condivisi del viaggio (spese con le eliminazioni, spunte dei bagagli, stato delle cose da fare)
+// e, se richiesto, l'archivio. Mai impostazioni, frasi personali o tassi manuali: restano individuali.
+// L'unione è la stessa dei backup: voce per voce vince la modifica più recente.
+export const VERSIONE_FAMIGLIA = 1;
+export const TOLLERANZA_OROLOGIO_MS = 10 * 60 * 1000;
+const RE_ID_FAM = /^[A-Za-z0-9._-]{1,80}$/;
+const isoOk = v => typeof v === 'string' && v.length <= 40 && !isNaN(Date.parse(v));
+
+function normDevice(d) {
+  if (!isObj(d)) return null;
+  const o = { partecipante_id: RE_ID_FAM.test(str(d.partecipante_id)) ? str(d.partecipante_id) : '', dispositivo: str(d.dispositivo).slice(0, 60), creato_il: isoOk(d.creato_il) ? d.creato_il : '' };
+  if (isoOk(d.ricevuto_il)) o.ricevuto_il = d.ricevuto_il;
+  return o;
+}
+
+// Stato locale della sezione Famiglia: { id_viaggio: { dispositivi: { device_id: { partecipante_id, dispositivo, creato_il, ricevuto_il? } }, inviato_il, in_attesa } }
+export function normalizeFamilyState(raw) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const [trip, t] of Object.entries(raw)) {
+    if (!RE_ID_FAM.test(trip) || !isObj(t)) continue;
+    const o = { dispositivi: {}, inviato_il: isoOk(t.inviato_il) ? t.inviato_il : '', in_attesa: Number.isInteger(t.in_attesa) && t.in_attesa > 0 ? t.in_attesa : 0 };
+    for (const [id, d] of Object.entries(isObj(t.dispositivi) ? t.dispositivi : {})) { const n = RE_ID_FAM.test(id) ? normDevice(d) : null; if (n) o.dispositivi[id] = n; }
+    out[trip] = o;
+  }
+  return out;
+}
+
+export function buildFamilyPackage({ arch, spese, prep, settings, famiglia, ora, versioneApp, conArchivio }) {
+  const trip = arch.id_viaggio;
+  const visti = {};
+  for (const [id, d] of Object.entries(famiglia?.[trip]?.dispositivi || {})) if (id !== settings.device_id && d.creato_il) visti[id] = { partecipante_id: d.partecipante_id, dispositivo: d.dispositivo, creato_il: d.creato_il };
+  const p = {
+    tipo: 'famiglia', app: 'travel-assistant', versione_famiglia: VERSIONE_FAMIGLIA, versione_app: versioneApp || '', creato_il: ora, id_viaggio: trip,
+    mittente: { device_id: settings.device_id, partecipante_id: settings.partecipante_id || '', dispositivo: settings.dispositivo || '' },
+    visti,
+    spese: (spese || []).filter(s => s.id_viaggio === trip),
+    preparazione_utente: { [trip]: { bagagli: {}, compiti: {}, ...((prep || {})[trip] || {}) } },
+  };
+  if (conArchivio) p.archivio = arch;
+  return p;
+}
+
+// opzioni: idViaggio (viaggio presente sul telefono, '' se nessuno), ora (ISO), deviceId (questo telefono)
+export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '' } = {}) {
+  const errori = [], avvisi = [];
+  if (!isObj(raw) || raw.tipo !== 'famiglia' || raw.app !== 'travel-assistant') {
+    return { ok: false, errori: [isObj(raw) && raw.tipo === 'backup' ? 'Questo file è un backup, non un pacchetto della famiglia: usa "Ripristina da backup" in Archivio e backup.' : 'Il file non è un pacchetto della famiglia di questa app.'] };
+  }
+  if (raw.versione_famiglia !== VERSIONE_FAMIGLIA) return { ok: false, errori: [`Versione del pacchetto "${raw.versione_famiglia}" non supportata: aggiorna l'app su tutti i telefoni.`] };
+  const trip = str(raw.id_viaggio);
+  if (!RE_ID_FAM.test(trip)) return { ok: false, errori: ['Il pacchetto non indica il viaggio.'] };
+  if (!isoOk(raw.creato_il)) return { ok: false, errori: ['Il pacchetto non ha una data valida.'] };
+  if (!isObj(raw.mittente) || !RE_ID_FAM.test(str(raw.mittente.device_id))) return { ok: false, errori: ['Il pacchetto non indica il telefono che lo ha creato.'] };
+  if (!Array.isArray(raw.spese) || raw.spese.length > 20000) return { ok: false, errori: ['Elenco delle spese mancante o non valido.'] };
+  const mittente = { device_id: str(raw.mittente.device_id), ...normDevice({ ...raw.mittente, creato_il: raw.creato_il }) };
+
+  let archivio = null;
+  if (raw.archivio !== undefined && raw.archivio !== null) {
+    const v = validateArchive(raw.archivio);
+    if (!v.ok) errori.push('Archivio contenuto nel pacchetto non valido: ' + v.errori.join(' '));
+    else if (v.archivio.id_viaggio !== trip) errori.push('L\'archivio contenuto nel pacchetto è di un altro viaggio.');
+    else archivio = v.archivio;
+  }
+  if (idViaggio && idViaggio !== trip) errori.push('Il pacchetto è di un altro viaggio: non viene unito.');
+  if (!idViaggio && !archivio) errori.push('Su questo telefono non c\'è ancora il viaggio e il pacchetto non contiene l\'archivio: chiedi a chi lo invia di includere l\'archivio.');
+
+  const spese = raw.spese.map((s, i) => normalizeSpesa(s, i, errori)).filter(Boolean);
+  const ids = new Set();
+  for (const s of spese) { if (ids.has(s.id)) errori.push(`Spesa ${s.id}: presente due volte.`); ids.add(s.id); if (s.id_viaggio !== trip) errori.push(`Spesa ${s.id}: appartiene a un altro viaggio.`); }
+  const prepTutti = normalizePrepUser(raw.preparazione_utente, errori);
+  const preparazione_utente = prepTutti[trip] ? { [trip]: prepTutti[trip] } : {};
+
+  const visti = {};
+  for (const [id, d] of Object.entries(isObj(raw.visti) ? raw.visti : {})) { const n = RE_ID_FAM.test(id) ? normDevice(d) : null; if (n && n.creato_il) visti[id] = { partecipante_id: n.partecipante_id, dispositivo: n.dispositivo, creato_il: n.creato_il }; }
+
+  // Orologi: "vince la più recente" funziona solo se le date sono credibili. Una data nel futuro vincerebbe sempre.
+  const adesso = Date.parse(ora);
+  let max = Date.parse(raw.creato_il);
+  for (const s of spese) max = Math.max(max, Date.parse(s.modificata_il) || 0);
+  for (const sez of ['bagagli', 'compiti']) for (const r of Object.values(preparazione_utente[trip]?.[sez] || {})) max = Math.max(max, Date.parse(r.il) || 0);
+  const avanti = max - adesso;
+  if (Number.isFinite(adesso) && avanti > TOLLERANZA_OROLOGIO_MS) {
+    const min = Math.round(avanti / 60000);
+    errori.push(`Il pacchetto contiene modifiche con una data nel futuro (circa ${min >= 120 ? Math.round(min / 60) + ' ore' : min + ' minuti'} avanti rispetto a questo telefono). Uno dei due telefoni ha l'orologio sbagliato: attivate data e ora automatiche in Impostazioni di iOS e rifate lo scambio. Nessun dato è stato modificato.`);
+  }
+  if (deviceId && mittente.device_id === deviceId) avvisi.push('Questo pacchetto è stato creato da questo stesso telefono: unirlo non cambia nulla.');
+  return { ok: errori.length === 0, errori, avvisi, id_viaggio: trip, creato_il: raw.creato_il, mittente, visti, spese, preparazione_utente, archivio };
+}
+
+// Che cosa cambierebbe unendo il pacchetto: serve per l'anteprima prima della conferma. Non modifica nulla.
+export function familyDiff(spese, prep, pack) {
+  const mie = new Map((spese || []).map(s => [s.id, s]));
+  const d = { speseNuove: 0, speseAggiornate: 0, speseEliminate: 0, spunte: 0, compiti: 0 };
+  for (const s of pack.spese) {
+    const cur = mie.get(s.id);
+    if (!cur) { if (!s.eliminata) d.speseNuove++; }
+    else if ((s.modificata_il || '') > (cur.modificata_il || '')) { if (s.eliminata && !cur.eliminata) d.speseEliminate++; else d.speseAggiornate++; }
+  }
+  const trip = pack.id_viaggio, cur = (prep || {})[trip] || {}, inc = pack.preparazione_utente[trip] || {};
+  for (const [sez, k] of [['bagagli', 'spunte'], ['compiti', 'compiti']]) for (const [id, r] of Object.entries(inc[sez] || {})) {
+    const c = (cur[sez] || {})[id];
+    if ((!c || (r.il || '') > (c.il || '')) && (c ? c.v : (sez === 'bagagli' ? false : 'da fare')) !== r.v) d[k]++;
+  }
+  d.totale = d.speseNuove + d.speseAggiornate + d.speseEliminate + d.spunte + d.compiti;
+  return d;
+}
+
+// Stato Famiglia dopo aver ricevuto un pacchetto: ricorda quando è arrivato l'ultimo aggiornamento di ogni telefono (anche indiretto).
+export function familyAfterReceive(stato, pack, ora, deviceId) {
+  const out = normalizeFamilyState(stato);
+  const t = out[pack.id_viaggio] = out[pack.id_viaggio] || { dispositivi: {}, inviato_il: '', in_attesa: 0 };
+  const metti = (id, d, diretto) => {
+    if (id === deviceId) return;
+    const cur = t.dispositivi[id];
+    if (!cur || (d.creato_il || '') > (cur.creato_il || '')) t.dispositivi[id] = { partecipante_id: d.partecipante_id || cur?.partecipante_id || '', dispositivo: d.dispositivo || cur?.dispositivo || '', creato_il: d.creato_il, ...(diretto ? { ricevuto_il: ora } : cur?.ricevuto_il ? { ricevuto_il: cur.ricevuto_il } : {}) };
+    else if (diretto) cur.ricevuto_il = ora;
+  };
+  metti(pack.mittente.device_id, pack.mittente, true);
+  for (const [id, d] of Object.entries(pack.visti || {})) metti(id, d, false);
+  return out;
+}
+
+// Ultimo aggiornamento ricevuto per partecipante: il più recente fra i suoi telefoni.
+export function familyLastByParticipant(stato, trip) {
+  const out = {};
+  for (const d of Object.values(stato?.[trip]?.dispositivi || {})) {
+    const k = d.partecipante_id || '';
+    if (!out[k] || d.creato_il > out[k].creato_il) out[k] = d;
+  }
+  return out;
+}

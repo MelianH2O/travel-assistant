@@ -166,3 +166,35 @@ export function restoreAll(payload) {
     }
   }).then(() => esito);
 }
+
+// Unione di un pacchetto della famiglia in UNA transazione: spese, spunte, eventuale archivio e stato Famiglia.
+// o va tutto a buon fine, o non cambia nulla. Non tocca impostazioni, frasi personali e tassi.
+export function familyMerge(payload) {
+  const esito = { added: 0, updated: 0, kept: 0 };
+  return tx(['kv', 'spese'], 'readwrite', t => {
+    const st = t.objectStore('spese');
+    const kv = t.objectStore('kv');
+    for (const s of payload.spese) {
+      st.get(s.id).onsuccess = e => {
+        const cur = e.target.result;
+        if (!cur) { st.put(s); esito.added++; }
+        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); esito.updated++; }
+        else esito.kept++;
+      };
+    }
+    if (payload.preparazione_utente && Object.keys(payload.preparazione_utente).length) {
+      kv.get('preparazione_utente').onsuccess = e => kv.put(mergePrepUser(e.target.result, payload.preparazione_utente), 'preparazione_utente');
+    }
+    if (payload.archivio) {
+      kv.get('archivio').onsuccess = e1 => {
+        const cur = e1.target.result;
+        kv.get('archivio_meta').onsuccess = e2 => {
+          if (cur) { kv.put(cur, 'archivio_precedente'); kv.put(e2.target.result || null, 'archivio_precedente_meta'); }
+          kv.put(payload.archivio, 'archivio');
+          kv.put(payload.archivio_meta, 'archivio_meta');
+        };
+      };
+    }
+    kv.put(payload.famiglia, 'famiglia');
+  }).then(() => esito);
+}

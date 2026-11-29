@@ -383,3 +383,19 @@ body { position: fixed; inset: 0; display: flex; flex-direction: column; min-hei
   border-radius: 99px; border: 1.5px solid var(--org-line); background: var(--card); color: var(--text); text-decoration: none; }
 .home-x .ico { width: 22px; height: 22px; }
 .home-x:active { opacity: .65; }
+
+/* 0.7.0: sezione Famiglia */
+h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.fam-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.fam-row + .fam-row { border-top: 1px solid var(--line); }
+.fam-row .grow { flex: 1; min-width: 0; }
+.avatar { flex: none; width: 44px; height: 44px; border-radius: 99px; background: var(--org-soft); color: var(--org); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+.fam-ico { flex: none; color: var(--org); display: inline-flex; } .fam-ico .ico { width: 26px; height: 26px; }
+.fam-ok { flex: none; color: var(--org); display: inline-flex; } .fam-ok .ico { width: 22px; height: 22px; }
+.fam-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.fam-tiles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 84px; border-radius: 14px; font: inherit; font-weight: 500;
+  background: var(--org-soft); border: 1.5px solid var(--org-line); color: var(--org); }
+.fam-tiles button .ico { width: 24px; height: 24px; }
+.fam-tiles button:active { opacity: .65; }
+.fam-check { display: flex; gap: 10px; align-items: flex-start; font-size: .882rem; color: var(--muted); margin-bottom: 14px; }
+.fam-check input { flex: none; -webkit-appearance: auto; appearance: auto; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 1px 0 0; border: 0; border-radius: 4px; accent-color: var(--org); }
