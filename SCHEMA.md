@@ -277,13 +277,14 @@ La sincronizzazione automatica tra telefoni non esiste: i dati passano da un tel
 
 La regola è un ordine totale: dati gli stessi dati, ogni telefono arriva allo stesso risultato, in qualunque ordine e quante volte li riceva.
 
-1. **Date come istanti.** `modificata_il`, `creata_il`, `il`, `scaricato_il`, `creato_il` sono accettate in qualunque forma ISO 8601 con fuso, vengono salvate in UTC con millisecondi (`2026-11-20T10:00:00.000Z`) e confrontate come numeri, mai come testo.
+1. **Date come istanti, con fuso esplicito obbligatorio.** `modificata_il` delle spese, `il` delle spunte e `creato_il` del pacchetto devono essere ISO 8601 con fuso esplicito: `AAAA-MM-GGThh:mm[:ss[.mmm]]` seguito da `Z` oppure `±hh:mm`. Un valore senza fuso (`2026-11-20T10:00:00`), solo data o in altro formato fa **rifiutare** il backup o il pacchetto con un messaggio che lo spiega, perché indicherebbe istanti diversi su telefoni con fusi diversi. I valori validi sono salvati in UTC con millisecondi (`2026-11-20T10:00:00.000Z`) e confrontati come numeri, mai come testo. L'app ha sempre scritto queste date con la `Z` finale: i backup e i pacchetti creati finora restano validi. L'interpretazione non usa il fuso del dispositivo (`msIstante` in `docs/js/model.js`).
 2. **Vince l'istante più recente.**
 3. **A parità di istante, per le spese vince l'eliminazione** sulla modifica.
 4. **A parità anche di questo**, vince la voce il cui contenuto normalizzato viene dopo in un ordinamento fisso (chiavi ordinate, campi vuoti esclusi). È una scelta arbitraria ma uguale su tutti i telefoni.
 5. **Modifica ed eliminazione.** Un'eliminazione è una modifica con `eliminata: true`: non ricompare da dati più vecchi. Una modifica con istante successivo all'eliminazione fa tornare la spesa.
+6. **Eliminazione di una spesa mai vista.** Viene conservata comunque (serve a propagarla), è contata come eliminazione e non come spesa aggiunta, compare nell'anteprima e attiva il promemoria di inoltro.
 
-Funzioni: `spesaVince`, `voceVince`, `mergeOnlineRates` in `docs/js/model.js`. Test: `tests/modello.mjs` sezione 10, `tests/famiglia.cjs`.
+Funzioni: `msIstante`, `spesaVince`, `voceVince`, `mergeOnlineRates` in `docs/js/model.js`. Test: `tests/modello.mjs` sezioni 10 e 11, `tests/famiglia.cjs`.
 
 ## Pacchetto della famiglia (0.7.0, `versione_famiglia: 1`)
 
@@ -305,7 +306,7 @@ File JSON creato da Altro › Famiglia › Condividi e letto da Ricevi. Non è p
 
 Rifiutato senza toccare i dati: altro viaggio, versione sconosciuta, spesa non valida, modifiche datate oltre 10 minuti nel futuro rispetto al telefono che riceve.
 
-Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `{ id_viaggio: { dispositivi: { device_id: { partecipante_id, dispositivo, creato_il, ricevuto_il?, tramite? } }, inviato_il, in_attesa, da_inoltrare } }`. `inviato_il` è il momento in cui è stato creato l'ultimo pacchetto, non una conferma di ricezione.
+Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `{ id_viaggio: { dispositivi: { device_id: { partecipante_id, dispositivo, creato_il, ricevuto_il?, tramite? } }, inviato_il, in_attesa, da_inoltrare } }`. `inviato_il` è il momento in cui è stato creato l'ultimo pacchetto, non una conferma di ricezione. `tramite` indica una notizia riferita da un altro telefono: sparisce quando arriva direttamente un pacchetto con istante uguale o successivo.
 
 ## Compatibilità
 

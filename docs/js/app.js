@@ -1156,7 +1156,7 @@ function famPanelHTML() {
   const p = S.famPack;
   if (!p) return '';
   const d = p.diff, chi = p.mittente.partecipante_id && S.arch ? personName(p.mittente.partecipante_id) : '';
-  const righe = [[d.speseNuove, 'spesa nuova', 'spese nuove'], [d.speseAggiornate, 'spesa modificata', 'spese modificate'], [d.speseEliminate, 'spesa eliminata', 'spese eliminate'], [d.spunte, 'spunta dei bagagli', 'spunte dei bagagli'], [d.compiti, 'cosa da fare', 'cose da fare']].filter(x => x[0]).map(([n, uno, tanti]) => [n, n === 1 ? uno : tanti]);
+  const righe = [[d.speseNuove, 'spesa nuova', 'spese nuove'], [d.speseAggiornate, 'spesa modificata', 'spese modificate'], [d.speseEliminate, 'spesa eliminata', 'spese eliminate'], [d.eliminazioniNote, 'eliminazione di una spesa che questo telefono non aveva', 'eliminazioni di spese che questo telefono non aveva'], [d.spunte, 'spunta dei bagagli', 'spunte dei bagagli'], [d.compiti, 'cosa da fare', 'cose da fare']].filter(x => x[0]).map(([n, uno, tanti]) => [n, n === 1 ? uno : tanti]);
   const archDiverso = p.archivio && (!S.arch || JSON.stringify(p.archivio) !== JSON.stringify(S.arch));
   const piuVecchio = archDiverso && S.arch && p.archivio.aggiornato_il && S.arch.aggiornato_il && p.archivio.aggiornato_il < S.arch.aggiornato_il;
   return `<div class="notice warn" style="margin-top:12px" id="fam-panel"><b>Pacchetto letto:</b> creato ${esc(fmtDateTime(p.creato_il))} da ${esc([chi, p.mittente.dispositivo].filter(Boolean).join(', ') || 'un altro telefono')}.
@@ -1257,7 +1257,7 @@ async function famConfirm(conArchivio) {
     S.spese = await db.speseAll();
     if (usaArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
     const n = p.diff.spunte + p.diff.compiti;
-    S.famEsito = { ok: true, msg: `Unito. Spese: ${r.added} ${r.added === 1 ? 'aggiunta' : 'aggiunte'}, ${r.updated} ${r.updated === 1 ? 'aggiornata' : 'aggiornate'}. Preparazione: ${n} ${n === 1 ? 'voce cambiata' : 'voci cambiate'}.${usaArch ? ' Archivio aggiornato.' : ''}` };
+    S.famEsito = { ok: true, msg: `Unito. Spese: ${r.added} ${r.added === 1 ? 'aggiunta' : 'aggiunte'}, ${r.updated} ${r.updated === 1 ? 'aggiornata' : 'aggiornate'}${r.tombe ? `, ${r.tombe} ${r.tombe === 1 ? 'eliminazione registrata' : 'eliminazioni registrate'}` : ''}. Preparazione: ${n} ${n === 1 ? 'voce cambiata' : 'voci cambiate'}.${usaArch ? ' Archivio aggiornato.' : ''}` };
     requestPersistence(); if (usaArch) refreshRates();
   } catch (e) { S.famEsito = { ok: false, errori: ['Unione non riuscita, nessun dato modificato: ' + (e.message || e)] }; }
   S.famPack = null;
@@ -1385,7 +1385,7 @@ async function confirmRestore(withArch) {
     S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     S.spese = await db.speseAll();
     if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
-    S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
+    S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti,${r.tombe ? ` ${r.tombe} ${r.tombe === 1 ? 'eliminazione registrata' : 'eliminazioni registrate'},` : ''} ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
     requestPersistence(); refreshRates();
   } catch (e) { S.lastImport = { ok: false, errori: ['Ripristino non riuscito, nessun dato modificato: ' + (e.message || e)] }; }
   S.pendingBackup = null;

@@ -226,6 +226,52 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   check('Identità: un partecipante che non è nel viaggio viene segnalato e non compare come persona', (await testo(C.p)).includes('non è fra i partecipanti'));
   await C.p.click('[data-act="fam-cancel"]');
 
+  // ---- secondo audit, F3: C conosce B solo tramite A; poi riceve da B un pacchetto con lo STESSO timestamp → diventa ricezione diretta
+  const famC = (await L.idb(C.p, 'kv', 'famiglia'))[k1.id_viaggio];
+  const [idDevB, vistoB] = Object.entries(famC.dispositivi).find(([, d]) => d.partecipante_id === 'P2' && d.tramite);
+  await ricevi(C.p, w('fam-stesso-istante.json', { ...k2, creato_il: vistoB.creato_il.replace('Z', '+00:00'), mittente: { device_id: idDevB, partecipante_id: 'P2', dispositivo: vistoB.dispositivo }, visti: {}, spese: [], preparazione_utente: {} }));
+  t = await testo(C.p);
+  const dopoB = (await L.idb(C.p, 'kv', 'famiglia'))[k1.id_viaggio].dispositivi[idDevB];
+  check('Da "tramite" a diretto con lo stesso timestamp: C mostra Persona B come ricevuta direttamente', !dopoB.tramite && !!dopoB.ricevuto_il && /^[^]*?Ultimo pacchetto ricevuto direttamente[^]*?Persona C/.test(t.slice(t.lastIndexOf('Persona B'))) && !/riferiti tramite[^]*Persona C/.test(t.slice(t.lastIndexOf('Persona B'), t.lastIndexOf('Persona C'))), t.slice(t.lastIndexOf('Persona B'), t.lastIndexOf('Persona B') + 200));
+
+  // ---- secondo audit: eliminazione di una spesa che il telefono non ha mai avuto
+  await condividi(C.p, false); // azzera il promemoria lasciato dalle ricezioni precedenti
+  const nSpeseC = (await L.idb(C.p, 'spese')).length;
+  const tomba = { ...k2.spese[0], id: 'tomba-1', importo_originale: 9, importo_eur_stimato: 9, modificata_il: new Date(T0 + 6 * 60000).toISOString(), eliminata: true };
+  const packT = { ...k2, creato_il: new Date(T0 + 7 * 60000).toISOString(), mittente: { device_id: 'dev-t', partecipante_id: 'P2', dispositivo: 'Altro telefono' }, visti: {}, preparazione_utente: {}, spese: [tomba] };
+  await C.p.goto(URL + '#famiglia'); await C.p.waitForSelector('.fam-tiles');
+  check('Eliminazione mai vista: prima di riceverla nessun promemoria di inoltro', await C.p.locator('#fam-inoltra').count() === 0);
+  await L.chooseFile(C.p, '[data-act="fam-receive"]', w('fam-tomba.json', packT));
+  t = await testo(C.p);
+  check('Eliminazione mai vista: l\'anteprima la conta (non dice "Non contiene novità")', t.includes('1 eliminazione di una spesa che questo telefono non aveva') && !t.includes('Non contiene novità') && !t.includes('spesa nuova'));
+  await C.p.click('[data-act="fam-confirm"][data-arch="0"]'); await C.p.waitForTimeout(500);
+  t = await testo(C.p);
+  const tC = (await L.idb(C.p, 'spese')).find(x => x.id === 'tomba-1');
+  check('Eliminazione mai vista: conservata sul telefono, contata come eliminazione e non come spesa aggiunta', !!tC && tC.eliminata === true && (await L.idb(C.p, 'spese')).length === nSpeseC + 1 && t.includes('0 aggiunte') && t.includes('1 eliminazione registrata'));
+  check('Eliminazione mai vista: compare il promemoria di inoltro', await C.p.locator('#fam-inoltra').count() === 1 && (await L.idb(C.p, 'kv', 'famiglia'))[k1.id_viaggio].da_inoltrare === true);
+  await ricevi(A.p, w('fam-viva.json', { ...packT, creato_il: new Date(T0 + 5 * 60000).toISOString(), mittente: { ...packT.mittente, device_id: 'dev-u' }, spese: [{ ...tomba, eliminata: false, modificata_il: new Date(T0 + 5 * 60000).toISOString() }] }));
+  const vivaSuA = (await L.idb(A.p, 'spese')).find(x => x.id === 'tomba-1');
+  const fCT = await condividi(C.p, false);
+  await A.c.clock.fastForward(60 * 60000); // l'orologio simulato di C è più avanti: senza questo il pacchetto sarebbe (giustamente) rifiutato come "nel futuro"
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles'); await L.chooseFile(A.p, '[data-act="fam-receive"]', fCT);
+  t = await testo(A.p);
+  await A.p.click('[data-act="fam-confirm"][data-arch="0"]'); await A.p.waitForTimeout(500);
+  check('Eliminazione mai vista: C la inoltra e su A, che aveva la spesa, questa viene eliminata', vivaSuA && vivaSuA.eliminata === false && JSON.parse(fs.readFileSync(fCT, 'utf8')).spese.some(x => x.id === 'tomba-1' && x.eliminata) && t.includes('1 spesa eliminata') && (await L.idb(A.p, 'spese')).find(x => x.id === 'tomba-1').eliminata === true);
+
+  // ---- secondo audit, F2: timestamp senza fuso esplicito → rifiutato in pacchetto e backup, nessun dato toccato
+  const primaF2 = JSON.stringify([await L.idb(A.p, 'spese'), await L.idb(A.p, 'kv', 'preparazione_utente')]);
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
+  await L.chooseFile(A.p, '[data-act="fam-receive"]', w('fam-senza-fuso.json', { ...packT, spese: [{ ...tomba, id: 'senza-fuso', eliminata: false, modificata_il: '2026-11-20T10:06:00' }] }));
+  t = await testo(A.p);
+  check('Fuso obbligatorio: pacchetto con modifica senza fuso rifiutato con spiegazione', t.includes('Pacchetto non unito') && t.includes('non indica il fuso orario') && await A.p.locator('[data-act="fam-confirm"]').count() === 0);
+  await A.p.goto(URL + '#archivio');
+  await L.chooseFile(A.p, '[data-act="restore-backup"]', w('bk-senza-fuso.json', { ...bk, spese: [{ ...tomba, id: 'senza-fuso', eliminata: false, modificata_il: '2026-11-20T10:06:00' }], archivio: undefined, impostazioni: undefined, frasi_personali: [], preparazione_utente: {} }));
+  t = await testo(A.p);
+  check('Fuso obbligatorio: backup con modifica senza fuso rifiutato con spiegazione', t.includes('non indica il fuso orario') && await A.p.locator('[data-act="restore-confirm"]').count() === 0, t.slice(0, 300));
+  check('Fuso obbligatorio: dopo i due rifiuti nessun dato modificato', JSON.stringify([await L.idb(A.p, 'spese'), await L.idb(A.p, 'kv', 'preparazione_utente')]) === primaF2);
+  await L.chooseFile(A.p, '[data-act="restore-backup"]', fb);
+  check('Compatibilità: un backup creato dall\'app (date con la Z finale) resta ripristinabile', await A.p.locator('[data-act="restore-confirm"]').count() >= 1 && !(await testo(A.p)).includes('fuso orario'));
+
   // ---- testo ingrandito e tema scuro: niente tagli
   await A.p.goto(URL + '#famiglia'); await A.p.addStyleTag({ content: 'html{font-size:26px !important}' }); await A.p.waitForTimeout(100);
   check('Famiglia: con testo ingrandito nulla esce dallo schermo', await A.p.evaluate(() => [...document.querySelectorAll('#view .fam-tiles button, #view .chip, #view .fam-row')].every(e => { const r = e.getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= 0; })));

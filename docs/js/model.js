@@ -513,8 +513,27 @@ export function speseToCSV(spese) {
 //   2. a parità di istante, per le spese vince l'eliminazione sulla modifica;
 //   3. a parità anche di questo, vince il contenuto che viene dopo in un ordine fisso (arbitrario ma uguale su tutti i telefoni).
 // Fra modifica ed eliminazione in istanti diversi vale la regola 1: una modifica successiva a un'eliminazione fa tornare la spesa.
-export const istante = v => { const n = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : -Infinity; };
-export const isoUTC = v => { const n = typeof v === 'string' && v.length <= 40 ? Date.parse(v) : NaN; return Number.isFinite(n) && Math.abs(n) < 8.64e15 ? new Date(n).toISOString() : ''; };
+// Istanti (audit 0.7.0, F2). Un timestamp vale solo se è ISO 8601 con fuso ESPLICITO (Z oppure ±hh:mm): senza fuso lo stesso testo
+// indicherebbe istanti diversi su telefoni con fusi diversi. Il calcolo è fatto a mano, non con Date.parse, così non dipende
+// né dal fuso del dispositivo né dal motore JavaScript. I file scritti dall'app hanno sempre avuto la Z finale: restano validi.
+const RE_ISTANTE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/;
+export function msIstante(v) {
+  const m = typeof v === 'string' && v.length <= 40 ? RE_ISTANTE.exec(v) : null;
+  if (!m) return NaN;
+  const [Y, Mo, D, h, mi, sec] = [m[1], m[2], m[3], m[4], m[5], m[6] || '0'].map(Number);
+  const ms = m[7] ? Number((m[7] + '00').slice(0, 3)) : 0;
+  if (Mo < 1 || Mo > 12 || D < 1 || h > 23 || mi > 59 || sec > 59) return NaN;
+  const t = Date.UTC(Y, Mo - 1, D, h, mi, sec, ms);
+  if (new Date(t).getUTCDate() !== D) return NaN; // 30 febbraio e simili
+  let off = 0;
+  if (m[8] !== 'Z') { const oh = Number(m[8].slice(1, 3)), om = Number(m[8].slice(4, 6)); if (oh > 14 || om > 59) return NaN; off = (m[8][0] === '-' ? -1 : 1) * (oh * 60 + om) * 60000; }
+  return t - off;
+}
+// Data e ora scritte in modo plausibile ma senza fuso (o in un formato che dipende dal telefono): serve a dare un errore chiaro.
+export const senzaFuso = v => typeof v === 'string' && v !== '' && Number.isNaN(msIstante(v)) && /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/.test(v);
+export const istante = v => { const n = msIstante(v); return Number.isFinite(n) ? n : -Infinity; };
+export const isoUTC = v => { const n = msIstante(v); return Number.isFinite(n) ? new Date(n).toISOString() : ''; };
+const erroreData = v => senzaFuso(v) ? `"${v}" non indica il fuso orario (serve la Z finale oppure +hh:mm): senza fuso lo stesso file darebbe risultati diversi da un telefono all'altro` : 'non valida';
 // stessa forma a prescindere dall'ordine delle chiavi; campi vuoti e assenti si equivalgono
 const canonico = o => JSON.stringify(Object.keys(o).sort().filter(k => o[k] !== '' && o[k] !== null && o[k] !== undefined && o[k] !== false).map(k => [k, o[k]]));
 export function spesaVince(inc, cur) {
@@ -561,7 +580,7 @@ export function normalizeSpesa(s, idx, errori) {
   if (o.importo_eur_stimato !== null && !(typeof o.importo_eur_stimato === 'number' && Number.isFinite(o.importo_eur_stimato) && o.importo_eur_stimato >= 0)) errori.push(`${dove} (${o.id}): importo in euro non valido.`);
   if (s.eliminata !== undefined && typeof s.eliminata !== 'boolean') errori.push(`${dove} (${o.id}): campo "eliminata" non valido.`);
   o.eliminata = s.eliminata === true;
-  if (!isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): data di modifica non valida.`);
+  if (!isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): data di modifica ${erroreData(o.modificata_il)}.`);
   else o.modificata_il = isoUTC(o.modificata_il); // stesso formato UTC per tutti: nessun confronto fra rappresentazioni diverse
   if (o.creata_il) o.creata_il = isoUTC(o.creata_il) || o.creata_il;
   if (o.tipo_spesa && !['viaggio', 'prenotazione'].includes(o.tipo_spesa)) errori.push(`${dove} (${o.id}): tipo "${o.tipo_spesa}" non valido.`);
@@ -648,7 +667,8 @@ export function normalizePrepUser(raw, errori = []) {
       if (t[sez] === undefined) continue;
       if (!isObj(t[sez])) { errori.push(`Preparazione "${trip}": "${sez}" non valido.`); continue; }
       for (const [id, r] of Object.entries(t[sez])) {
-        if (!RE.test(id) || !isObj(r) || !ok(r.v) || (r.il !== undefined && (typeof r.il !== 'string' || isNaN(Date.parse(r.il))))) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
+        if (!RE.test(id) || !isObj(r) || !ok(r.v)) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
+        if (r.il !== undefined && !isoUTC(r.il)) { errori.push(`Preparazione "${trip}": voce "${id}", data di modifica ${erroreData(r.il)}.`); continue; }
         o[sez][id] = { v: r.v, il: r.il ? isoUTC(r.il) : '' };
         if (typeof r.da === 'string' && RE.test(r.da)) o[sez][id].da = r.da; // chi ha fatto la modifica (0.7.0)
       }
@@ -871,7 +891,7 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '',
   if (raw.versione_famiglia !== VERSIONE_FAMIGLIA) return { ok: false, errori: [`Versione del pacchetto "${raw.versione_famiglia}" non supportata: aggiorna l'app su tutti i telefoni.`] };
   const trip = str(raw.id_viaggio);
   if (!RE_ID_FAM.test(trip)) return { ok: false, errori: ['Il pacchetto non indica il viaggio.'] };
-  if (!isoOk(raw.creato_il)) return { ok: false, errori: ['Il pacchetto non ha una data valida.'] };
+  if (!isoOk(raw.creato_il)) return { ok: false, errori: [senzaFuso(raw.creato_il) ? `La data del pacchetto ${erroreData(raw.creato_il)}.` : 'Il pacchetto non ha una data valida.'] };
   if (!isObj(raw.mittente) || !RE_ID_FAM.test(str(raw.mittente.device_id))) return { ok: false, errori: ['Il pacchetto non indica il telefono che lo ha creato.'] };
   if (!Array.isArray(raw.spese) || raw.spese.length > 20000) return { ok: false, errori: ['Elenco delle spese mancante o non valido.'] };
   const mittente = { device_id: str(raw.mittente.device_id), ...normDevice({ ...raw.mittente, creato_il: raw.creato_il }) };
@@ -904,10 +924,10 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '',
   }
 
   // Orologi: "vince la più recente" funziona solo se le date sono credibili. Una data nel futuro vincerebbe sempre.
-  const adesso = Date.parse(ora);
-  let max = Date.parse(raw.creato_il);
-  for (const s of spese) max = Math.max(max, Date.parse(s.modificata_il) || 0);
-  for (const sez of ['bagagli', 'compiti']) for (const r of Object.values(preparazione_utente[trip]?.[sez] || {})) max = Math.max(max, Date.parse(r.il) || 0);
+  const adesso = msIstante(ora);
+  let max = msIstante(raw.creato_il);
+  for (const s of spese) max = Math.max(max, msIstante(s.modificata_il) || 0);
+  for (const sez of ['bagagli', 'compiti']) for (const r of Object.values(preparazione_utente[trip]?.[sez] || {})) max = Math.max(max, msIstante(r.il) || 0);
   const avanti = max - adesso;
   if (Number.isFinite(adesso) && avanti > TOLLERANZA_OROLOGIO_MS) {
     const min = Math.round(avanti / 60000);
@@ -920,10 +940,10 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '',
 // Che cosa cambierebbe unendo il pacchetto: serve per l'anteprima prima della conferma. Non modifica nulla.
 export function familyDiff(spese, prep, pack) {
   const mie = new Map((spese || []).map(s => [s.id, s]));
-  const d = { speseNuove: 0, speseAggiornate: 0, speseEliminate: 0, spunte: 0, compiti: 0 };
+  const d = { speseNuove: 0, speseAggiornate: 0, speseEliminate: 0, eliminazioniNote: 0, spunte: 0, compiti: 0 };
   for (const s of pack.spese) {
     const cur = mie.get(s.id);
-    if (!cur) { if (!s.eliminata) d.speseNuove++; }
+    if (!cur) { if (s.eliminata) d.eliminazioniNote++; else d.speseNuove++; } // anche l'eliminazione di una spesa mai vista è un dato nuovo: va tenuta e inoltrata
     else if (spesaVince(s, cur)) { if (s.eliminata && !cur.eliminata) d.speseEliminate++; else if (!s.eliminata || !cur.eliminata) d.speseAggiornate++; }
   }
   const trip = pack.id_viaggio, cur = (prep || {})[trip] || {}, inc = pack.preparazione_utente[trip] || {};
@@ -931,7 +951,7 @@ export function familyDiff(spese, prep, pack) {
     const c = (cur[sez] || {})[id];
     if (voceVince(r, c) && (c ? c.v : (sez === 'bagagli' ? false : 'da fare')) !== r.v) d[k]++;
   }
-  d.totale = d.speseNuove + d.speseAggiornate + d.speseEliminate + d.spunte + d.compiti;
+  d.totale = d.speseNuove + d.speseAggiornate + d.speseEliminate + d.eliminazioniNote + d.spunte + d.compiti;
   return d;
 }
 
@@ -942,7 +962,8 @@ export function familyAfterReceive(stato, pack, ora, deviceId, novita = false) {
   const metti = (id, d, diretto) => {
     if (id === deviceId) return;
     const cur = t.dispositivi[id];
-    if (!cur || istante(d.creato_il) > istante(cur.creato_il)) {
+    // un pacchetto ricevuto direttamente vale più della stessa notizia riferita: a parità di istante toglie "tramite"
+    if (!cur || istante(d.creato_il) > istante(cur.creato_il) || (diretto && cur.tramite && istante(d.creato_il) === istante(cur.creato_il))) {
       const n = { partecipante_id: d.partecipante_id || cur?.partecipante_id || '', dispositivo: d.dispositivo || cur?.dispositivo || '', creato_il: d.creato_il };
       if (diretto) n.ricevuto_il = ora; else { n.tramite = pack.mittente.device_id; if (cur?.ricevuto_il) n.ricevuto_il = cur.ricevuto_il; }
       t.dispositivi[id] = n;

@@ -105,32 +105,32 @@ export function spesaPut(spesa) {
 
 // Unione senza duplicati: chiave = id; vince la versione modificata più di recente, con la regola unica di model.js (spesaVince).
 export function speseMerge(list) {
-  let added = 0, updated = 0, kept = 0;
+  let added = 0, updated = 0, kept = 0, tombe = 0;
   return tx(['spese'], 'readwrite', t => {
     const st = t.objectStore('spese');
     for (const s of list) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
-        if (!cur) { st.put(s); added++; }
+        if (!cur) { st.put(s); if (s.eliminata) tombe++; else added++; } // un'eliminazione mai vista viene conservata, ma non è una spesa aggiunta
         else if (spesaVince(s, cur)) { st.put(s); updated++; }
         else kept++;
       };
     }
-  }).then(() => ({ added, updated, kept }));
+  }).then(() => ({ added, updated, kept, tombe }));
 }
 
 // Ripristino completo in UNA transazione su entrambi gli store:
 // o va tutto a buon fine, o non cambia nulla.
 // payload: { spese[], frasi[], cambi_manuali{}, preparazione_utente?{}, archivio?, archivio_meta?, impostazioniBase{} }
 export function restoreAll(payload) {
-  const esito = { added: 0, updated: 0, kept: 0, frasiAggiunte: 0 };
+  const esito = { added: 0, updated: 0, kept: 0, tombe: 0, frasiAggiunte: 0 };
   return tx(['kv', 'spese'], 'readwrite', t => {
     const st = t.objectStore('spese');
     const kv = t.objectStore('kv');
     for (const s of payload.spese) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
-        if (!cur) { st.put(s); esito.added++; }
+        if (!cur) { st.put(s); if (s.eliminata) esito.tombe++; else esito.added++; }
         else if (spesaVince(s, cur)) { st.put(s); esito.updated++; }
         else esito.kept++;
       };
@@ -170,14 +170,14 @@ export function restoreAll(payload) {
 // Unione di un pacchetto della famiglia in UNA transazione: spese, spunte, eventuale archivio e stato Famiglia.
 // o va tutto a buon fine, o non cambia nulla. Non tocca impostazioni, frasi personali e tassi.
 export function familyMerge(payload) {
-  const esito = { added: 0, updated: 0, kept: 0 };
+  const esito = { added: 0, updated: 0, kept: 0, tombe: 0 };
   return tx(['kv', 'spese'], 'readwrite', t => {
     const st = t.objectStore('spese');
     const kv = t.objectStore('kv');
     for (const s of payload.spese) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
-        if (!cur) { st.put(s); esito.added++; }
+        if (!cur) { st.put(s); if (s.eliminata) esito.tombe++; else esito.added++; }
         else if (spesaVince(s, cur)) { st.put(s); esito.updated++; }
         else esito.kept++;
       };

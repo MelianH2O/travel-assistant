@@ -255,6 +255,69 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   check('Identità: un partecipante che non è nel viaggio non viene accettato come tale (resta il nome del telefono, con avviso)', vIgn.ok && vIgn.mittente.partecipante_id === '' && vIgn.mittente.dispositivo === 'Z' && vIgn.avvisi.some(x => x.includes('non è fra i partecipanti')));
 }
 
+// 11. Secondo audit della 0.7.0: fuso esplicito obbligatorio, da "tramite" a diretto a parità di istante, eliminazione di una spesa mai vista
+{
+  const a = M.validateArchive(demo()).archivio, trip = a.id_viaggio;
+  const T = '2026-11-20T10:00:00.000Z', piu = m => new Date(Date.parse(T) + m * 60000).toISOString();
+  const grezza = (il, extra = {}) => ({ id: 's1', id_viaggio: trip, data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: 5, unita_per_1_eur: 1, importo_eur_stimato: 5, modificata_il: il, creata_il: T, eliminata: false, ...extra });
+  const bkp = (spese, prep) => M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese, preparazione_utente: prep });
+  const vuoto = { [trip]: { bagagli: {}, compiti: {} } };
+  const pkRaw = (over = {}) => ({ ...JSON.parse(JSON.stringify(M.buildFamilyPackage({ arch: a, spese: [], prep: vuoto, settings: { device_id: 'dev-a', partecipante_id: 'P1', dispositivo: 'A' }, famiglia: {}, ora: T, versioneApp: 't' }))), ...over });
+  const pk = (over, ora = piu(1)) => M.validateFamilyPackage(pkRaw(over), { idViaggio: trip, ora, deviceId: 'dev-b' });
+
+  // F2: senza fuso lo stesso testo è un istante diverso su ogni telefono → rifiutato, ovunque
+  for (const [nome, v] of [['senza fuso', '2026-11-20T10:00:00'], ['senza fuso con millisecondi', '2026-11-20T10:00:00.000'], ['solo data', '2026-11-20'], ['con spazio al posto della T', '2026-11-20 10:00:00'], ['formato non ISO', 'Fri Nov 20 2026 10:00:00'], ['numero', 17952e8]]) {
+    const b = bkp([grezza(v)]), f = pk({ spese: [grezza(v)] });
+    check(`Fuso obbligatorio, spesa con data ${nome}: rifiutata nel backup e nel pacchetto`, !b.ok && !f.ok && (typeof v !== 'string' || !/^\d{4}/.test(v) || [...b.errori, ...f.errori].every(e => !e.includes('data di modifica') || e.includes('fuso orario'))), b.errori[0]);
+  }
+  check('Fuso obbligatorio: il messaggio spiega che manca il fuso', bkp([grezza('2026-11-20T10:00:00')]).errori.some(e => e.includes('non indica il fuso orario')) && pk({ spese: [grezza('2026-11-20T10:00:00')] }).errori.some(e => e.includes('non indica il fuso orario')));
+  const prepNo = { [trip]: { bagagli: { b1: { v: true, il: '2026-11-20T10:00:00' } }, compiti: {} } };
+  check('Fuso obbligatorio: spunta senza fuso rifiutata nel backup e nel pacchetto', !bkp([], prepNo).ok && !pk({ preparazione_utente: prepNo }).ok && bkp([], prepNo).errori.some(e => e.includes('fuso orario')));
+  check('Fuso obbligatorio: data del pacchetto senza fuso rifiutata con spiegazione', !pk({ creato_il: '2026-11-20T10:00:00' }).ok && pk({ creato_il: '2026-11-20T10:00:00' }).errori[0].includes('fuso orario'));
+  check('Fuso obbligatorio: ora o fuso impossibili rifiutati (25:00, +25:00, 30 febbraio)', [ '2026-11-20T25:00:00Z', '2026-11-20T10:00:00+25:00', '2026-02-30T10:00:00Z', '2026-13-01T10:00:00Z' ].every(v => !bkp([grezza(v)]).ok && M.istante(v) === -Infinity));
+  // compatibilità: tutto ciò che l'app ha sempre scritto (toISOString) e le forme ISO con fuso restano valide
+  const forme = ['2026-11-20T10:00:00.000Z', '2026-11-20T10:00:00Z', '2026-11-20T10:00Z', '2026-11-20T11:00:00+01:00', '2026-11-20T18:00:00.000+08:00', '2026-11-20T05:00:00-05:00', '2026-11-20T10:00:00.000000Z'];
+  check('Compatibilità: i file precedenti validi (Z finale) e le forme ISO con fuso sono accettati e danno lo stesso istante', forme.every(v => { const b = bkp([grezza(v)]); return b.ok && b.spese[0].modificata_il === T; }) && forme.every(v => pk({ spese: [grezza(v)] }).ok));
+  check('Compatibilità: backup della demo senza campi nuovi ancora valido', bkp([grezza(T)], { [trip]: { bagagli: { b1: { v: true, il: T } }, compiti: { c1: { v: 'fatto', il: T } } } }).ok);
+  check('Dati già sul telefono senza fuso: mai "più recenti" di una modifica valida, nessuna eccezione', M.spesaVince(grezza(T), grezza('2026-11-20T23:00:00')) && !M.spesaVince(grezza('2026-11-20T23:00:00'), grezza(T)) && M.isoUTC('2026-11-20T23:00:00') === '');
+  // stesso file, fusi diversi del dispositivo: stesso risultato (eseguito in tre processi con TZ diversi)
+  { const { execFileSync } = await import('child_process');
+    const codice = `import('${new URL('../docs/js/model.js', import.meta.url).href}').then(M => { const g = (id, il, imp) => ({ id, id_viaggio: 'v', data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: imp, unita_per_1_eur: 1, importo_eur_stimato: imp, modificata_il: il, creata_il: il, eliminata: false });
+      const file = { tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [g('a', '2026-11-20T23:30:00+08:00', 1), g('b', '2026-11-20T10:00:00Z', 2)], preparazione_utente: { v: { bagagli: { x: { v: true, il: '2026-11-20T00:30:00-05:00' } }, compiti: {} } } };
+      const v = M.validateBackup(file); const locale = [g('a', '2026-11-20T15:29:59.999Z', 9), g('b', '2026-11-20T11:00:00+01:00', 9)];
+      const senza = M.validateBackup({ ...file, spese: [g('a', '2026-11-20T23:30:00', 1)] });
+      console.log(JSON.stringify([v.ok, v.spese, v.preparazione_utente, M.mergeSpeseList(locale, v.spese), senza.ok, senza.errori])); });`;
+    const esiti = ['UTC', 'Asia/Shanghai', 'America/New_York', 'Pacific/Kiritimati'].map(TZ => execFileSync(process.execPath, ['--input-type=module', '-e', codice], { env: { ...process.env, TZ }, encoding: 'utf8' }).trim());
+    const r = JSON.parse(esiti[0]);
+    check('Stesso file su telefoni con fusi diversi (UTC, Shanghai, New York, Kiritimati): stesso identico risultato', new Set(esiti).size === 1 && r[0] === true && r[3].find(x => x.id === 'a').importo_originale === 1 && r[4] === false, esiti[0].slice(0, 200)); }
+
+  // F3: la stessa notizia prima riferita, poi ricevuta direttamente con lo stesso timestamp
+  const ids = a.partecipanti.map(x => x.partecipante_id);
+  const daC = M.validateFamilyPackage(pkRaw({ mittente: { device_id: 'dev-c', partecipante_id: 'P3', dispositivo: 'C' }, creato_il: piu(2), visti: { 'dev-a': { partecipante_id: 'P1', dispositivo: 'A', creato_il: T } } }), { idViaggio: trip, ora: piu(3), deviceId: 'dev-b', partecipanti: ids });
+  let st = M.familyAfterReceive({}, daC, piu(3), 'dev-b');
+  const eraTramite = st[trip].dispositivi['dev-a'].tramite === 'dev-c' && !st[trip].dispositivi['dev-a'].ricevuto_il;
+  const daA = M.validateFamilyPackage(pkRaw({ creato_il: '2026-11-20T11:00:00+01:00' }), { idViaggio: trip, ora: piu(4), deviceId: 'dev-b', partecipanti: ids });
+  st = M.familyAfterReceive(st, daA, piu(4), 'dev-b');
+  check('Da "tramite" a diretto con lo stesso timestamp: la dicitura "tramite" sparisce e resta la ricezione diretta', eraTramite && !('tramite' in st[trip].dispositivi['dev-a']) && st[trip].dispositivi['dev-a'].ricevuto_il === piu(4) && st[trip].dispositivi['dev-a'].creato_il === T);
+  st = M.familyAfterReceive(st, daC, piu(5), 'dev-b');
+  check('Dopo la ricezione diretta, la stessa notizia riferita di nuovo non la riporta a "tramite"', !st[trip].dispositivi['dev-a'].tramite && st[trip].dispositivi['dev-a'].ricevuto_il === piu(4));
+  let st2 = M.familyAfterReceive({}, M.validateFamilyPackage(pkRaw({ mittente: { device_id: 'dev-c', partecipante_id: 'P3', dispositivo: 'C' }, creato_il: piu(9), visti: { 'dev-a': { partecipante_id: 'P1', dispositivo: 'A', creato_il: piu(8) } } }), { idViaggio: trip, ora: piu(10), partecipanti: ids }), piu(10), 'dev-b');
+  st2 = M.familyAfterReceive(st2, daA, piu(11), 'dev-b');
+  check('Pacchetto diretto più vecchio della notizia riferita: resta il dato più recente, segnato "tramite", con il momento della ricezione diretta', st2[trip].dispositivi['dev-a'].creato_il === piu(8) && st2[trip].dispositivi['dev-a'].tramite === 'dev-c' && st2[trip].dispositivi['dev-a'].ricevuto_il === piu(11));
+
+  // Eliminazione di una spesa che questo telefono non ha mai avuto
+  const tomba = M.normalizeSpesa(grezza(T, { id: 'mai-vista', eliminata: true }), 0, []);
+  const pT = pk({ spese: [tomba] });
+  const dT = M.familyDiff([], vuoto, pT);
+  check('Eliminazione di una spesa non presente: contata nell\'anteprima come dato nuovo (non come spesa nuova)', pT.ok && dT.eliminazioniNote === 1 && dT.speseNuove === 0 && dT.speseEliminate === 0 && dT.totale === 1);
+  check('Eliminazione di una spesa non presente: attiva il promemoria di inoltro', M.familyAfterReceive({}, pT, piu(1), 'dev-b', dT.totale > 0)[trip].da_inoltrare === true);
+  const dopoUnione = M.mergeSpeseList([], pT.spese);
+  check('Eliminazione di una spesa non presente: viene conservata e non si riconta alla seconda ricezione', dopoUnione.length === 1 && dopoUnione[0].eliminata === true && M.familyDiff(dopoUnione, vuoto, pT).totale === 0);
+  const inoltro = M.validateFamilyPackage(JSON.parse(JSON.stringify(M.buildFamilyPackage({ arch: a, spese: dopoUnione, prep: vuoto, settings: { device_id: 'dev-b', partecipante_id: 'P2', dispositivo: 'B' }, famiglia: {}, ora: piu(2), versioneApp: 't' }))), { idViaggio: trip, ora: piu(3), deviceId: 'dev-c' });
+  const viva = M.normalizeSpesa(grezza(piu(-5), { id: 'mai-vista' }), 0, []);
+  check('Eliminazione di una spesa non presente: il telefono che l\'ha solo ricevuta la inoltra, e sul terzo la spesa viene eliminata', inoltro.spese.some(x => x.id === 'mai-vista' && x.eliminata) && M.familyDiff([viva], vuoto, inoltro).speseEliminate === 1 && M.mergeSpeseList([viva], inoltro.spese)[0].eliminata === true);
+}
+
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
 console.log(`\n${out.length - f}/${out.length} superati`);
