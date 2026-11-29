@@ -264,14 +264,48 @@ Le **foto** restano fuori dalla 1.2: prima va deciso come tenerle offline senza 
 
 | Dato | Chiave | Regola di unione al ripristino |
 |---|---|---|
-| Spese | `id` (UUID) | vince la modifica più recente (`modificata_il`); le eliminate restano eliminate |
+| Spese | `id` (UUID) | vince la modifica più recente (`modificata_il`), secondo la regola di unione qui sotto |
 | Frasi personali | `id` | aggiunte solo se mancano |
 | Tassi manuali | `id_viaggio` + valuta | vince quello già sul telefono |
 | Spunte bagagli e cose da fare (1.2) | `id_viaggio` + id voce | vince la modifica più recente |
 | Idee per l'app (1.2) | `id` (UUID) | vince la modifica più recente; le eliminate restano eliminate |
 
 Il backup resta un unico file JSON. I campi nuovi sono facoltativi, quindi i backup 0.2, 0.3 e 0.4 restano ripristinabili.
-La sincronizzazione automatica tra telefoni non esiste: il backup è il modo per passare i dati da un telefono all'altro.
+La sincronizzazione automatica tra telefoni non esiste: i dati passano da un telefono all'altro con il backup o, dalla 0.7.0, con il pacchetto della famiglia.
+
+### Regola di unione (dalla 0.7.0, unica per backup, pacchetto della famiglia, database e anteprima)
+
+La regola è un ordine totale: dati gli stessi dati, ogni telefono arriva allo stesso risultato, in qualunque ordine e quante volte li riceva.
+
+1. **Date come istanti.** `modificata_il`, `creata_il`, `il`, `scaricato_il`, `creato_il` sono accettate in qualunque forma ISO 8601 con fuso, vengono salvate in UTC con millisecondi (`2026-11-20T10:00:00.000Z`) e confrontate come numeri, mai come testo.
+2. **Vince l'istante più recente.**
+3. **A parità di istante, per le spese vince l'eliminazione** sulla modifica.
+4. **A parità anche di questo**, vince la voce il cui contenuto normalizzato viene dopo in un ordinamento fisso (chiavi ordinate, campi vuoti esclusi). È una scelta arbitraria ma uguale su tutti i telefoni.
+5. **Modifica ed eliminazione.** Un'eliminazione è una modifica con `eliminata: true`: non ricompare da dati più vecchi. Una modifica con istante successivo all'eliminazione fa tornare la spesa.
+
+Funzioni: `spesaVince`, `voceVince`, `mergeOnlineRates` in `docs/js/model.js`. Test: `tests/modello.mjs` sezione 10, `tests/famiglia.cjs`.
+
+## Pacchetto della famiglia (0.7.0, `versione_famiglia: 1`)
+
+File JSON creato da Altro › Famiglia › Condividi e letto da Ricevi. Non è prodotto dal foglio e non contiene impostazioni.
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `tipo` | `"famiglia"` | obbligatorio |
+| `app` | `"travel-assistant"` | obbligatorio |
+| `versione_famiglia` | `1` | una versione diversa viene rifiutata |
+| `versione_app` | testo | informativo |
+| `creato_il` | data e ora ISO | obbligatorio |
+| `id_viaggio` | testo | deve coincidere con il viaggio sul telefono |
+| `mittente` | `{ device_id, partecipante_id, dispositivo }` | `device_id` obbligatorio. `partecipante_id` è dichiarato, non autenticato: se non è fra i partecipanti dell'archivio viene ignorato con un avviso |
+| `visti` | `{ device_id: { partecipante_id, dispositivo, creato_il } }` | ultimi pacchetti che il mittente ha ricevuto da altri telefoni; chi riceve li registra come "riferiti tramite", non come ricevuti direttamente |
+| `spese` | elenco | solo del viaggio, eliminate comprese; campi dei backup più `registrata_da` e `modificata_da` (id partecipante, facoltativi) |
+| `preparazione_utente` | `{ id_viaggio: { bagagli, compiti } }` | ogni voce `{ v, il, da? }` |
+| `archivio` | archivio 1.x | facoltativo; obbligatorio solo per un telefono senza viaggio |
+
+Rifiutato senza toccare i dati: altro viaggio, versione sconosciuta, spesa non valida, modifiche datate oltre 10 minuti nel futuro rispetto al telefono che riceve.
+
+Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `{ id_viaggio: { dispositivi: { device_id: { partecipante_id, dispositivo, creato_il, ricevuto_il?, tramite? } }, inviato_il, in_attesa, da_inoltrare } }`. `inviato_il` è il momento in cui è stato creato l'ultimo pacchetto, non una conferma di ricezione.
 
 ## Compatibilità
 

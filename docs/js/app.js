@@ -281,7 +281,7 @@ function hotelBlock(partenza, destinazione, trasferimento, giorno) {
 
 function statusLine() {
   const ready = !!navigator.serviceWorker?.controller;
-  const unsaved = speseViaggio().filter(s => !S.settings.ultimo_backup || (s.modificata_il || '') > S.settings.ultimo_backup).length;
+  const unsaved = speseViaggio().filter(s => !S.settings.ultimo_backup || M.istante(s.modificata_il) > M.istante(S.settings.ultimo_backup)).length;
   const parts = [
     `<span>${icon(ready ? 'shield' : 'cloudoff')} ${ready ? 'Archivio disponibile offline' : 'Non ancora pronta offline'}</span>`,
     unsaved ? `<span class="c-amber">${unsaved} spes${unsaved === 1 ? 'a' : 'e'} da salvare nel backup</span>` : '',
@@ -870,7 +870,7 @@ function viewAltro() {
   </div>
   <h2>Dati</h2>
   <div class="card tight">
-    ${row('#famiglia', 'mobile', 'blue', 'Famiglia', famTrip().in_attesa ? `${famTrip().in_attesa} ${famTrip().in_attesa === 1 ? 'modifica' : 'modifiche'} da condividere` : 'Condividi spese e preparativi con gli altri telefoni')}
+    ${row('#famiglia', 'mobile', 'blue', 'Famiglia', famTrip().in_attesa ? `${famTrip().in_attesa} ${famTrip().in_attesa === 1 ? 'modifica locale' : 'modifiche locali'} non ancora in un pacchetto` : 'Condividi spese e preparativi con gli altri telefoni')}
     ${row('#archivio', 'database', 'grey', 'Archivio e backup', 'Importa, esporta, ripristina')}
     ${row('#impostazioni', 'gear', 'grey', 'Impostazioni', 'Nome dispositivo, data simulata')}
   </div>
@@ -1132,7 +1132,7 @@ function viewImpostazioni() {
 
 // ---------- Famiglia (0.7.0): scambio manuale fra i telefoni. Nessun servizio online: la sincronizzazione automatica non esiste ancora. ----------
 function me() { const id = S.settings.partecipante_id; return id && S.arch && (S.arch.partecipanti || []).some(p => p.partecipante_id === id) ? id : ''; }
-function famTrip() { return (S.arch && S.famiglia[S.arch.id_viaggio]) || { dispositivi: {}, inviato_il: '', in_attesa: 0 }; }
+function famTrip() { return (S.arch && S.famiglia[S.arch.id_viaggio]) || { dispositivi: {}, inviato_il: '', in_attesa: 0, da_inoltrare: false }; }
 async function famSave(t) { const all = { ...S.famiglia, [S.arch.id_viaggio]: t }; S.famiglia = all; await db.kvSet('famiglia', all); }
 // Una modifica locale ai dati condivisi: resta "da condividere" fino al prossimo Condividi.
 async function famTouch() { try { await famSave({ ...famTrip(), in_attesa: famTrip().in_attesa + 1 }); } catch { /* il contatore è solo un promemoria */ } }
@@ -1163,7 +1163,7 @@ function famPanelHTML() {
     ${S.arch ? (righe.length ? `<ul>${righe.map(([n, t]) => `<li>${n} ${t}</li>`).join('')}</ul>` : '<br>Non contiene novità rispetto a questo telefono.') : `<br>Contiene il viaggio "${esc(p.archivio.viaggio || p.id_viaggio)}" e ${p.spese.filter(x => !x.eliminata).length} spese.`}
     ${p.avvisi.length ? `<ul>${p.avvisi.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
     ${S.arch && archDiverso ? `<p style="margin:8px 0 0">Il pacchetto contiene anche un archivio del viaggio diverso dal tuo${p.archivio.aggiornato_il ? ` (aggiornato il ${esc(p.archivio.aggiornato_il)}${S.arch.aggiornato_il ? '; il tuo: ' + esc(S.arch.aggiornato_il) : ''})` : ''}.${piuVecchio ? ' <b>È più vecchio del tuo.</b>' : ''}</p>` : ''}
-    Per ogni voce resta la modifica più recente. Impostazioni, frasi personali e tassi manuali non vengono toccati.
+    Per ogni voce resta la modifica più recente; se due modifiche hanno lo stesso istante, tutti i telefoni scelgono la stessa. Impostazioni, frasi personali e tassi manuali non vengono toccati.
     <div class="stack" style="margin-top:10px">
       ${!S.arch ? '<button class="btn green" data-act="fam-confirm" data-arch="1">Installa viaggio e dati condivisi</button>'
         : `<button class="btn green" data-act="fam-confirm" data-arch="0">Unisci</button>
@@ -1175,8 +1175,12 @@ function viewFamiglia() {
   const pp = (S.arch.partecipanti || []).slice().sort((a, b) => (a.ordine ?? Infinity) - (b.ordine ?? Infinity));
   const ultimi = M.familyLastByParticipant(S.famiglia, S.arch.id_viaggio);
   const riga = (iniz, nome, sub) => `<div class="fam-row"><span class="avatar" aria-hidden="true">${esc(iniz)}</span><span class="grow"><b>${esc(nome)}</b><br><span class="sub">${sub}</span></span></div>`;
-  const stato = t.in_attesa ? [`${t.in_attesa} ${t.in_attesa === 1 ? 'modifica' : 'modifiche'} da condividere`, 'Su questo telefono, dopo l\'ultima condivisione.']
-    : t.inviato_il ? ['Tutto condiviso', 'Nessuna modifica fatta su questo telefono dopo l\'ultima condivisione.'] : ['Nessuno scambio ancora', 'Tocca Condividi per mandare i tuoi dati a un altro telefono.'];
+  // F3 dell'audit: l'app sa solo che cosa è successo su QUESTO telefono. Non può sapere se gli altri hanno ricevuto e unito il pacchetto.
+  const stato = t.in_attesa ? [`${t.in_attesa} ${t.in_attesa === 1 ? 'modifica locale' : 'modifiche locali'} non ancora in un pacchetto`, 'Fatte su questo telefono dopo l\'ultimo pacchetto creato.']
+    : t.inviato_il ? ['Nessuna nuova modifica locale', 'Dopo l\'ultimo pacchetto creato su questo telefono.'] : ['Nessun pacchetto creato finora', 'Tocca Condividi per creare un pacchetto con i tuoi dati.'];
+  const nomeTel = id => { const d = t.dispositivi[id]; return d ? [d.partecipante_id && (S.arch.partecipanti || []).some(p => p.partecipante_id === d.partecipante_id) ? personName(d.partecipante_id) : '', d.dispositivo].filter(Boolean).join(', ') || 'un altro telefono' : 'un altro telefono'; };
+  const ultimo = u => u.tramite ? `Dati fino a ${esc(fa(u.creato_il))}, riferiti tramite ${esc(nomeTel(u.tramite))}: non ricevuti direttamente${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}`
+    : `Ultimo pacchetto ricevuto direttamente: creato ${esc(fa(u.creato_il))}${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}`;
   return `
   <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
   <h1 style="margin-bottom:14px">Famiglia</h1>
@@ -1188,12 +1192,13 @@ function viewFamiglia() {
   </div>
   <div class="card"><h3 class="cap">Partecipanti</h3>
     ${pp.map(p => { const u = ultimi[p.partecipante_id]; return riga((p.nome || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase(), p.nome,
-      p.partecipante_id === io ? 'Questo telefono' : u ? `Ultimo aggiornamento ricevuto: ${esc(fa(u.creato_il))}${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}` : 'Nessun aggiornamento ricevuto'); }).join('')}
-    ${ultimi[''] ? riga('?', ultimi[''].dispositivo || 'Telefono senza nome', `Ultimo aggiornamento ricevuto: ${esc(fa(ultimi[''].creato_il))} · non ha indicato chi lo usa`) : ''}
-    ${!pp.length && !ultimi[''] ? '<p class="muted small" style="margin:0">Nessun aggiornamento ricevuto.</p>' : ''}
+      p.partecipante_id === io ? 'Questo telefono' : u ? ultimo(u) : 'Nessun pacchetto ricevuto'); }).join('')}
+    ${ultimi[''] ? riga('?', ultimi[''].dispositivo || 'Telefono senza nome', `${ultimo({ ...ultimi[''], dispositivo: '' })} · non ha indicato chi lo usa`) : ''}
+    ${!pp.length && !ultimi[''] ? '<p class="muted small" style="margin:0">Nessun pacchetto ricevuto.</p>' : ''}
   </div>
   <div class="card"><b>${esc(stato[0])}</b><br><span class="sub">${esc(stato[1])}</span>
-    ${t.inviato_il ? `<br><span class="sub">Ultima condivisione da questo telefono: ${esc(fa(t.inviato_il))}.</span>` : ''}
+    ${t.inviato_il ? `<br><span class="sub">Ultimo pacchetto creato: ${esc(fa(t.inviato_il))}. L'app non può sapere se gli altri telefoni lo hanno ricevuto e unito.</span>` : ''}
+    ${t.da_inoltrare ? '<p class="small" style="margin:8px 0 0" id="fam-inoltra"><b>Hai unito novità arrivate da un altro telefono.</b> Chi non ha ricevuto quel pacchetto le avrà solo quando gli passi un pacchetto creato da qui.</p>' : ''}
     <p class="muted small" style="margin:8px 0 0">La sincronizzazione automatica non è ancora attiva: per ora i telefoni si aggiornano solo con lo scambio manuale qui sotto.</p></div>
   <h2>Scambio manuale</h2>
   <div class="fam-tiles">
@@ -1206,7 +1211,8 @@ function viewFamiglia() {
   <div class="card"><h3>Come funziona</h3>
     <ol class="order small"><li><b>Condividi</b>: scegli AirDrop, Messaggi o "Salva su File". AirDrop funziona anche senza Internet.</li>
     <li>Sull'altro telefono: salva il file, apri Altrove, <b>Famiglia › Ricevi</b> e scegli il file.</li>
-    <li>L'app mostra che cosa cambia e unisce: per ogni voce resta la modifica più recente, senza duplicati.</li></ol>
+    <li>L'app mostra che cosa cambia e unisce: per ogni voce resta la modifica più recente, senza duplicati.</li>
+    <li>In tre: chi riceve un pacchetto crea poi il proprio per il terzo telefono, così le novità arrivano a tutti.</li></ol>
     <p class="muted small" style="margin:8px 0 0">Nel pacchetto: spese (anche quelle eliminate), spunte dei bagagli, cose da fare. Mai: impostazioni, frasi personali, tassi manuali. Il file non è cifrato, come i backup: scambialo solo con chi viaggia con te.</p></div>`;
 }
 async function famShare() {
@@ -1216,8 +1222,8 @@ async function famShare() {
   const ok = await shareOrDownload(`famiglia-${S.arch.id_viaggio}-${chi}-${stamp()}.json`, JSON.stringify(pack), 'application/json');
   if (!ok) return;
   // condivisione AVVIATA: l'app non può sapere se l'altro telefono ha davvero ricevuto il file
-  await famSave({ ...famTrip(), inviato_il: ora, in_attesa: 0 });
-  S.famEsito = { ok: true, msg: 'Pacchetto creato. Sull\'altro telefono: Famiglia › Ricevi.' };
+  await famSave({ ...famTrip(), inviato_il: ora, in_attesa: 0, da_inoltrare: false });
+  S.famEsito = { ok: true, msg: 'Pacchetto creato e condivisione avviata. Gli altri sono aggiornati solo dopo aver fatto Famiglia › Ricevi con questo file.' };
   render();
 }
 async function famReceive() {
@@ -1226,11 +1232,11 @@ async function famReceive() {
   S.famPack = null;
   try {
     const raw = await readJSONFile(file);
-    const v = M.validateFamilyPackage(raw, { idViaggio: S.arch ? S.arch.id_viaggio : '', ora: nowISO(), deviceId: S.settings.device_id });
+    const v = M.validateFamilyPackage(raw, { idViaggio: S.arch ? S.arch.id_viaggio : '', ora: nowISO(), deviceId: S.settings.device_id, partecipanti: S.arch ? (S.arch.partecipanti || []).map(x => x.partecipante_id) : null });
     if (!v.ok) S.famEsito = { ok: false, errori: v.errori };
     else {
       const visto = S.arch ? famTrip().dispositivi[v.mittente.device_id] : null;
-      if (visto && visto.creato_il >= v.creato_il) v.avvisi.push('Da questo telefono hai già ricevuto un pacchetto più recente: unirlo non riporta indietro nulla.');
+      if (visto && !visto.tramite && M.istante(visto.creato_il) >= M.istante(v.creato_il)) v.avvisi.push('Da questo telefono hai già ricevuto questo pacchetto o uno più recente: unirlo non riporta indietro nulla.');
       v.diff = M.familyDiff(S.spese, S.prep, v);
       S.famPack = v; S.famEsito = null;
     }
@@ -1245,7 +1251,7 @@ async function famConfirm(conArchivio) {
   const ora = nowISO();
   try {
     const meta = usaArch ? { importato_il: ora, origine: 'Famiglia', nome: `Da ${p.mittente.dispositivo || 'un altro telefono'}, ${fmtDateTime(p.creato_il)}` } : null;
-    const r = await db.familyMerge({ spese: p.spese, preparazione_utente: p.preparazione_utente, archivio: usaArch ? p.archivio : null, archivio_meta: meta, famiglia: M.familyAfterReceive(S.famiglia, p, ora, S.settings.device_id) });
+    const r = await db.familyMerge({ spese: p.spese, preparazione_utente: p.preparazione_utente, archivio: usaArch ? p.archivio : null, archivio_meta: meta, famiglia: M.familyAfterReceive(S.famiglia, p, ora, S.settings.device_id, p.diff.totale > 0 || nuovo) });
     S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
     S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.spese = await db.speseAll();

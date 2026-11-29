@@ -176,7 +176,83 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   const terzo = M.validateFamilyPackage(pk({ mittente: { device_id: 'dev-c', partecipante_id: 'P3', dispositivo: 'C' }, visti: { 'dev-a': { partecipante_id: 'P1', dispositivo: 'Telefono A', creato_il: piu(3) }, 'dev-b': { partecipante_id: 'P2', dispositivo: 'B', creato_il: T } }, creato_il: piu(4) }), { idViaggio: trip, ora: piu(5), deviceId: 'dev-b' });
   st = M.familyAfterReceive(st, terzo, piu(5), 'dev-b');
   check('Stato Famiglia: aggiornamenti indiretti (A arriva tramite C), mai il proprio telefono', st[trip].dispositivi['dev-a'].creato_il === piu(3) && !!st[trip].dispositivi['dev-c'] && !st[trip].dispositivi['dev-b'] && M.familyLastByParticipant(st, trip).P3.dispositivo === 'C');
-  check('Stato Famiglia salvato male: normalizzato senza eccezioni', JSON.stringify(M.normalizeFamilyState({ [trip]: { dispositivi: { 'x y': {}, ok: { creato_il: 'boh' } }, in_attesa: -3 }, '<x>': 1 })) === JSON.stringify({ [trip]: { dispositivi: { ok: { partecipante_id: '', dispositivo: '', creato_il: '' } }, inviato_il: '', in_attesa: 0 } }));
+  check('Stato Famiglia salvato male: normalizzato senza eccezioni', JSON.stringify(M.normalizeFamilyState({ [trip]: { dispositivi: { 'x y': {}, ok: { creato_il: 'boh' } }, in_attesa: -3 }, '<x>': 1 })) === JSON.stringify({ [trip]: { dispositivi: { ok: { partecipante_id: '', dispositivo: '', creato_il: '' } }, inviato_il: '', in_attesa: 0, da_inoltrare: false } }));
+}
+
+// 10. Audit della 0.7.0: regola totale per le parità (F1), date come istanti (F2), stato che non promette ricezioni (F3)
+{
+  const a = M.validateArchive(demo()).archivio, trip = a.id_viaggio;
+  const T = '2026-11-20T10:00:00.000Z', piu = m => new Date(Date.parse(T) + m * 60000).toISOString();
+  const sp = (id, il, extra = {}) => M.normalizeSpesa({ id, id_viaggio: trip, data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: 5, unita_per_1_eur: 1, importo_eur_stimato: 5, modificata_il: il, creata_il: T, eliminata: false, ...extra }, 0, []);
+  const canon = l => JSON.stringify(l.map(x => JSON.stringify(Object.keys(x).sort().map(k => [k, x[k]]))).sort());
+  const uni = (...liste) => liste.reduce((acc, l) => M.mergeSpeseList(acc, l), []);
+  const X = sp('s1', T, { importo_originale: 10 }), Y = sp('s1', T, { importo_originale: 20 }), Z = sp('s1', T, { importo_originale: 30, note: 'terza' });
+
+  // F1
+  check('Parità: stessa spesa, stesso istante, contenuto diverso → stesso risultato nei due ordini (commutatività)', canon(uni([X], [Y])) === canon(uni([Y], [X])));
+  check('Parità: riunire lo stesso dato non cambia nulla (idempotenza)', canon(uni([X], [Y], [Y], [X])) === canon(uni([X], [Y])) && canon(uni([X], [X])) === canon([X]));
+  const perm3 = [[X, Y, Z], [X, Z, Y], [Y, X, Z], [Y, Z, X], [Z, X, Y], [Z, Y, X]].map(o => canon(uni(...o.map(v => [v]))));
+  check('Parità: tre versioni allo stesso istante, sei ordini, un solo risultato (associatività)', new Set(perm3).size === 1 && canon(uni(uni([X], [Y]), [Z])) === canon(uni([X], uni([Y], [Z]))));
+  const E = sp('s1', T, { eliminata: true, importo_originale: 10 });
+  check('Modifica ed eliminazione allo stesso istante: vince l\'eliminazione, nei due ordini', uni([Y], [E])[0].eliminata === true && uni([E], [Y])[0].eliminata === true);
+  const dopo = sp('s1', piu(1), { importo_originale: 12 });
+  check('Modifica successiva a un\'eliminazione: la spesa torna, nei due ordini', uni([E], [dopo])[0].eliminata === false && uni([dopo], [E])[0].eliminata === false && uni([dopo], [E])[0].importo_originale === 12);
+  check('Eliminazione successiva a una modifica: resta eliminata, nei due ordini', uni([dopo], [sp('s1', piu(2), { eliminata: true })])[0].eliminata === true && uni([sp('s1', piu(2), { eliminata: true })], [dopo])[0].eliminata === true);
+  const vuoto = { [trip]: { bagagli: {}, compiti: {} } };
+  const pack = (spese, prep = vuoto) => M.validateFamilyPackage(JSON.parse(JSON.stringify(M.buildFamilyPackage({ arch: a, spese, prep, settings: { device_id: 'dev-x', partecipante_id: 'P1', dispositivo: 'X' }, famiglia: {}, ora: piu(3), versioneApp: 't' }))), { idViaggio: trip, ora: piu(3), deviceId: 'dev-y' });
+  const dXY = M.familyDiff([X], vuoto, pack([Y])).totale, dYX = M.familyDiff([Y], vuoto, pack([X])).totale;
+  check('Parità: l\'anteprima annuncia il cambiamento proprio sul telefono che cambierà (mai zero su entrambi)', dXY + dYX === 1 && (dXY === 1) === (uni([X], [Y])[0].importo_originale === 20));
+  check('Parità: anteprima di modifica contro eliminazione → "1 spesa eliminata" su chi ha la modifica, nulla sull\'altro', M.familyDiff([Y], vuoto, pack([E])).speseEliminate === 1 && M.familyDiff([E], vuoto, pack([Y])).totale === 0);
+  const pS = { [trip]: { bagagli: { b1: { v: true, il: T, da: 'P1' } }, compiti: { c1: { v: 'fatto', il: T } } } }, pN = { [trip]: { bagagli: { b1: { v: false, il: T, da: 'P2' } }, compiti: { c1: { v: 'da fare', il: T } } } };
+  const m1 = M.mergePrepUser(pS, pN), m2 = M.mergePrepUser(pN, pS);
+  check('Parità: stessa spunta, stesso istante, valori opposti → i due telefoni arrivano allo stesso stato', JSON.stringify(m1) === JSON.stringify(m2) && JSON.stringify(M.mergePrepUser(m1, pS)) === JSON.stringify(m1));
+  const dS = M.familyDiff([], pS, pack([], pN)), dN = M.familyDiff([], pN, pack([], pS));
+  check('Parità: l\'anteprima conta la spunta e la cosa da fare solo sul telefono che cambierà', dS.spunte + dN.spunte === 1 && dS.compiti + dN.compiti === 1 && (dS.spunte === 1) === (m1[trip].bagagli.b1.v === false));
+  // tre telefoni, ordine degli scambi diretto e inverso, con parità, eliminazioni e ritorni
+  { let seme = 7; const rnd = n => (seme = (seme * 16807) % (2 ** 31 - 1)) % n;
+    const mondo = () => [0, 1, 2].map(t => ['s1', 's2', 's3', 's4'].map(id => sp(id, piu(rnd(3)), { importo_originale: 1 + rnd(4), eliminata: rnd(4) === 0, note: 'tel' + t })));
+    let tutti = true;
+    for (let giro = 0; giro < 200 && tutti; giro++) {
+      const [A, B, C] = mondo();
+      const finali = [[A, B, C], [C, B, A], [B, A, C], [A, C, B]].map(o => canon(uni(...o)));
+      // scambi a catena: A→B, B→C, C→A, A→B contro l'ordine inverso
+      let a1 = A, b1 = B, c1 = C; b1 = uni(b1, a1); c1 = uni(c1, b1); a1 = uni(a1, c1); b1 = uni(b1, a1);
+      let a2 = A, b2 = B, c2 = C; b2 = uni(b2, c2); a2 = uni(a2, b2); c2 = uni(c2, a2); b2 = uni(b2, c2);
+      tutti = new Set([...finali, canon(a1), canon(b1), canon(c1), canon(a2), canon(b2), canon(c2)]).size === 1;
+    }
+    check('Tre telefoni, 200 situazioni casuali con parità ed eliminazioni: scambi in ordine diretto e inverso danno lo stesso stato a tutti', tutti); }
+
+  // F2
+  const conOffset = sp('s1', '2026-11-20T12:00:00+02:00', { importo_originale: 1 }), piuTardi = sp('s1', '2026-11-20T10:30:00Z', { importo_originale: 2 });
+  check('Date: scritte con fuso diverso vengono portate allo stesso formato UTC', conOffset.modificata_il === T && piuTardi.modificata_il === '2026-11-20T10:30:00.000Z' && sp('s1', '2026-11-20T18:00:00.5+08:00').modificata_il === '2026-11-20T10:00:00.500Z');
+  check('Date: vince l\'istante più recente, non il testo "più grande" (12:00+02:00 è prima delle 10:30Z)', uni([conOffset], [piuTardi])[0].importo_originale === 2 && uni([piuTardi], [conOffset])[0].importo_originale === 2);
+  const grezza = (il, imp) => ({ id: 's1', id_viaggio: trip, data_locale: '2026-11-20', ora_locale: '10:00', valuta: 'EUR', importo_originale: imp, unita_per_1_eur: 1, importo_eur_stimato: imp, modificata_il: il, creata_il: T, eliminata: false });
+  check('Date: il confronto è numerico anche su dati salvati da versioni precedenti, non normalizzati', M.spesaVince(grezza('2026-11-20T10:30:00Z', 2), grezza('2026-11-20T12:00:00+02:00', 1)) && !M.spesaVince(grezza('2026-11-20T12:00:00+02:00', 1), grezza('2026-11-20T10:30:00Z', 2)));
+  check('Date: precisioni diverse dello stesso istante sono una parità (secondi, millisecondi, fuso)', !M.spesaVince(grezza('2026-11-20T10:00:00Z', 5), grezza(T, 5)) && !M.spesaVince(grezza(T, 5), grezza('2026-11-20T18:00:00+08:00', 5)) && M.spesaVince(grezza('2026-11-20T10:00:00.001Z', 5), grezza('2026-11-20T10:00:00Z', 5)));
+  const bk = M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: M.VERSIONE_BACKUP ?? 1, spese: [grezza('2026-11-20T12:00:00+02:00', 1)], preparazione_utente: { [trip]: { bagagli: { b1: { v: true, il: '2026-11-20T12:00:00+02:00' } }, compiti: {} } } });
+  check('Date: anche il ripristino da backup normalizza spese e spunte in UTC', bk.ok && bk.spese[0].modificata_il === T && (bk.preparazione_utente ?? bk.prep)?.[trip]?.bagagli.b1.il === T, (bk.errori || []).join(' '));
+  const pOff = { [trip]: { bagagli: { b1: { v: true, il: '2026-11-20T12:00:00+02:00' } }, compiti: {} } }, pZ = { [trip]: { bagagli: { b1: { v: false, il: '2026-11-20T10:30:00Z' } }, compiti: {} } };
+  check('Date: spunte con fuso diverso, vince l\'istante più recente nei due ordini', M.mergePrepUser(pOff, pZ)[trip].bagagli.b1.v === false && M.mergePrepUser(pZ, pOff)[trip].bagagli.b1.v === false);
+  const rA = { controllato_il: T, tassi: { CNY: { v: 8, data: '2026-11-20', fonte: 'x', scaricato_il: '2026-11-20T12:00:00+02:00' } } }, rB = { controllato_il: T, tassi: { CNY: { v: 8.2, data: '2026-11-20', fonte: 'x', scaricato_il: '2026-11-20T10:30:00Z' } } };
+  check('Date: cambi online con fuso diverso, vince lo scaricamento più recente nei due ordini', M.mergeOnlineRates(rA, rB).tassi.CNY.v === 8.2 && M.mergeOnlineRates(rB, rA).tassi.CNY.v === 8.2);
+  const rC = { controllato_il: T, tassi: { CNY: { v: 8.4, data: '2026-11-20', fonte: 'x', scaricato_il: '2026-11-20T10:30:00.000Z' } } };
+  check('Parità: cambi online scaricati allo stesso istante con valori diversi → stesso risultato nei due ordini', M.mergeOnlineRates(rB, rC).tassi.CNY.v === M.mergeOnlineRates(rC, rB).tassi.CNY.v);
+
+  // F3 e identità
+  const base = (over = {}) => ({ ...JSON.parse(JSON.stringify(M.buildFamilyPackage({ arch: a, spese: [], prep: vuoto, settings: { device_id: 'dev-a', partecipante_id: 'P1', dispositivo: 'A' }, famiglia: {}, ora: T, versioneApp: 't' }))), ...over });
+  const ids = a.partecipanti.map(x => x.partecipante_id);
+  const vA = M.validateFamilyPackage(base({ creato_il: '2026-11-20T12:00:00+02:00' }), { idViaggio: trip, ora: piu(1), deviceId: 'dev-b', partecipanti: ids });
+  let st = M.familyAfterReceive({}, vA, piu(1), 'dev-b', true);
+  check('Stato: pacchetto con data in altro fuso salvato in UTC; ricevuto direttamente, senza "tramite"; novità da inoltrare', st[trip].dispositivi['dev-a'].creato_il === T && !st[trip].dispositivi['dev-a'].tramite && st[trip].da_inoltrare === true);
+  st = M.familyAfterReceive(st, M.validateFamilyPackage(base({ creato_il: '2026-11-20T11:59:00+02:00' }), { idViaggio: trip, ora: piu(2), partecipanti: ids }), piu(2), 'dev-b');
+  check('Stato: un pacchetto più vecchio scritto con fuso diverso non porta indietro l\'ultimo ricevuto', st[trip].dispositivi['dev-a'].creato_il === T);
+  const vC = M.validateFamilyPackage(base({ mittente: { device_id: 'dev-c', partecipante_id: 'P3', dispositivo: 'C' }, creato_il: piu(5), visti: { 'dev-a': { partecipante_id: 'P1', dispositivo: 'A', creato_il: piu(4) } } }), { idViaggio: trip, ora: piu(6), partecipanti: ids });
+  st = M.familyAfterReceive(st, vC, piu(6), 'dev-b');
+  check('Stato: ciò che arriva tramite un altro telefono è segnato come riferito, non come ricevuto direttamente', st[trip].dispositivi['dev-a'].tramite === 'dev-c' && st[trip].dispositivi['dev-a'].creato_il === piu(4) && !st[trip].dispositivi['dev-c'].tramite && st[trip].dispositivi['dev-c'].ricevuto_il === piu(6));
+  st = M.familyAfterReceive(st, M.validateFamilyPackage(base({ creato_il: piu(7) }), { idViaggio: trip, ora: piu(8), partecipanti: ids }), piu(8), 'dev-b');
+  check('Stato: un nuovo pacchetto diretto toglie la dicitura "tramite"', !st[trip].dispositivi['dev-a'].tramite && st[trip].dispositivi['dev-a'].ricevuto_il === piu(8));
+  const vIgn = M.validateFamilyPackage(base({ mittente: { device_id: 'dev-z', partecipante_id: 'P99', dispositivo: 'Z' } }), { idViaggio: trip, ora: piu(1), partecipanti: ids });
+  check('Identità: un partecipante che non è nel viaggio non viene accettato come tale (resta il nome del telefono, con avviso)', vIgn.ok && vIgn.mittente.partecipante_id === '' && vIgn.mittente.dispositivo === 'Z' && vIgn.avvisi.some(x => x.includes('non è fra i partecipanti')));
 }
 
 console.log(out.join('\n'));

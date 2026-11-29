@@ -164,7 +164,11 @@ Questioni aperte, da decidere prima di scrivere codice:
 
 ## Esigenza approvata, da studiare: sincronizzazione familiare
 
-Stato: **nessuna implementazione avviata**. Si parte solo dopo un accordo sull'architettura. L'app oggi non sincronizza nulla fra telefoni e non deve dirlo.
+Stato al 29/11/2026:
+
+- **Passo 1, scambio manuale (Altro › Famiglia): implementato nella 0.7.0, non ancora pubblicato.** Ramo `famiglia-0.7.0`, in attesa dell'autorizzazione dopo le correzioni dell'audit del 29/11 (parità, date come istanti, stato che non promette ricezioni). Contratto del pacchetto in `SCHEMA.md`, sezione "Pacchetto della famiglia".
+- **Passo 2, sincronizzazione automatica: nessuna implementazione avviata.** Esiste solo la definizione tecnica. Nessun servizio attivato, nessun dominio acquistato (decisione più recente: nessun dominio per ora), nessun costo.
+- L'app non sincronizza nulla da sola fra i telefoni e non deve dirlo: lo scambio manuale dichiara solo ciò che è avvenuto sul telefono, mai che gli altri siano aggiornati.
 
 Requisiti:
 

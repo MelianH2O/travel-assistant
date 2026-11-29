@@ -60,7 +60,7 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   check('Tracciamento: spunte e spese portano chi le ha fatte', prepA.bagagli[bagA].da === 'P1' && prepA.compiti[taskA].da === 'P1' && (await vive(A.p))[0].registrata_da === 'P1' && (await vive(A.p))[0].modificata_da === 'P1');
   check('Tracciamento: "segnato da" visibile nelle cose da fare', (await testo(A.p)).includes('segnato da Persona A'));
   await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
-  check('Famiglia: 3 modifiche da condividere', (await testo(A.p)).includes('3 modifiche da condividere'));
+  check('Famiglia: 3 modifiche locali non ancora in un pacchetto', (await testo(A.p)).includes('3 modifiche locali non ancora in un pacchetto'));
   await A.p.goto(URL + '#frasi'); // dati personali che NON devono viaggiare
   await A.p.goto(URL + '#soldi/converti'); await A.p.click('[data-act="rate-edit"][data-cur="CNY"]'); await A.p.fill('#rate-val', '7,7'); await A.p.click('[data-act="rate-save"]'); await A.p.waitForTimeout(300);
 
@@ -68,7 +68,9 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   const k1 = JSON.parse(fs.readFileSync(f1, 'utf8'));
   check('Pacchetto: solo dati condivisi (niente impostazioni, frasi, tassi, identificativi di backup)', k1.tipo === 'famiglia' && k1.app === 'travel-assistant' && !('impostazioni' in k1) && !('frasi_personali' in k1) && !('cambi_online' in k1) && !JSON.stringify({ ...k1, archivio: null }).includes('cambi_manuali'));
   check('Pacchetto: mittente, viaggio, spese e spunte presenti; archivio solo perché richiesto', k1.mittente.partecipante_id === 'P1' && !!k1.mittente.device_id && k1.spese.length === 1 && !!k1.archivio && Object.keys(k1.preparazione_utente).length === 1);
-  check('Famiglia: dopo Condividi il contatore torna a zero', (await testo(A.p)).includes('Tutto condiviso') && (await L.idb(A.p, 'kv', 'famiglia'))[k1.id_viaggio].in_attesa === 0);
+  t = await testo(A.p);
+  check('Famiglia: dopo Condividi il contatore torna a zero', t.includes('Nessuna nuova modifica locale') && (await L.idb(A.p, 'kv', 'famiglia'))[k1.id_viaggio].in_attesa === 0);
+  check('Famiglia: dopo Condividi l\'app dice "condivisione avviata" e non promette che gli altri siano aggiornati', t.includes('Pacchetto creato e condivisione avviata') && t.includes('non può sapere se gli altri telefoni lo hanno ricevuto') && !/Tutto condiviso|tutti aggiornati|Sincronizzato/i.test(t));
 
   // ---- B: telefono nuovo, riceve tutto dal pacchetto, senza le impostazioni personali di A
   const B = await telefono(b, T0 + 5 * 60000, false);
@@ -82,7 +84,7 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   const impB = await L.idb(B.p, 'kv', 'impostazioni');
   check('Telefono nuovo: spese e preparativi arrivati; impostazioni, tassi manuali e identità NON copiati', (await vive(B.p)).length === 1 && (await L.idb(B.p, 'kv', 'preparazione_utente'))[k1.id_viaggio].bagagli[bagA].v === true && !impB.partecipante_id && !Object.keys(impB.cambi_manuali || {}).length && impB.device_id !== k1.mittente.device_id);
   t = await testo(B.p);
-  check('Famiglia: B vede l\'ultimo aggiornamento ricevuto da Persona A', /Persona A[^]*?Ultimo aggiornamento ricevuto: (adesso|\d+ minut)/.test(t));
+  check('Famiglia: B vede l\'ultimo aggiornamento ricevuto da Persona A', /Persona A[^]*?Ultimo pacchetto ricevuto direttamente: creato (adesso|\d+ minut)/.test(t));
   await B.p.click('[data-act="fam-who"][data-id="P2"]'); await B.p.waitForTimeout(200);
 
   // ---- modifiche offline su entrambi, nello stesso periodo
@@ -113,7 +115,7 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
   await L.chooseFile(A.p, '[data-act="fam-receive"]', f2);
   t = await testo(A.p);
-  check('Stesso pacchetto due volte: nessuna novità, avviso di pacchetto già ricevuto', t.includes('Non contiene novità') && t.includes('già ricevuto un pacchetto più recente'));
+  check('Stesso pacchetto due volte: nessuna novità, avviso di pacchetto già ricevuto', t.includes('Non contiene novità') && t.includes('già ricevuto questo pacchetto o uno più recente'));
   await A.p.click('[data-act="fam-confirm"][data-arch="0"]'); await A.p.waitForTimeout(400);
   check('Stesso pacchetto due volte: nulla cambia', (await vive(A.p)).length === 3);
 
@@ -180,6 +182,49 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   await L.chooseFile(B.p, '[data-act="fam-receive"]', f4); await B.p.click('[data-act="fam-confirm"][data-arch="1"]'); await B.p.waitForTimeout(500);
   const impB2 = await L.idb(B.p, 'kv', 'impostazioni');
   check('Archivio aggiornato: con la seconda scelta arriva, il precedente resta recuperabile, impostazioni intatte', (await L.idb(B.p, 'kv', 'archivio')).hotel[0].nome === 'Hotel Aggiornato (DEMO)' && !!(await L.idb(B.p, 'kv', 'archivio_precedente')) && impB2.partecipante_id === 'P2' && (await vive(B.p)).length === 2);
+
+  // ---- audit F1: stessa spesa, stesso istante, contenuto diverso sui due telefoni → devono convergere, in entrambi gli ordini
+  const pari = (dev, imp, extra = {}) => ({ ...k2, creato_il: new Date(T0 + 6 * 60000).toISOString(), mittente: { device_id: dev, partecipante_id: 'P3', dispositivo: 'Terzo' }, visti: {}, preparazione_utente: {},
+    spese: [{ ...k2.spese[0], id: 'pari-1', importo_originale: imp, importo_eur_stimato: imp, modificata_il: new Date(T0 + 6 * 60000).toISOString(), ...extra }] });
+  await ricevi(A.p, w('pari-a.json', pari('dev-pa', 40)));
+  await ricevi(B.p, w('pari-b.json', pari('dev-pb', 41)));
+  const fPA = await condividi(A.p, false), fPB = await condividi(B.p, false);
+  await B.p.goto(URL + '#famiglia'); await B.p.waitForSelector('.fam-tiles'); await L.chooseFile(B.p, '[data-act="fam-receive"]', fPA); const antB = await testo(B.p); await B.p.click('[data-act="fam-confirm"][data-arch="0"]'); await B.p.waitForTimeout(400);
+  await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles'); await L.chooseFile(A.p, '[data-act="fam-receive"]', fPB); const antA = await testo(A.p); await A.p.click('[data-act="fam-confirm"][data-arch="0"]'); await A.p.waitForTimeout(400);
+  const pA = (await L.idb(A.p, 'spese')).find(x => x.id === 'pari-1'), pB = (await L.idb(B.p, 'spese')).find(x => x.id === 'pari-1');
+  check('Parità (stesso istante, importi diversi): dopo lo scambio incrociato i due telefoni hanno la stessa spesa', pA.importo_originale === pB.importo_originale, `${pA.importo_originale} / ${pB.importo_originale}`);
+  check('Parità: l\'anteprima annuncia "1 spesa modificata" proprio sul telefono che cambia, e solo lì', antA.includes('1 spesa modificata') !== antB.includes('1 spesa modificata'));
+  // modifica contro eliminazione allo stesso istante, via pacchetto su A e via backup su B
+  await ricevi(A.p, w('pari-c.json', pari('dev-pa', 50, { id: 'pari-2' })));
+  const bkPari = { ...bk, spese: [{ ...k2.spese[0], id: 'pari-2', importo_originale: 50, importo_eur_stimato: 50, modificata_il: '2026-11-20T17:06:00+08:00', eliminata: true }], archivio: undefined, impostazioni: undefined, frasi_personali: [], preparazione_utente: {} };
+  await B.p.goto(URL + '#archivio'); await L.chooseFile(B.p, '[data-act="restore-backup"]', w('pari-bk.json', bkPari)); await B.p.click('[data-act="restore-confirm"]'); await B.p.waitForTimeout(500);
+  const bkStored = (await L.idb(B.p, 'spese')).find(x => x.id === 'pari-2');
+  check('Date: una spesa arrivata dal backup con fuso +08:00 è salvata in UTC', !!bkStored && bkStored.modificata_il === new Date(T0 + 6 * 60000).toISOString(), bkStored && bkStored.modificata_il);
+  const fEA = await condividi(A.p, false), fEB = await condividi(B.p, false);
+  await ricevi(B.p, fEA); await ricevi(A.p, fEB);
+  check('Parità (modifica ed eliminazione allo stesso istante): su entrambi i telefoni resta eliminata', (await L.idb(A.p, 'spese')).find(x => x.id === 'pari-2').eliminata === true && (await L.idb(B.p, 'spese')).find(x => x.id === 'pari-2').eliminata === true);
+  check('Convergenza dopo le parità: stesse spese sui due telefoni', canon(await L.idb(A.p, 'spese')) === canon(await L.idb(B.p, 'spese')));
+
+  // ---- audit F3: tre telefoni. B → A, poi A → C. C sa di B solo tramite A.
+  await B.c.clock.fastForward(60000); await spesa(B.p, '77');
+  const fBA = await condividi(B.p, false);
+  await ricevi(A.p, fBA);
+  t = await testo(A.p);
+  check('Inoltro: dopo aver unito novità, A avvisa che gli altri le avranno solo con un suo pacchetto', await A.p.locator('#fam-inoltra').count() === 1 && (await L.idb(A.p, 'kv', 'famiglia'))[k1.id_viaggio].da_inoltrare === true);
+  await ricevi(A.p, fBA);
+  check('Inoltro: l\'avviso resta anche riaprendo lo stesso pacchetto senza novità', await A.p.locator('#fam-inoltra').count() === 1);
+  const fAC = await condividi(A.p, false);
+  check('Inoltro: creato il pacchetto, l\'avviso sparisce', await A.p.locator('#fam-inoltra').count() === 0);
+  await C.c.clock.fastForward(20 * 60000);
+  await C.p.goto(URL + '#famiglia'); await C.p.waitForSelector('.fam-tiles');
+  await ricevi(C.p, fAC);
+  t = await testo(C.p);
+  check('Tre telefoni: la spesa di B arriva a C passando da A', (await vive(C.p)).some(x => x.importo_originale === 77) && canon((await L.idb(C.p, 'spese'))) === canon(await L.idb(A.p, 'spese')));
+  check('Tre telefoni: C distingue ciò che ha ricevuto direttamente (A) da ciò che è riferito tramite un altro telefono (B)', /Persona A[^]*?Ultimo pacchetto ricevuto direttamente/.test(t) && /Persona B[^]*?riferiti tramite Persona A[^]*?non ricevuti direttamente/.test(t), t.slice(t.indexOf('Partecipanti'), t.indexOf('Partecipanti') + 400));
+  const ignoto = { ...k2, creato_il: new Date(T0 + 7 * 60000).toISOString(), mittente: { device_id: 'dev-ignoto', partecipante_id: 'P99', dispositivo: 'Sconosciuto' }, visti: {}, spese: [], preparazione_utente: {} };
+  await L.chooseFile(C.p, '[data-act="fam-receive"]', w('fam-ignoto.json', ignoto));
+  check('Identità: un partecipante che non è nel viaggio viene segnalato e non compare come persona', (await testo(C.p)).includes('non è fra i partecipanti'));
+  await C.p.click('[data-act="fam-cancel"]');
 
   // ---- testo ingrandito e tema scuro: niente tagli
   await A.p.goto(URL + '#famiglia'); await A.p.addStyleTag({ content: 'html{font-size:26px !important}' }); await A.p.waitForTimeout(100);

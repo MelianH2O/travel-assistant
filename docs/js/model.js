@@ -422,10 +422,10 @@ export function parseOnlineRates(json, valute) {
 // Unisce due insiemi di tassi online VALUTA PER VALUTA: per ciascuna resta il tasso con la data più recente
 // (a pari data, quello scaricato più di recente). Una risposta parziale o più vecchia non cancella né sovrascrive nulla.
 export function mergeOnlineRates(cur, inc) {
-  const out = { tassi: { ...((cur && cur.tassi) || {}) }, controllato_il: [cur?.controllato_il, inc?.controllato_il].filter(Boolean).sort().pop() || '' };
+  const out = { tassi: { ...((cur && cur.tassi) || {}) }, controllato_il: [cur?.controllato_il, inc?.controllato_il].filter(Boolean).sort((a, b) => istante(a) - istante(b)).pop() || '' };
   for (const [v, n] of Object.entries((inc && inc.tassi) || {})) {
     const c = out.tassi[v];
-    if (!c || n.data > c.data || (n.data === c.data && (n.scaricato_il || '') > (c.scaricato_il || ''))) out.tassi[v] = n;
+    if (!c || n.data > c.data || (n.data === c.data && (istante(n.scaricato_il) > istante(c.scaricato_il) || (istante(n.scaricato_il) === istante(c.scaricato_il) && n.v > c.v)))) out.tassi[v] = n;
   }
   return out;
 }
@@ -434,7 +434,7 @@ export function normalizeOnlineRates(raw, errori = []) {
   const out = { tassi: {}, controllato_il: '' };
   if (raw === undefined || raw === null) return out;
   if (!isObj(raw) || (raw.tassi !== undefined && !isObj(raw.tassi))) { errori.push('Tassi online non validi.'); return out; }
-  const iso = v => (typeof v === 'string' && !isNaN(Date.parse(v))) ? v : '';
+  const iso = isoUTC;
   out.controllato_il = iso(raw.controllato_il) || iso(raw.scaricato_il);
   for (const [val, r0] of Object.entries(raw.tassi || {})) {
     const r = typeof r0 === 'number' ? { v: r0, data: raw.data, fonte: raw.fonte, scaricato_il: raw.scaricato_il } : r0;
@@ -506,6 +506,40 @@ export function speseToCSV(spese) {
   return '﻿' + [cols.join(';'), ...rows].join('\r\n');
 }
 
+// ---------- regola unica di unione (0.7.0, dopo l'audit) ----------
+// Vale per backup, pacchetti della famiglia, spunte e anteprima. È un ordine TOTALE: due telefoni che si scambiano i dati,
+// in qualunque ordine e quante volte vogliono, arrivano allo stesso risultato.
+//   1. vince l'istante di modifica più recente (confrontato come istante, non come testo);
+//   2. a parità di istante, per le spese vince l'eliminazione sulla modifica;
+//   3. a parità anche di questo, vince il contenuto che viene dopo in un ordine fisso (arbitrario ma uguale su tutti i telefoni).
+// Fra modifica ed eliminazione in istanti diversi vale la regola 1: una modifica successiva a un'eliminazione fa tornare la spesa.
+export const istante = v => { const n = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : -Infinity; };
+export const isoUTC = v => { const n = typeof v === 'string' && v.length <= 40 ? Date.parse(v) : NaN; return Number.isFinite(n) && Math.abs(n) < 8.64e15 ? new Date(n).toISOString() : ''; };
+// stessa forma a prescindere dall'ordine delle chiavi; campi vuoti e assenti si equivalgono
+const canonico = o => JSON.stringify(Object.keys(o).sort().filter(k => o[k] !== '' && o[k] !== null && o[k] !== undefined && o[k] !== false).map(k => [k, o[k]]));
+export function spesaVince(inc, cur) {
+  if (!cur) return true;
+  const a = istante(inc.modificata_il), b = istante(cur.modificata_il);
+  if (a !== b) return a > b;
+  if (!!inc.eliminata !== !!cur.eliminata) return !!inc.eliminata;
+  // stessa forma su tutti i telefoni: il confronto non deve dipendere da come la voce è stata salvata
+  const n = x => normalizeSpesa(x, 0, []) || x;
+  return canonico(n(inc)) > canonico(n(cur));
+}
+export function voceVince(inc, cur) {
+  if (!cur) return true;
+  const a = istante(inc.il), b = istante(cur.il);
+  if (a !== b) return a > b;
+  const n = x => ({ v: String(x.v), da: typeof x.da === 'string' ? x.da : '' });
+  return canonico(n(inc)) > canonico(n(cur));
+}
+// Unione pura di due elenchi di spese (la stessa regola usata dal database): serve ai test di convergenza.
+export function mergeSpeseList(cur, inc) {
+  const m = new Map((cur || []).map(s => [s.id, s]));
+  for (const s of inc || []) if (spesaVince(s, m.get(s.id))) m.set(s.id, s);
+  return [...m.values()];
+}
+
 // ---------- backup ----------
 const CAMPI_SPESA_TESTO = ['id', 'id_viaggio', 'data_locale', 'ora_locale', 'localita', 'categoria', 'descrizione', 'valuta', 'metodo_pagamento', 'ricevuta_file', 'riferimento_prenotazione', 'note', 'tipo_spesa', 'dispositivo', 'device_id', 'creata_il', 'modificata_il', 'fonte_cambio', 'attivita_id', 'registrata_da', 'modificata_da'];
 
@@ -527,7 +561,9 @@ export function normalizeSpesa(s, idx, errori) {
   if (o.importo_eur_stimato !== null && !(typeof o.importo_eur_stimato === 'number' && Number.isFinite(o.importo_eur_stimato) && o.importo_eur_stimato >= 0)) errori.push(`${dove} (${o.id}): importo in euro non valido.`);
   if (s.eliminata !== undefined && typeof s.eliminata !== 'boolean') errori.push(`${dove} (${o.id}): campo "eliminata" non valido.`);
   o.eliminata = s.eliminata === true;
-  if (!o.modificata_il || isNaN(Date.parse(o.modificata_il))) errori.push(`${dove} (${o.id}): data di modifica non valida.`);
+  if (!isoUTC(o.modificata_il)) errori.push(`${dove} (${o.id}): data di modifica non valida.`);
+  else o.modificata_il = isoUTC(o.modificata_il); // stesso formato UTC per tutti: nessun confronto fra rappresentazioni diverse
+  if (o.creata_il) o.creata_il = isoUTC(o.creata_il) || o.creata_il;
   if (o.tipo_spesa && !['viaggio', 'prenotazione'].includes(o.tipo_spesa)) errori.push(`${dove} (${o.id}): tipo "${o.tipo_spesa}" non valido.`);
   return o;
 }
@@ -613,7 +649,7 @@ export function normalizePrepUser(raw, errori = []) {
       if (!isObj(t[sez])) { errori.push(`Preparazione "${trip}": "${sez}" non valido.`); continue; }
       for (const [id, r] of Object.entries(t[sez])) {
         if (!RE.test(id) || !isObj(r) || !ok(r.v) || (r.il !== undefined && (typeof r.il !== 'string' || isNaN(Date.parse(r.il))))) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
-        o[sez][id] = { v: r.v, il: r.il || '' };
+        o[sez][id] = { v: r.v, il: r.il ? isoUTC(r.il) : '' };
         if (typeof r.da === 'string' && RE.test(r.da)) o[sez][id].da = r.da; // chi ha fatto la modifica (0.7.0)
       }
     }
@@ -628,7 +664,7 @@ export function mergePrepUser(cur, inc) {
     const o = out[trip] = out[trip] || { bagagli: {}, compiti: {} };
     for (const sez of ['bagagli', 'compiti']) {
       o[sez] = o[sez] || {};
-      for (const [id, r] of Object.entries(t[sez] || {})) if (!o[sez][id] || (r.il || '') > (o[sez][id].il || '')) o[sez][id] = r;
+      for (const [id, r] of Object.entries(t[sez] || {})) if (voceVince(r, o[sez][id])) o[sez][id] = r;
     }
   }
   return out;
@@ -788,12 +824,13 @@ export function tzLabel(tz) { return CITTA_FUSO[tz] || `ora di ${String(tz).spli
 export const VERSIONE_FAMIGLIA = 1;
 export const TOLLERANZA_OROLOGIO_MS = 10 * 60 * 1000;
 const RE_ID_FAM = /^[A-Za-z0-9._-]{1,80}$/;
-const isoOk = v => typeof v === 'string' && v.length <= 40 && !isNaN(Date.parse(v));
+const isoOk = v => !!isoUTC(v);
 
 function normDevice(d) {
   if (!isObj(d)) return null;
-  const o = { partecipante_id: RE_ID_FAM.test(str(d.partecipante_id)) ? str(d.partecipante_id) : '', dispositivo: str(d.dispositivo).slice(0, 60), creato_il: isoOk(d.creato_il) ? d.creato_il : '' };
-  if (isoOk(d.ricevuto_il)) o.ricevuto_il = d.ricevuto_il;
+  const o = { partecipante_id: RE_ID_FAM.test(str(d.partecipante_id)) ? str(d.partecipante_id) : '', dispositivo: str(d.dispositivo).slice(0, 60), creato_il: isoUTC(d.creato_il) };
+  if (isoOk(d.ricevuto_il)) o.ricevuto_il = isoUTC(d.ricevuto_il);
+  if (RE_ID_FAM.test(str(d.tramite))) o.tramite = str(d.tramite); // saputo da un altro telefono, non ricevuto direttamente
   return o;
 }
 
@@ -803,7 +840,7 @@ export function normalizeFamilyState(raw) {
   if (!isObj(raw)) return out;
   for (const [trip, t] of Object.entries(raw)) {
     if (!RE_ID_FAM.test(trip) || !isObj(t)) continue;
-    const o = { dispositivi: {}, inviato_il: isoOk(t.inviato_il) ? t.inviato_il : '', in_attesa: Number.isInteger(t.in_attesa) && t.in_attesa > 0 ? t.in_attesa : 0 };
+    const o = { dispositivi: {}, inviato_il: isoUTC(t.inviato_il), in_attesa: Number.isInteger(t.in_attesa) && t.in_attesa > 0 ? t.in_attesa : 0, da_inoltrare: t.da_inoltrare === true };
     for (const [id, d] of Object.entries(isObj(t.dispositivi) ? t.dispositivi : {})) { const n = RE_ID_FAM.test(id) ? normDevice(d) : null; if (n) o.dispositivi[id] = n; }
     out[trip] = o;
   }
@@ -826,7 +863,7 @@ export function buildFamilyPackage({ arch, spese, prep, settings, famiglia, ora,
 }
 
 // opzioni: idViaggio (viaggio presente sul telefono, '' se nessuno), ora (ISO), deviceId (questo telefono)
-export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '' } = {}) {
+export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '', partecipanti = null } = {}) {
   const errori = [], avvisi = [];
   if (!isObj(raw) || raw.tipo !== 'famiglia' || raw.app !== 'travel-assistant') {
     return { ok: false, errori: [isObj(raw) && raw.tipo === 'backup' ? 'Questo file è un backup, non un pacchetto della famiglia: usa "Ripristina da backup" in Archivio e backup.' : 'Il file non è un pacchetto della famiglia di questa app.'] };
@@ -858,6 +895,14 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '' 
   const visti = {};
   for (const [id, d] of Object.entries(isObj(raw.visti) ? raw.visti : {})) { const n = RE_ID_FAM.test(id) ? normDevice(d) : null; if (n && n.creato_il) visti[id] = { partecipante_id: n.partecipante_id, dispositivo: n.dispositivo, creato_il: n.creato_il }; }
 
+  // L'identità è dichiarata, non autenticata: almeno deve essere un partecipante di questo viaggio, altrimenti resta solo il nome del telefono.
+  const noti = archivio ? (archivio.partecipanti || []).map(x => x.partecipante_id) : partecipanti;
+  if (Array.isArray(noti) && noti.length) {
+    const ok = new Set(noti);
+    if (mittente.partecipante_id && !ok.has(mittente.partecipante_id)) { mittente.partecipante_id = ''; avvisi.push('Il pacchetto indica una persona che non è fra i partecipanti di questo viaggio: viene mostrato solo il nome del telefono.'); }
+    for (const d of Object.values(visti)) if (d.partecipante_id && !ok.has(d.partecipante_id)) d.partecipante_id = '';
+  }
+
   // Orologi: "vince la più recente" funziona solo se le date sono credibili. Una data nel futuro vincerebbe sempre.
   const adesso = Date.parse(ora);
   let max = Date.parse(raw.creato_il);
@@ -869,7 +914,7 @@ export function validateFamilyPackage(raw, { idViaggio = '', ora, deviceId = '' 
     errori.push(`Il pacchetto contiene modifiche con una data nel futuro (circa ${min >= 120 ? Math.round(min / 60) + ' ore' : min + ' minuti'} avanti rispetto a questo telefono). Uno dei due telefoni ha l'orologio sbagliato: attivate data e ora automatiche in Impostazioni di iOS e rifate lo scambio. Nessun dato è stato modificato.`);
   }
   if (deviceId && mittente.device_id === deviceId) avvisi.push('Questo pacchetto è stato creato da questo stesso telefono: unirlo non cambia nulla.');
-  return { ok: errori.length === 0, errori, avvisi, id_viaggio: trip, creato_il: raw.creato_il, mittente, visti, spese, preparazione_utente, archivio };
+  return { ok: errori.length === 0, errori, avvisi, id_viaggio: trip, creato_il: isoUTC(raw.creato_il), mittente, visti, spese, preparazione_utente, archivio };
 }
 
 // Che cosa cambierebbe unendo il pacchetto: serve per l'anteprima prima della conferma. Non modifica nulla.
@@ -879,27 +924,31 @@ export function familyDiff(spese, prep, pack) {
   for (const s of pack.spese) {
     const cur = mie.get(s.id);
     if (!cur) { if (!s.eliminata) d.speseNuove++; }
-    else if ((s.modificata_il || '') > (cur.modificata_il || '')) { if (s.eliminata && !cur.eliminata) d.speseEliminate++; else d.speseAggiornate++; }
+    else if (spesaVince(s, cur)) { if (s.eliminata && !cur.eliminata) d.speseEliminate++; else if (!s.eliminata || !cur.eliminata) d.speseAggiornate++; }
   }
   const trip = pack.id_viaggio, cur = (prep || {})[trip] || {}, inc = pack.preparazione_utente[trip] || {};
   for (const [sez, k] of [['bagagli', 'spunte'], ['compiti', 'compiti']]) for (const [id, r] of Object.entries(inc[sez] || {})) {
     const c = (cur[sez] || {})[id];
-    if ((!c || (r.il || '') > (c.il || '')) && (c ? c.v : (sez === 'bagagli' ? false : 'da fare')) !== r.v) d[k]++;
+    if (voceVince(r, c) && (c ? c.v : (sez === 'bagagli' ? false : 'da fare')) !== r.v) d[k]++;
   }
   d.totale = d.speseNuove + d.speseAggiornate + d.speseEliminate + d.spunte + d.compiti;
   return d;
 }
 
 // Stato Famiglia dopo aver ricevuto un pacchetto: ricorda quando è arrivato l'ultimo aggiornamento di ogni telefono (anche indiretto).
-export function familyAfterReceive(stato, pack, ora, deviceId) {
+export function familyAfterReceive(stato, pack, ora, deviceId, novita = false) {
   const out = normalizeFamilyState(stato);
-  const t = out[pack.id_viaggio] = out[pack.id_viaggio] || { dispositivi: {}, inviato_il: '', in_attesa: 0 };
+  const t = out[pack.id_viaggio] = out[pack.id_viaggio] || { dispositivi: {}, inviato_il: '', in_attesa: 0, da_inoltrare: false };
   const metti = (id, d, diretto) => {
     if (id === deviceId) return;
     const cur = t.dispositivi[id];
-    if (!cur || (d.creato_il || '') > (cur.creato_il || '')) t.dispositivi[id] = { partecipante_id: d.partecipante_id || cur?.partecipante_id || '', dispositivo: d.dispositivo || cur?.dispositivo || '', creato_il: d.creato_il, ...(diretto ? { ricevuto_il: ora } : cur?.ricevuto_il ? { ricevuto_il: cur.ricevuto_il } : {}) };
-    else if (diretto) cur.ricevuto_il = ora;
+    if (!cur || istante(d.creato_il) > istante(cur.creato_il)) {
+      const n = { partecipante_id: d.partecipante_id || cur?.partecipante_id || '', dispositivo: d.dispositivo || cur?.dispositivo || '', creato_il: d.creato_il };
+      if (diretto) n.ricevuto_il = ora; else { n.tramite = pack.mittente.device_id; if (cur?.ricevuto_il) n.ricevuto_il = cur.ricevuto_il; }
+      t.dispositivi[id] = n;
+    } else if (diretto) cur.ricevuto_il = ora;
   };
+  if (novita) t.da_inoltrare = true; // questo telefono ora ha dati che gli altri possono non avere
   metti(pack.mittente.device_id, pack.mittente, true);
   for (const [id, d] of Object.entries(pack.visti || {})) metti(id, d, false);
   return out;
@@ -910,7 +959,7 @@ export function familyLastByParticipant(stato, trip) {
   const out = {};
   for (const d of Object.values(stato?.[trip]?.dispositivi || {})) {
     const k = d.partecipante_id || '';
-    if (!out[k] || d.creato_il > out[k].creato_il) out[k] = d;
+    if (!out[k] || istante(d.creato_il) > istante(out[k].creato_il)) out[k] = d;
   }
   return out;
 }

@@ -3,7 +3,7 @@
 //   kv      -> chiave/valore (archivio corrente, archivio precedente, impostazioni)
 //   spese   -> una riga per spesa, chiave = id (UUID). Mai toccato dagli import di archivio.
 
-import { mergePrepUser, mergeOnlineRates } from './model.js';
+import { mergePrepUser, mergeOnlineRates, spesaVince } from './model.js';
 const DB_NAME = 'travel-assistant';
 const DB_VERSION = 1;
 let dbPromise = null;
@@ -103,7 +103,7 @@ export function spesaPut(spesa) {
   return tx(['spese'], 'readwrite', t => { t.objectStore('spese').put(spesa); });
 }
 
-// Unione senza duplicati: chiave = id; vince la versione modificata più di recente.
+// Unione senza duplicati: chiave = id; vince la versione modificata più di recente, con la regola unica di model.js (spesaVince).
 export function speseMerge(list) {
   let added = 0, updated = 0, kept = 0;
   return tx(['spese'], 'readwrite', t => {
@@ -112,7 +112,7 @@ export function speseMerge(list) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
         if (!cur) { st.put(s); added++; }
-        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); updated++; }
+        else if (spesaVince(s, cur)) { st.put(s); updated++; }
         else kept++;
       };
     }
@@ -131,7 +131,7 @@ export function restoreAll(payload) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
         if (!cur) { st.put(s); esito.added++; }
-        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); esito.updated++; }
+        else if (spesaVince(s, cur)) { st.put(s); esito.updated++; }
         else esito.kept++;
       };
     }
@@ -178,7 +178,7 @@ export function familyMerge(payload) {
       st.get(s.id).onsuccess = e => {
         const cur = e.target.result;
         if (!cur) { st.put(s); esito.added++; }
-        else if ((s.modificata_il || '') > (cur.modificata_il || '')) { st.put(s); esito.updated++; }
+        else if (spesaVince(s, cur)) { st.put(s); esito.updated++; }
         else esito.kept++;
       };
     }
