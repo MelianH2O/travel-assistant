@@ -11,6 +11,7 @@ BASE_REF="${TA_BASE_REF:-9a107de}"   # 0.2.1, ultima versione pubblicata prima d
 cd "$REPO"
 
 node tools/verifica-pubblicazione.mjs || exit 1
+echo "== modello"; node tests/modello.mjs || FAIL_M=1
 
 python3 -m http.server "${TA_PORT:-8766}" --directory "$REPO/docs" >/dev/null 2>&1 & S1=$!
 rm -rf "$TA_WORK/v021" "$TA_WORK/v030" "$TA_WORK/site"; mkdir -p "$TA_WORK/site"
@@ -20,7 +21,7 @@ python3 -m http.server "${TA_SW_PORT:-8767}" --directory "$TA_WORK/site" >/dev/n
 trap 'kill $S1 $S2 2>/dev/null' EXIT
 sleep 1
 
-FAIL=0
+FAIL=${FAIL_M:-0}
 for t in regressione sicurezza ux service-worker; do
   echo "== $t"
   timeout 300 node "tests/$t.cjs" || FAIL=1

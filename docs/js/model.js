@@ -107,12 +107,13 @@ export function validateArchive(raw) {
   const fuso = str(raw.fuso_orario);
   if (!fuso || !isValidTimeZone(fuso)) errori.push(`Fuso orario non valido: "${fuso}".`);
   if (!Array.isArray(raw.giorni) || raw.giorni.length === 0) errori.push('Nessuna giornata in "giorni".');
-  for (const k of ['hotel', 'documenti', 'frasi', 'contatti', 'cambi', 'collegamenti', 'lingue', 'categorie_spesa', 'metodi_pagamento']) {
+  for (const k of ['hotel', 'documenti', 'frasi', 'contatti', 'cambi', 'collegamenti', 'attivita', 'lingue', 'categorie_spesa', 'metodi_pagamento']) {
     if (raw[k] !== undefined && raw[k] !== null && !Array.isArray(raw[k])) errori.push(`"${k}" deve essere un elenco.`);
   }
   if (errori.length) return { ok: false, errori, avvisi };
 
-  const elenco = (k, campi, nome) => (raw[k] || []).map((o, i) => {
+  // difesa in profondità: un valore che non è un elenco non arriva mai a .map (è già segnalato come errore sopra)
+  const elenco = (k, campi, nome) => (Array.isArray(raw[k]) ? raw[k] : []).map((o, i) => {
     if (!isObj(o)) { errori.push(`${nome} n. ${i + 1}: non è un oggetto.`); return null; }
     return pick(o, campi);
   }).filter(Boolean);
@@ -205,7 +206,6 @@ export function validateArchive(raw) {
     const docIds = new Set(documenti.map(d => d.documento_id));
     a.documenti.forEach(d => { if (!docIds.has(d)) avvisi.push(`${dove}: documento "${d}" inesistente.`); });
   });
-  if (raw.attivita !== undefined && !Array.isArray(raw.attivita)) errori.push('"attivita" deve essere un elenco.');
   collegamenti.forEach(l => {
     if (l.riferimento_tipo === 'attivita' && !aids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": attività "${l.riferimento_id}" inesistente.`);
     if (l.riferimento_tipo === 'hotel' && !hotelIds.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": hotel "${l.riferimento_id}" inesistente.`);
@@ -483,6 +483,8 @@ export function activitiesForDay(arch, data) {
 }
 
 export function hasStructuredActivities(arch) { return Array.isArray(arch.attivita) && arch.attivita.length > 0; }
+// Una giornata usa le attività strutturate solo se ne ha almeno una; altrimenti vale il programma testuale di quel giorno.
+export function dayUsesActivities(arch, data) { return hasStructuredActivities(arch) && arch.attivita.some(a => a.data === data); }
 
 // Fasce orarie convenzionali, in ora locale del viaggio (documentate in SCHEMA).
 export const FASCE_ORARIE = { mattina: ['06:00', '12:00'], pranzo: ['12:00', '14:30'], pomeriggio: ['14:30', '19:00'], sera: ['19:00', '23:00'], notte: ['23:00', '24:00'], giornata: ['00:00', '24:00'] };
@@ -493,48 +495,56 @@ export const FASCE_ORARIE = { mattina: ['06:00', '12:00'], pranzo: ['12:00', '14
 // - né orario né fascia: nessun intervallo (non si sa quando si svolge).
 export function activityWindows(arch, data) {
   const fasce = FASCE_ORARIE;
+  // l'ordine editoriale (campo "ordine") serve alla visualizzazione; qui conta solo il tempo
   const list = activitiesForDay(arch, data).map(a => {
-    if (a.ora_inizio) return { a, inizio: a.ora_inizio, fine: a.ora_fine || null };
+    if (a.ora_inizio) {
+      // fine prima dell'inizio = attraversa la mezzanotte: per questa giornata vale fino alle 24:00
+      const fine = a.ora_fine ? (a.ora_fine > a.ora_inizio ? a.ora_fine : '24:00') : null;
+      return { a, inizio: a.ora_inizio, fine };
+    }
     if (a.fascia && fasce[a.fascia]) return { a, inizio: fasce[a.fascia][0], fine: fasce[a.fascia][1], daFascia: true };
     return { a, inizio: null, fine: null };
   });
-  list.forEach((w, k) => {
-    if (w.inizio && !w.fine) {
-      const succ = list.slice(k + 1).find(x => x.inizio && x.inizio > w.inizio);
+  const cronologico = list.filter(w => w.inizio).sort((x, y) => x.inizio.localeCompare(y.inizio));
+  for (const w of cronologico) {
+    if (!w.fine) {
+      // senza ora di fine: dura fino all'inizio della prima attività che comincia dopo (in ordine di tempo, non editoriale)
+      const succ = cronologico.find(x => x.inizio > w.inizio && x.a.fascia !== 'giornata');
       w.fine = succ ? succ.inizio : null;
     }
-  });
+  }
   return list;
 }
 
-// Stato della giornata in base all'ora. Un'attività non diventa "svolta" perché il suo orario è passato:
-// semplicemente non è più "adesso" e l'app propone la successiva. Il programma completo resta in Programma.
 export function nextActivity(arch, today, nowHHMM) {
   const ctx = dayContext(arch, today);
   if (ctx.fase === 'dopo') return { stato: 'concluso', ctx };
-  if (!hasStructuredActivities(arch)) return { stato: 'testo', ctx, giorno: ctx.giorno };
   if (ctx.fase === 'prima') {
-    const primo = arch.giorni.map(g => activitiesForDay(arch, g.data)[0]).find(Boolean) || null;
+    const primo = hasStructuredActivities(arch) ? arch.giorni.map(g => activitiesForDay(arch, g.data)[0]).find(Boolean) || null : null;
     return { stato: 'anteprima', ctx, attivita: primo };
   }
+  if (!dayUsesActivities(arch, today)) {
+    // giornata senza attività strutturate: se c'è un programma testuale lo mostro, altrimenti è libera
+    return str(ctx.giorno.programma) ? { stato: 'testo', ctx, giorno: ctx.giorno } : { stato: 'libera', ctx };
+  }
   const w = activityWindows(arch, today);
-  if (!w.length) return { stato: 'libera', ctx };
-  const conTempo = w.filter(x => x.inizio);
+  const conTempo = w.filter(x => x.inizio).sort((x, y) => x.inizio.localeCompare(y.inizio));
   const senzaTempo = w.filter(x => !x.inizio).map(x => x.a);
   if (!conTempo.length) return { stato: 'elenco', ctx, attivita: w.map(x => x.a) };
-  // in corso: iniziata e non finita. Tra più attività in corso, quella iniziata più di recente (una "giornata" cede il posto a quelle puntuali).
-  const inCorso = conTempo.filter(x => x.inizio <= nowHHMM && (x.fine === null ? false : nowHHMM < x.fine));
+  // in corso: iniziata e non finita; tra più attività in corso vince quella iniziata più di recente,
+  // e una "giornata" cede il posto a quelle più precise
+  const inCorso = conTempo.filter(x => x.inizio <= nowHHMM && x.fine !== null && nowHHMM < x.fine);
   inCorso.sort((x, y) => (x.a.fascia === 'giornata') - (y.a.fascia === 'giornata') || y.inizio.localeCompare(x.inizio));
   const future = conTempo.filter(x => x.inizio > nowHHMM);
-  const dopo = x => future.find(f => f.a !== x.a) || null;
-  if (inCorso.length) { const c = inCorso[0]; return { stato: 'adesso', ctx, attivita: c.a, finestra: c, seguente: dopo(c)?.a || null, senzaTempo }; }
+  if (inCorso.length) { const c = inCorso[0]; return { stato: 'adesso', ctx, attivita: c.a, finestra: c, seguente: future[0]?.a || null, senzaTempo }; }
   if (future.length) return { stato: 'prossima', ctx, attivita: future[0].a, finestra: future[0], seguente: future[1]?.a || null, senzaTempo };
-  // Nessuna attività in corso né futura. Se l'ultima iniziata non ha una fine nota, la mostro come "ultimo impegno" senza dire che è in corso.
+  // nessuna attività in corso né futura: se l'ultima iniziata non ha una fine nota, la mostro senza dire che è in corso
   const ultima = [...conTempo].reverse().find(x => x.inizio <= nowHHMM && x.fine === null);
   if (ultima) return { stato: 'ultimo', ctx, attivita: ultima.a, finestra: ultima, senzaTempo };
-  return { stato: 'nessun-altro', ctx, totale: w.length, senzaTempo };
+  // attività senza orario ancora possibili: non dico che non ci sono altri impegni
+  if (senzaTempo.length) return { stato: 'senza-orario', ctx, attivita: senzaTempo };
+  return { stato: 'nessun-altro', ctx, totale: w.length };
 }
-
 
 export function linksFor(arch, tipo, id) {
   return (arch.collegamenti || []).filter(l => l.riferimento_tipo === tipo && l.riferimento_id === id && safeUrl(l.url));
