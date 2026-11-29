@@ -1,4 +1,4 @@
-# Altrove — 0.7.0 (ramo famiglia-0.7.0, non pubblicata)
+# Altrove — 0.7.1 (ramo scadenze-in-viaggio, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,10 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.7.1, Scadenze visibili in viaggio
+
+Dalla partenza la sezione Preparazione sparisce, come prima, ma le scadenze restano: una voce **Scadenze** in Altro e, se ce n'è una in arrivo, una riga in Home con la prossima. Bagagli e cose da fare restano nascosti in viaggio; le spunte sono conservate.
 
 ## 0.7.0, Famiglia: scambio manuale fra i telefoni (Passo 1)
 

@@ -295,11 +295,11 @@ ul.plain { margin: 0; padding-left: 18px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 
 /* ---------- Preparazione (0.5.0) ---------- */
-.prep-c { padding: 14px 16px; }
-.prep-c .prow { display: flex; align-items: center; gap: 12px; padding: 9px 0; color: inherit; text-decoration: none; min-height: 48px; }
+.prep-c, .scad-c { padding: 14px 16px; }
+.prep-c .prow, .scad-c .prow { display: flex; align-items: center; gap: 12px; padding: 9px 0; color: inherit; text-decoration: none; min-height: 48px; }
 .prep-c .prow + .prow { border-top: 1px solid var(--line); }
-.prep-c .prow .grow { flex: 1; min-width: 0; line-height: 1.3; }
-.prep-c .prow .sub { font-size: .824rem; color: var(--muted); display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.prep-c .prow .grow, .scad-c .prow .grow { flex: 1; min-width: 0; line-height: 1.3; }
+.prep-c .prow .sub, .scad-c .prow .sub { font-size: .824rem; color: var(--muted); display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .prep-c .prog-btn { margin-top: 8px; }
 .pcount { font-size: .824rem; font-weight: 600; color: var(--org); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .countdown .cd-num { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; color: var(--org); }

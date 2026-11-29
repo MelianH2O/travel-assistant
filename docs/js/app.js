@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.7.1';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -90,7 +90,7 @@ async function init() {
 function refreshHome(force = false) {
   if (!S.arch || document.visibilityState === 'hidden') return;
   const r = location.hash.slice(1).split('/')[0] || 'oggi';
-  if (r === 'preparazione' && force && !prepVisible()) return render(); // il viaggio è iniziato mentre l'app era in background
+  if (r === 'preparazione' && force && !prepAllowed(location.hash.slice(1).split('/')[1])) return render(); // il viaggio è iniziato mentre l'app era in background
   if (r !== 'oggi') return;
   if (!force && M.nowTimeIn(S.arch.fuso_orario) === S.homeMinute) return;
   const y = $view.scrollTop;
@@ -125,7 +125,7 @@ function render() {
   if (!S.arch) { tabbar.hidden = true; $view.innerHTML = viewWelcome(); return; }
   tabbar.hidden = false;
   let r = route || 'oggi';
-  if (r === 'preparazione' && !prepVisible()) { history.replaceState(null, '', '#oggi'); r = 'oggi'; }
+  if (r === 'preparazione' && !prepAllowed(arg)) { history.replaceState(null, '', '#oggi'); r = 'oggi'; }
   if (r === 'spesa' && S.lastRoute !== 'spesa') S.formBack = ['oggi', 'programma'].includes(S.lastRoute) ? S.lastHash : '#soldi/spese';
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
   const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro' };
@@ -328,6 +328,9 @@ function viewOggi() {
 
 // ---------- preparazione (schema 1.2) ----------
 // Visibile solo prima dell'inizio reale del viaggio (data, ora e fuso della partenza). Dopo, esce dalla navigazione ma i dati restano.
+// A viaggio iniziato la Preparazione sparisce, ma le scadenze restano consultabili da sole.
+function scadVisible() { return !!S.arch && (S.arch.scadenze || []).length > 0 && M.tripStarted(S.arch, S.settings.data_simulata); }
+function prepAllowed(sub) { return prepVisible() || (sub === 'scadenze' && scadVisible()); }
 function prepVisible() { return !!S.arch && M.hasPreparation(S.arch) && !M.tripStarted(S.arch, S.settings.data_simulata); }
 function prepTrip() { const t = S.prep[S.arch.id_viaggio] || {}; return { bagagli: t.bagagli || {}, compiti: t.compiti || {} }; }
 async function setPrep(sez, id, v) {
@@ -360,7 +363,11 @@ function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class=
 const progBar = (f, t) => `<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${f}"><span style="width:${t ? Math.round(f / t * 100) : 0}%"></span></span>`;
 
 function prepCardHTML() {
-  if (!prepVisible()) return '';
+  if (!prepVisible()) {
+    const prossima = scadVisible() ? nextDeadline() : null;
+    if (!prossima) return '';
+    return `<section class="card scad-c" aria-label="Scadenze"><a class="prow" href="#preparazione/scadenze"><span class="badge-ico bg-blue">${icon('calendar')}</span><span class="grow"><b>Scadenze</b><br><span class="sub">${esc(`${relDeadline(prossima)} · ${prossima.titolo}`)}</span></span></a></section>`;
+  }
   const lt = luggageTotal(), open = tasksOpen(), nd = nextDeadline();
   const nomi = M.participantsWithCommon(S.arch).map(p => p.nome).join(', ');
   const cats = [...new Set(open.map(c => c.categoria).filter(Boolean))].slice(0, 3).join(', ');
@@ -481,8 +488,8 @@ function viewScadenze() {
     </div>`;
   };
   return `
-  ${prepBack()}
-  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:14px">Scadenze</h1>
+  ${prepBack(prepVisible() ? undefined : 'oggi')}
+  ${prepVisible() ? '<div class="eyebrow">Preparazione</div>' : ''}<h1 style="margin-bottom:14px">Scadenze</h1>
   ${fut.length ? `<div class="card tight">${fut.map(card).join('')}</div>` : '<div class="empty">Nessuna scadenza in arrivo.</div>'}
   ${pass.length ? `<h2>Passate</h2><div class="card tight">${pass.map(card).join('')}</div>` : ''}
   <p class="muted small">Ogni orario è indicato nel suo fuso. L'app non invia notifiche: per gli impegni importanti metti tu un promemoria nel Calendario.</p>`;
@@ -861,7 +868,7 @@ function viewAltro() {
   return `
   <h1 style="margin-bottom:14px">Altro</h1>
   <div class="card tight">${row('#emergenze', 'lifebuoy', 'red', 'Assistenza ed emergenze', 'Numeri, consolato, assicurazione, hotel')}
-    ${prepVisible() ? row('#preparazione', 'luggage', 'blue', 'Preparazione', 'Bagagli, cose da fare, scadenze') : ''}</div>
+    ${prepVisible() ? row('#preparazione', 'luggage', 'blue', 'Preparazione', 'Bagagli, cose da fare, scadenze') : scadVisible() ? row('#preparazione/scadenze', 'calendar', 'blue', 'Scadenze', 'Termini e orari da ricordare') : ''}</div>
   <h2>Strumenti</h2>
   <div class="card tight">
     ${row('#frasi', 'speech', 'violet', 'Frasario', `${(S.arch.frasi || []).length} frasi`)}

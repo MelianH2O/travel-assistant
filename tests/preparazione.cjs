@@ -125,6 +125,25 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await p.goto(URL + '#preparazione'); await p.waitForSelector('.home-head');
   check('Dopo la partenza: #preparazione riporta alla Home', (await hash(p)) === '#oggi');
   check('Dopo la partenza: le spunte restano salvate', (await prepKv(p)).demo.bagagli['BP1-3'].v === true);
+  // 6b. In viaggio restano solo le scadenze, senza la sezione Preparazione (0.7.1)
+  await p.goto(URL + '#altro');
+  check('In viaggio: in Altro c\'è la voce Scadenze', await p.locator('#view a[href="#preparazione/scadenze"]').count() === 1 && (await p.textContent('#view a[href="#preparazione/scadenze"]')).includes('Scadenze'));
+  await p.click('#view a[href="#preparazione/scadenze"]'); await p.waitForSelector('.deadline');
+  const vs = await p.textContent('#view');
+  check('In viaggio: #preparazione/scadenze si apre e resta', (await hash(p)) === '#preparazione/scadenze' && await p.locator('.deadline').count() === 4);
+  check('In viaggio: Scadenze senza la dicitura Preparazione, ritorno a Oggi', !vs.includes('Preparazione') && await p.locator('#view a.btn.ghost[href="#oggi"]').count() === 1 && await p.locator('#view a[href="#preparazione"]').count() === 0);
+  await p.goto(URL + '#preparazione/bagagli'); await p.waitForSelector('.home-head');
+  check('In viaggio: #preparazione/bagagli riporta alla Home', (await hash(p)) === '#oggi');
+  await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.home-head');
+  check('In viaggio: #preparazione/cose riporta alla Home', (await hash(p)) === '#oggi');
+  check('In viaggio, nessuna scadenza futura: niente scheda Scadenze in Home', await p.locator('.scad-c').count() === 0);
+  // una scadenza dopo la partenza: compare in Home, da sola
+  await p.evaluate(() => new Promise(r => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const s = q.result.transaction('kv', 'readwrite').objectStore('kv'); const g = s.get('archivio'); g.onsuccess = () => { const rec = g.result, a = rec && rec.value && rec.value.scadenze ? rec.value : rec; a.scadenze.push({ scadenza_id: 'S9', titolo: 'Ritiro biglietti di prova', data: '2026-11-28', ora: '09:00', fuso: 'Asia/Shanghai', fonte: 'prova', stato_verifica: 'verificata' }); const w = s.keyPath ? s.put(rec) : s.put(rec, 'archivio'); w.onsuccess = () => r(); }; }; }));
+  await p.goto(URL + '#oggi'); await p.reload(); await p.waitForSelector('.home-head');
+  const sc = await p.locator('.scad-c').count() ? await p.textContent('.scad-c') : '';
+  check('In viaggio, scadenza futura: scheda Scadenze in Home con la prossima', sc.includes('Scadenze') && sc.includes('Ritiro biglietti di prova') && !sc.includes('Bagagli') && await p.locator('.prep-c').count() === 0, sc);
+  await p.click('.scad-c a'); await p.waitForSelector('.deadline');
+  check('In viaggio: dalla Home si aprono le scadenze', (await hash(p)) === '#preparazione/scadenze' && await p.locator('.deadline').count() === 5);
   // data simulata per il collaudo: si torna "prima"
   await p.goto(URL + '#impostazioni'); await p.fill('#set-date', '2026-11-20'); await p.click('[data-act="save-settings"]');
   await p.goto(URL + '#oggi'); await p.waitForSelector('.home-head');
