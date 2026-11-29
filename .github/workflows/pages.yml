@@ -36,5 +36,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+      # L'elenco degli artefatti a volte arriva in ritardo: senza attesa deploy-pages non trova quello appena caricato.
+      - name: Attesa prima della pubblicazione
+        run: sleep 20
       - id: deploy
         uses: actions/deploy-pages@v4
