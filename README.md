@@ -1,4 +1,4 @@
-# Travel Assistant — 0.4.0
+# Travel Assistant — 0.5.0 (ramo preparazione-0.5.0, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,24 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## Preparazione 0.5.0 (fase D)
+
+- **Schema 1.2** in parte: partenza (data, ora, fuso, luogo), partecipanti, bagagli, cose da fare, scadenze. Dettagli e limiti in [SCHEMA.md](SCHEMA.md).
+- **Home prima della partenza**: la scheda Preparazione sta tra l'anteprima del programma e le azioni rapide, con Bagagli, Cose da fare, Scadenze e "Apri preparazione". Si raggiunge anche da Altro.
+- **Preparazione**: conto alla rovescia (giorni, destinazione, orario e fuso della partenza, volo di andata con prenotazione e documenti); Bagagli per persona e Comune con avanzamento; Cose da fare con persona, scadenza, collegamento e stato (da fare, fatto, non necessario); Scadenze ordinate, ciascuna nel suo fuso, con fonte, stato di verifica e collegamento.
+- **Dati dell'utente**: spunte e stati restano nel telefono (chiave `preparazione_utente`), separati dall'archivio importato, entrano nel backup e al ripristino si uniscono voce per voce (vince la modifica più recente). Un nuovo import del foglio non li cancella.
+- **Navigazione**:
+  - dentro Preparazione la scheda in basso evidenziata resta Oggi; "Oggi" in alto e la scheda Oggi riportano alla Home viaggio;
+  - cambiando app o bloccando il telefono si resta dove si era; un ricaricamento nella stessa sessione resta in Preparazione;
+  - un avvio completo riparte dalla Home viaggio.
+- **Inizio del viaggio**: all'istante reale della partenza (data, ora e fuso, non il cambio di data a destinazione) Preparazione esce dalla Home e da Altro; i dati restano. Il controllo avviene ogni 20 secondi e al ritorno in primo piano, anche offline.
+- **Limiti del ciclo di vita delle PWA su iOS**:
+  - l'app aperta dall'icona parte sempre da `start_url` (`#oggi`), quindi un avvio completo torna alla Home anche senza il controllo di sessione;
+  - se iOS chiude l'app in background per liberare memoria, il ritorno è un avvio completo e si riparte dalla Home: è il comportamento previsto, non un errore;
+  - con l'app sospesa non gira codice: il passaggio al viaggio avviene al primo ritorno in primo piano;
+  - nessuna notifica: le scadenze vanno portate a mano nel Calendario finché la fase E non decide come farlo.
+- Test: `tests/preparazione.cjs` (37 controlli) e 26 controlli nuovi in `tests/modello.mjs`.
 
 ## Revisione UX 0.4.0 (Travel Companion)
 

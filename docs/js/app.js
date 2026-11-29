@@ -2,12 +2,12 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
 
-const S = { arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
+const S = { prep: {}, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
 const $view = document.getElementById('view');
 
 // ---------- utilità ----------
@@ -47,6 +47,7 @@ async function init() {
     S.prevMeta = (await db.kvGet('archivio_precedente_meta')) || null;
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
+    S.prep = (await db.kvGet('preparazione_utente')) || {};
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -63,6 +64,11 @@ async function init() {
     $view.innerHTML = `<div class="notice err"><b>Archivio locale non accessibile.</b><br>${esc(e.message || e)}</div>`;
     return;
   }
+  // Un avvio completo riparte dalla Home viaggio; un ricaricamento nella stessa sessione resta dov'era.
+  // Sull'app installata iOS apre sempre start_url (#oggi); se iOS chiude l'app in background, il ritorno è un avvio nuovo.
+  let nuovaSessione = true;
+  try { nuovaSessione = !sessionStorage.getItem('ta-sessione'); sessionStorage.setItem('ta-sessione', '1'); } catch {}
+  if (nuovaSessione && location.hash.startsWith('#preparazione')) history.replaceState(null, '', '#oggi');
   window.addEventListener('hashchange', render);
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
@@ -78,6 +84,7 @@ async function init() {
 function refreshHome(force = false) {
   if (!S.arch || document.visibilityState === 'hidden') return;
   const r = location.hash.slice(1).split('/')[0] || 'oggi';
+  if (r === 'preparazione' && force && !prepVisible()) return render(); // il viaggio è iniziato mentre l'app era in background
   if (r !== 'oggi') return;
   if (!force && M.nowTimeIn(S.arch.fuso_orario) === S.homeMinute) return;
   const y = window.scrollY;
@@ -111,15 +118,16 @@ function render() {
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (!S.arch) { tabbar.hidden = true; $view.innerHTML = viewWelcome(); return; }
   tabbar.hidden = false;
-  const r = route || 'oggi';
+  let r = route || 'oggi';
+  if (r === 'preparazione' && !prepVisible()) { history.replaceState(null, '', '#oggi'); r = 'oggi'; }
   if (r === 'spesa' && S.lastRoute !== 'spesa') S.formBack = ['oggi', 'programma'].includes(S.lastRoute) ? S.lastHash : '#soldi/spese';
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
-  const tabOf = { oggi: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro' };
+  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro' };
   document.querySelectorAll('.tabbar a').forEach(a => {
     if (a.dataset.tab === tabOf[r]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   const views = {
-    oggi: viewOggi, programma: () => viewProgramma(arg), hotel: () => arg ? viewHotel(arg) : viewHotelList(),
+    oggi: viewOggi, preparazione: () => viewPreparazione(arg, arg2), programma: () => viewProgramma(arg), hotel: () => arg ? viewHotel(arg) : viewHotelList(),
     soldi: () => viewSoldi(arg || 'converti'), spesa: () => viewSpesaForm(arg, arg2), altro: viewAltro, frasi: viewFrasi,
     strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni,
   };
@@ -294,6 +302,7 @@ function viewOggi() {
     <a class="sos" href="#emergenze" aria-label="Assistenza ed emergenze">SOS</a>
   </header>
   ${nextCardHTML(n)}
+  ${prepCardHTML()}
   <nav class="quick4" aria-label="Azioni rapide">
     ${q('#soldi/converti', 'swap', 'money', 'Converti')}
     ${q('#spesa/nuova', 'plus', 'money', 'Spesa')}
@@ -302,6 +311,159 @@ function viewOggi() {
   </nav>
   ${ctx.fase === 'durante' ? hotelBlock(partenza, destinazione, trasferimento, g) : ''}
   ${statusLine()}`;
+}
+
+// ---------- preparazione (schema 1.2) ----------
+// Visibile solo prima dell'inizio reale del viaggio (data, ora e fuso della partenza). Dopo, esce dalla navigazione ma i dati restano.
+function prepVisible() { return !!S.arch && M.hasPreparation(S.arch) && !M.tripStarted(S.arch, S.settings.data_simulata); }
+function prepTrip() { const t = S.prep[S.arch.id_viaggio] || {}; return { bagagli: t.bagagli || {}, compiti: t.compiti || {} }; }
+async function setPrep(sez, id, v) {
+  const trip = S.arch.id_viaggio;
+  const all = { ...S.prep, [trip]: { bagagli: {}, compiti: {}, ...(S.prep[trip] || {}) } };
+  all[trip][sez] = { ...all[trip][sez], [id]: { v, il: nowISO() } };
+  await db.kvSet('preparazione_utente', all);
+  S.prep = all;
+}
+function personName(id) { if (!id || id === 'COMUNE') return 'Comune'; return (S.arch.partecipanti || []).find(p => p.partecipante_id === id)?.nome || id; }
+function luggageTotal() {
+  const sp = prepTrip().bagagli, l = S.arch.bagagli || [];
+  return { fatti: l.filter(b => sp[b.voce_id]?.v === true).length, totale: l.length };
+}
+function tasksOpen() { const st = prepTrip().compiti; return (S.arch.preparazione || []).filter(c => M.taskState(c, st) === 'da fare'); }
+function deadlinesSorted() { return [...(S.arch.scadenze || [])].sort((x, y) => M.deadlineMs(x) - M.deadlineMs(y)); }
+function nextDeadline() { const now = M.nowMs(S.arch, S.settings.data_simulata); return deadlinesSorted().find(x => M.deadlineMs(x) >= now) || null; }
+// Tempo che manca: ore se è oggi, altrimenti giorni di calendario nel fuso indicato.
+function relTime(ms, tz) {
+  const now = M.nowMs(S.arch, S.settings.data_simulata), d = ms - now;
+  if (d < 0) return 'scaduta';
+  const g = M.daysBetween(M.dateAt(now, tz), M.dateAt(ms, tz));
+  if (g <= 0) { const h = Math.round(d / 3600000); return h < 1 ? `tra ${Math.max(1, Math.round(d / 60000))} min` : `oggi, tra ${h} or${h === 1 ? 'a' : 'e'}`; }
+  return g === 1 ? 'domani' : `tra ${g} giorni`;
+}
+const relDeadline = x => relTime(M.deadlineMs(x), x.fuso);
+function deadlineWhen(x) { return `${M.formatDateShort(x.data)}${x.ora ? ', ' + x.ora : ''} · ${M.tzLabel(x.fuso)}`; }
+function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class="pill ok">verificata</span>' : '<span class="pill warn">da verificare</span>'; }
+const progBar = (f, t) => `<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${f}"><span style="width:${t ? Math.round(f / t * 100) : 0}%"></span></span>`;
+
+function prepCardHTML() {
+  if (!prepVisible()) return '';
+  const lt = luggageTotal(), open = tasksOpen(), nd = nextDeadline();
+  const nomi = M.participantsWithCommon(S.arch).map(p => p.nome).join(', ');
+  const cats = [...new Set(open.map(c => c.categoria).filter(Boolean))].slice(0, 3).join(', ');
+  const row = (href, ic, title, sub, right) => `<a class="prow" href="${href}"><span class="badge-ico bg-blue">${icon(ic)}</span><span class="grow"><b>${title}</b><br><span class="sub">${esc(sub)}</span></span>${right ? `<span class="pcount">${right}</span>` : ''}</a>`;
+  return `<section class="card prep-c" aria-label="Preparazione">
+    <div class="next-k">Preparazione</div>
+    ${(S.arch.bagagli || []).length ? row('#preparazione/bagagli', 'luggage', 'Bagagli', nomi, `${lt.fatti}/${lt.totale}`) : ''}
+    ${(S.arch.preparazione || []).length ? row('#preparazione/cose', 'check', 'Cose da fare', open.length ? cats || 'Ancora da fare' : 'Tutto fatto', open.length ? `${open.length} da fare` : '') : ''}
+    ${(S.arch.scadenze || []).length ? row('#preparazione/scadenze', 'calendar', 'Scadenze', nd ? `${relDeadline(nd)} · ${nd.titolo}` : 'Nessuna scadenza imminente', '') : ''}
+    <a class="btn org prog-btn" href="#preparazione">Apri preparazione</a>
+  </section>`;
+}
+
+function prepBack(to) {
+  return to === 'oggi' ? `<a href="#oggi" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Oggi</a>`
+    : `<a href="#preparazione" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Preparazione</a>`;
+}
+
+function viewPreparazione(sub, arg) {
+  if (sub === 'bagagli') return viewBagagli(arg);
+  if (sub === 'cose') return viewCose();
+  if (sub === 'scadenze') return viewScadenze();
+  const a = S.arch, st = M.tripStart(a), gg = M.daysToDeparture(a, S.settings.data_simulata);
+  const tr = (a.attivita || []).filter(x => ['volo', 'treno', 'traghetto'].includes(x.tipo)).sort((x, y) => (x.data + (x.ora_inizio || '99')).localeCompare(y.data + (y.ora_inizio || '99')))[0];
+  const lt = luggageTotal(), open = tasksOpen(), nd = nextDeadline();
+  const row = (href, ic, title, sub2, right) => `<a class="row" href="${href}"><span class="badge-ico bg-blue">${icon(ic)}</span><span class="grow"><b>${title}</b><br><span class="sub">${esc(sub2)}</span></span>${right ? `<span class="pcount">${right}</span>` : ''}<span class="chev">${icon('right')}</span></a>`;
+  return `
+  ${prepBack('oggi')}
+  <div class="eyebrow">Prima della partenza</div><h1 style="margin-bottom:14px">Preparazione</h1>
+  <section class="card countdown">
+    <div class="cd-num"><b>${gg <= 0 ? 'Oggi' : gg}</b>${gg > 0 ? `<span>giorn${gg === 1 ? 'o' : 'i'} alla partenza</span>` : '<span>si parte</span>'}</div>
+    <h3>${esc(a.viaggio)}</h3>
+    <p class="muted small" style="margin:0">Partenza ${esc(M.formatDateLong(st.data))}${st.ora ? ', ' + esc(st.ora) + ' · ' + esc(M.tzLabel(st.fuso)) : ''}${st.luogo ? ' · ' + esc(st.luogo) : ''}</p>
+    ${st.fonte === 'primo-giorno' ? '<p class="small"><span class="pill warn">orario di partenza non indicato</span> uso la mezzanotte del primo giorno.</p>' : ''}
+    ${tr ? `<div class="cd-trip"><span class="sub">${icon(ICONA_TIPO[tr.tipo] || 'plane')} ${esc(M.formatDateShort(tr.data))}${tr.ora_inizio ? ' · ' + esc(tr.ora_inizio) : ''}</span><br><b>${esc(tr.titolo)}</b>${statoPill(tr.stato_prenotazione)}
+      <div class="tools-row">${activityTools(tr)}</div></div>` : ''}
+  </section>
+  <div class="card tight">
+    ${(a.bagagli || []).length ? row('#preparazione/bagagli', 'luggage', 'Bagagli', M.participantsWithCommon(a).map(p => p.nome).join(', '), `${lt.fatti}/${lt.totale}`) : ''}
+    ${(a.preparazione || []).length ? row('#preparazione/cose', 'check', 'Cose da fare', open.length ? `${open.length} ancora da fare` : 'Tutto fatto', '') : ''}
+    ${(a.scadenze || []).length ? row('#preparazione/scadenze', 'calendar', 'Scadenze', nd ? `Prossima ${relDeadline(nd)}: ${nd.titolo}` : 'Nessuna scadenza imminente', '') : ''}
+  </div>
+  <p class="muted small">Le spunte restano su questo telefono e vengono salvate nel backup. Non si sincronizzano da sole con gli altri telefoni.</p>`;
+}
+
+function viewBagagli(chi) {
+  const a = S.arch, sp = prepTrip().bagagli;
+  const pp = M.participantsWithCommon(a).filter(p => (a.bagagli || []).some(b => b.partecipante_id === p.id));
+  const sel = pp.find(p => p.id === chi) || pp.find(p => p.id === S.prepChi) || pp[0];
+  if (!sel) return `${prepBack()}<h1>Bagagli</h1><div class="empty">Nessuna voce nell'archivio.</div>`;
+  S.prepChi = sel.id;
+  const voci = (a.bagagli || []).map((b, i) => ({ b, i })).filter(x => x.b.partecipante_id === sel.id)
+    .sort((x, y) => (x.b.ordine ?? Infinity) - (y.b.ordine ?? Infinity) || x.i - y.i).map(x => x.b);
+  const cats = [...new Set(voci.map(b => b.categoria || 'Varie'))];
+  const pr = M.luggageProgress(a, sel.id, sp);
+  return `
+  ${prepBack()}
+  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:14px">Bagagli</h1>
+  <div class="chips pchips" role="group" aria-label="Di chi">${pp.map(p => { const q = M.luggageProgress(a, p.id, sp); return `<a class="chip" href="#preparazione/bagagli/${encodeURIComponent(p.id)}" aria-pressed="${p.id === sel.id}">${esc(p.nome)} <span class="cnt">${q.fatti}/${q.totale}</span></a>`; }).join('')}</div>
+  <div class="pline"><b>${esc(sel.nome)}</b><span class="muted small">${pr.fatti} di ${pr.totale} pronti</span></div>
+  ${progBar(pr.fatti, pr.totale)}
+  ${cats.map(c => `<h2>${esc(c)}</h2><div class="card tight">${voci.filter(b => (b.categoria || 'Varie') === c).map(b => {
+    const on = sp[b.voce_id]?.v === true;
+    return `<button class="row check-row" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${on}"><span class="tick">${on ? icon('check') : ''}</span>
+      <span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}${b.note ? `<br><span class="sub">${esc(b.note)}</span>` : ''}</span></button>`;
+  }).join('')}</div>`).join('')}`;
+}
+
+function taskCard(c, st) {
+  const s = M.taskState(c, st);
+  const sc = c.scadenza_id ? (S.arch.scadenze || []).find(x => x.scadenza_id === c.scadenza_id) : null;
+  const links = M.linksFor(S.arch, 'preparazione', c.compito_id);
+  return `<div class="task${s !== 'da fare' ? ' done' : ''}">
+    <button class="tick-btn" data-act="task-toggle" data-id="${esc(c.compito_id)}" aria-pressed="${s === 'fatto'}" aria-label="${s === 'fatto' ? 'Segna come da fare' : 'Segna come fatto'}: ${esc(c.titolo)}"><span class="tick">${s === 'fatto' ? icon('check') : ''}</span></button>
+    <div class="grow">
+      <b>${esc(c.titolo)}</b>${s === 'non necessario' ? ' <span class="pill neutral">non necessario</span>' : ''}
+      ${c.descrizione ? `<div class="small">${esc(c.descrizione)}</div>` : ''}
+      <div class="sub">${esc([personName(c.partecipante_id), c.categoria].filter(Boolean).join(' · '))}</div>
+      ${sc ? `<a class="sc-link" href="#preparazione/scadenze">${icon('calendar')} ${esc(deadlineWhen(sc))} · ${esc(relDeadline(sc))}</a>` : ''}
+      <div class="tools-row">${links.map(l => linkButton(l)).join('')}
+        ${s !== 'fatto' ? `<button class="mini" data-act="task-nn" data-id="${esc(c.compito_id)}" aria-pressed="${s === 'non necessario'}">${s === 'non necessario' ? 'Rimetti da fare' : 'Non necessario'}</button>` : ''}</div>
+    </div></div>`;
+}
+
+function viewCose() {
+  const st = prepTrip().compiti;
+  const all = [...(S.arch.preparazione || [])].map((c, i) => ({ c, i })).sort((x, y) => (x.c.ordine ?? Infinity) - (y.c.ordine ?? Infinity) || x.i - y.i).map(x => x.c);
+  const daFare = all.filter(c => M.taskState(c, st) === 'da fare'), chiuse = all.filter(c => M.taskState(c, st) !== 'da fare');
+  return `
+  ${prepBack()}
+  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:6px">Cose da fare</h1>
+  <p class="muted small">${daFare.length} da fare · ${chiuse.length} chiuse</p>
+  ${daFare.length ? `<div class="card tight">${daFare.map(c => taskCard(c, st)).join('')}</div>` : '<div class="empty">Tutto fatto.</div>'}
+  ${chiuse.length ? `<h2>Fatte o non necessarie</h2><div class="card tight">${chiuse.map(c => taskCard(c, st)).join('')}</div>` : ''}`;
+}
+
+function viewScadenze() {
+  const st = prepTrip().compiti, now = M.nowMs(S.arch, S.settings.data_simulata);
+  const list = deadlinesSorted();
+  const fut = list.filter(x => M.deadlineMs(x) >= now), pass = list.filter(x => M.deadlineMs(x) < now);
+  const card = x => {
+    const links = M.linksFor(S.arch, 'scadenza', x.scadenza_id);
+    const comp = (S.arch.preparazione || []).filter(c => c.scadenza_id === x.scadenza_id);
+    return `<div class="deadline">
+      <div class="dl-when"><b>${esc(deadlineWhen(x))}</b> <span class="pill ${M.deadlineMs(x) < now ? 'neutral' : 'info'}">${esc(relDeadline(x))}</span></div>
+      <b>${esc(x.titolo)}</b> ${verifPill(x)}
+      <div class="sub">Fonte: ${esc(x.fonte)}${x.tipo ? ' · ' + esc(x.tipo) : ''}</div>
+      ${comp.map(c => `<div class="sub">Da fare collegato: ${esc(c.titolo)} (${esc(M.taskState(c, st))})</div>`).join('')}
+      ${links.length ? `<div class="tools-row">${links.map(l => linkButton(l, DOC_TIPI.includes(l.tipo) || l.tipo === 'prenotazione' ? 'doc' : '')).join('')}</div>` : ''}
+    </div>`;
+  };
+  return `
+  ${prepBack()}
+  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:14px">Scadenze</h1>
+  ${fut.length ? `<div class="card tight">${fut.map(card).join('')}</div>` : '<div class="empty">Nessuna scadenza in arrivo.</div>'}
+  ${pass.length ? `<h2>Passate</h2><div class="card tight">${pass.map(card).join('')}</div>` : ''}
+  <p class="muted small">Ogni orario è indicato nel suo fuso. L'app non invia notifiche: per gli impegni importanti metti tu un promemoria nel Calendario.</p>`;
 }
 
 function activityRow(a, attuale) {
@@ -632,7 +794,8 @@ function viewAltro() {
   const row = (href, ic, tone, title, sub) => `<a class="row" href="${href}"><span class="badge-ico bg-${tone}">${icon(ic)}</span><span class="grow"><b>${title}</b>${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>`;
   return `
   <h1 style="margin-bottom:14px">Altro</h1>
-  <div class="card tight">${row('#emergenze', 'lifebuoy', 'red', 'Assistenza ed emergenze', 'Numeri, consolato, assicurazione, hotel')}</div>
+  <div class="card tight">${row('#emergenze', 'lifebuoy', 'red', 'Assistenza ed emergenze', 'Numeri, consolato, assicurazione, hotel')}
+    ${prepVisible() ? row('#preparazione', 'luggage', 'blue', 'Preparazione', 'Bagagli, cose da fare, scadenze') : ''}</div>
   <h2>Strumenti</h2>
   <div class="card tight">
     ${row('#frasi', 'speech', 'violet', 'Frasario', `${(S.arch.frasi || []).length} frasi`)}
@@ -968,7 +1131,7 @@ async function exportBackup() {
   const backup = {
     tipo: 'backup', app: 'travel-assistant', versione_backup: 1, versione_app: APP_VERSION, creato_il: nowISO(),
     dispositivo: S.settings.dispositivo, device_id: S.settings.device_id,
-    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie,
+    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie, preparazione_utente: S.prep,
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
@@ -1009,10 +1172,11 @@ async function confirmRestore(withArch) {
   if (!S.arch && !pb.archivio) { S.lastImport = { ok: false, errori: ['Il backup non contiene un archivio di viaggio: importa prima un archivio.'] }; S.pendingBackup = null; return render(); }
   try {
     const meta = useArch ? { importato_il: nowISO(), origine: 'Ripristino backup', nome: 'Backup ' + fmtDateTime(pb.creato_il) } : null;
-    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
+    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, preparazione_utente: pb.preparazione_utente, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
     // ricarico tutto dallo stato salvato: è la verità
     S.settings = (await db.kvGet('impostazioni')) || S.settings;
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
+    S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.spese = await db.speseAll();
     if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
@@ -1021,6 +1185,9 @@ async function confirmRestore(withArch) {
   S.pendingBackup = null;
   if (S.arch && location.hash !== '#archivio') location.hash = '#archivio'; else render();
 }
+
+// Ridisegna la vista senza perdere la posizione di scorrimento (spunte e stati).
+function renderKeep() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
 // ---------- eventi ----------
 async function onClick(e) {
@@ -1072,6 +1239,18 @@ async function onClick(e) {
       S.form[el.dataset.field] = el.dataset.val;
       document.querySelectorAll(`[data-act="form-chip"][data-field="${el.dataset.field}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.val === el.dataset.val));
       return updateSpesaPreview();
+    }
+    case 'bag-toggle': {
+      const on = prepTrip().bagagli[el.dataset.id]?.v === true;
+      await setPrep('bagagli', el.dataset.id, !on); return renderKeep();
+    }
+    case 'task-toggle': {
+      const c = (S.arch.preparazione || []).find(x => x.compito_id === el.dataset.id); if (!c) return;
+      await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'fatto' ? 'da fare' : 'fatto'); return renderKeep();
+    }
+    case 'task-nn': {
+      const c = (S.arch.preparazione || []).find(x => x.compito_id === el.dataset.id); if (!c) return;
+      await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'non necessario' ? 'da fare' : 'non necessario'); return renderKeep();
     }
     case 'tr-run': return runTranslate();
     case 'tr-paste': return pasteTranslation();

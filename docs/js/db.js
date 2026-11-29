@@ -3,6 +3,7 @@
 //   kv      -> chiave/valore (archivio corrente, archivio precedente, impostazioni)
 //   spese   -> una riga per spesa, chiave = id (UUID). Mai toccato dagli import di archivio.
 
+import { mergePrepUser } from './model.js';
 const DB_NAME = 'travel-assistant';
 const DB_VERSION = 1;
 let dbPromise = null;
@@ -120,7 +121,7 @@ export function speseMerge(list) {
 
 // Ripristino completo in UNA transazione su entrambi gli store:
 // o va tutto a buon fine, o non cambia nulla.
-// payload: { spese[], frasi[], cambi_manuali{}, archivio?, archivio_meta?, impostazioniBase{} }
+// payload: { spese[], frasi[], cambi_manuali{}, preparazione_utente?{}, archivio?, archivio_meta?, impostazioniBase{} }
 export function restoreAll(payload) {
   const esito = { added: 0, updated: 0, kept: 0, frasiAggiunte: 0 };
   return tx(['kv', 'spese'], 'readwrite', t => {
@@ -147,6 +148,9 @@ export function restoreAll(payload) {
       for (const [trip, rates] of Object.entries(payload.cambi_manuali || {})) cm[trip] = { ...rates, ...(cm[trip] || {}) };
       kv.put({ ...imp, cambi_manuali: cm }, 'impostazioni');
     };
+    if (payload.preparazione_utente && Object.keys(payload.preparazione_utente).length) {
+      kv.get('preparazione_utente').onsuccess = e => kv.put(mergePrepUser(e.target.result, payload.preparazione_utente), 'preparazione_utente');
+    }
     if (payload.archivio) {
       kv.get('archivio').onsuccess = e1 => {
         const cur = e1.target.result;

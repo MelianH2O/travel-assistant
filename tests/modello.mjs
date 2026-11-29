@@ -62,8 +62,54 @@ const stato = (arch, ora, data = '2026-11-28') => M.nextActivity(arch, data, ora
   check('Dopo l\'ultima fascia: nessun altro impegno', stato(a, '23:30').stato === 'nessun-altro'); }
 
 // 6. Compatibilità dichiarata
-check('Schemi accettati: 1.0 e 1.1 (non 1.2)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1');
-{ const r = demo(); r.versione = '1.2'; check('Archivio 1.2 rifiutato dalla 0.4.0 con messaggio chiaro', !M.validateArchive(r).ok); }
+check('Schemi accettati: 1.0, 1.1 e 1.2 (non 1.3)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2');
+{ const r = demo(); r.versione = '1.3'; check('Archivio 1.3 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
+
+// 5. Schema 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze
+{ const v = valida(demo()); check('Demo 1.2 valida, senza avvisi', v.ok && v.avvisi.length === 0 && v.archivio.versione === '1.2', v.errori.join(' ')); }
+{ const v = valida(JSON.parse(fs.readFileSync(new URL('../docs/demo/test-schema-1-0.json', import.meta.url))));
+  check('Archivio 1.0 ancora valido, senza preparazione', v.ok && !M.hasPreparation(v.archivio) && v.archivio.partenza === null); }
+for (const k of ['partecipanti', 'bagagli', 'preparazione', 'scadenze']) {
+  const r = demo(); r[k] = { x: 1 }; const v = valida(r);
+  check(`${k} non elenco: rifiutato senza eccezioni`, !v.ok && !v.eccezione && v.errori.some(e => e.includes(`"${k}" deve essere un elenco`)));
+}
+{ const r = demo(); r.partecipanti.push({ partecipante_id: 'COMUNE', nome: 'X' }); check('COMUNE riservato', !valida(r).ok); }
+{ const r = demo(); r.bagagli[0].partecipante_id = 'P9'; check('Bagaglio di partecipante inesistente: rifiutato', !valida(r).ok); }
+{ const r = demo(); r.bagagli[1].voce_id = r.bagagli[0].voce_id; check('Voce bagaglio duplicata: rifiutata', !valida(r).ok); }
+{ const r = demo(); r.preparazione[0].stato_iniziale = 'forse'; check('Stato compito non valido: rifiutato', !valida(r).ok); }
+{ const r = demo(); r.scadenze[0].fonte = ''; const v = valida(r); check('Scadenza senza fonte: rifiutata', !v.ok && v.errori.some(e => e.includes('fonte'))); }
+{ const r = demo(); r.scadenze[0].stato_verifica = 'ok'; check('Scadenza con stato_verifica non ammesso: rifiutata', !valida(r).ok); }
+{ const r = demo(); r.scadenze[0].fuso = 'Marte/Base'; check('Scadenza con fuso non valido: rifiutata', !valida(r).ok); }
+{ const r = demo(); r.partenza_data_ora = '2026-11-26 03:30'; check('partenza_data_ora malformata: rifiutata', !valida(r).ok); }
+{ const r = demo(); r.partenza_fuso = ''; check('partenza senza fuso: rifiutata', !valida(r).ok); }
+{ const v = valida(demo()); check('Scadenza senza fuso: prende il fuso del viaggio', v.archivio.scadenze.find(x => x.scadenza_id === 'S4').fuso === 'Asia/Shanghai'); }
+
+// 6. Inizio del viaggio: istante reale con data, ora e fuso della partenza
+check('zonedToEpoch: Roma in inverno (UTC+1)', new Date(M.zonedToEpoch('2026-12-22', '10:30', 'Europe/Rome')).toISOString() === '2026-12-22T09:30:00.000Z');
+check('zonedToEpoch: Roma il giorno del cambio d\'ora (UTC+2 dopo le 3)', new Date(M.zonedToEpoch('2026-03-29', '03:30', 'Europe/Rome')).toISOString() === '2026-03-29T01:30:00.000Z');
+check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '10:00', 'Asia/Shanghai')).toISOString() === '2026-11-28T02:00:00.000Z');
+{ const a = valida(demo()).archivio, st = M.tripStart(a);
+  check('tripStart: usa partenza_data_ora + partenza_fuso', st.fonte === 'partenza' && new Date(st.ms).toISOString() === '2026-11-26T02:30:00.000Z');
+  const r = demo(); delete r.partenza_data_ora; delete r.partenza_fuso; const b = valida(r).archivio;
+  check('tripStart senza partenza: primo volo con orario nel fuso del viaggio', M.tripStart(b).fonte === 'attivita' && new Date(M.tripStart(b).ms).toISOString() === '2026-11-26T02:30:00.000Z');
+  const r2 = demo(); delete r2.partenza_data_ora; delete r2.partenza_fuso; r2.attivita = []; const c = valida(r2).archivio;
+  check('tripStart senza voli: mezzanotte del primo giorno nel fuso del viaggio', M.tripStart(c).fonte === 'primo-giorno' && new Date(M.tripStart(c).ms).toISOString() === '2026-11-25T16:00:00.000Z');
+  const realNow = Date.now;
+  Date.now = () => Date.parse('2026-11-26T02:29:00Z'); const prima = M.tripStarted(a);
+  Date.now = () => Date.parse('2026-11-26T02:30:00Z'); const dopo = M.tripStarted(a);
+  Date.now = realNow;
+  check('tripStarted cambia all\'istante della partenza, non al cambio di data', prima === false && dopo === true);
+}
+
+// 7. Spunte e stati: dati utente, normalizzati e uniti per data di modifica
+{ const e = []; const n = M.normalizePrepUser({ demo: { bagagli: { 'BP1-1': { v: true, il: '2026-11-20T10:00:00Z' }, bad: { v: 'x' } }, compiti: { T1: { v: 'fatto', il: '2026-11-20T10:00:00Z' }, T2: { v: 'boh' } } } }, e);
+  check('normalizePrepUser: tiene le voci valide e segnala le altre', n.demo.bagagli['BP1-1'].v === true && !n.demo.bagagli.bad && n.demo.compiti.T1.v === 'fatto' && !n.demo.compiti.T2 && e.length === 2); }
+{ const cur = { demo: { bagagli: { a: { v: true, il: '2026-11-20T10:00:00Z' }, b: { v: false, il: '2026-11-21T10:00:00Z' } }, compiti: {} } };
+  const inc = { demo: { bagagli: { a: { v: false, il: '2026-11-19T10:00:00Z' }, b: { v: true, il: '2026-11-22T10:00:00Z' }, c: { v: true, il: '2026-11-22T10:00:00Z' } }, compiti: { T1: { v: 'fatto', il: '2026-11-22T10:00:00Z' } } } };
+  const m = M.mergePrepUser(cur, inc);
+  check('mergePrepUser: vince la modifica più recente, nessuna voce persa', m.demo.bagagli.a.v === true && m.demo.bagagli.b.v === true && m.demo.bagagli.c.v === true && m.demo.compiti.T1.v === 'fatto'); }
+{ const v = M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [] });
+  check('Backup senza preparazione (versioni precedenti): accettato', v.ok && Object.keys(v.preparazione_utente).length === 0); }
 
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;

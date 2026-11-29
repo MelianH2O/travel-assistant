@@ -3,7 +3,7 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0', '1.1'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2'];
 export const VERSIONE_BACKUP = 1;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -15,7 +15,7 @@ export const FASCE = ['mattina', 'pranzo', 'pomeriggio', 'sera', 'notte', 'giorn
 export const TIPI_ATTIVITA = ['volo', 'treno', 'traghetto', 'trasferimento', 'hotel', 'attrazione', 'ristorante', 'escursione', 'evento', 'libero', 'altro'];
 export const STATI_PRENOTAZIONE = ['confermato', 'pagato', 'da confermare', 'da prenotare', 'facoltativo', 'non necessario'];
 export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'altro'];
-const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno'];
+const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno', 'preparazione', 'scadenza', 'bagaglio', 'approfondimento', 'ristorante'];
 
 const str = v => (v === null || v === undefined || typeof v === 'object') ? '' : String(v).trim();
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -38,6 +38,20 @@ function partsIn(tz, date = new Date()) {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(date)) p[x.type] = x.value;
   return p;
+}
+
+// Istante assoluto (ms) di una data e ora locali in un fuso IANA. Gestisce l'ora legale con due passaggi.
+export function zonedToEpoch(data, ora, tz) {
+  const [y, mo, d] = data.split('-').map(Number);
+  const [h, mi] = (ora || '00:00').split(':').map(Number);
+  const target = Date.UTC(y, mo - 1, d, h, mi);
+  let t = target;
+  for (let k = 0; k < 2; k++) {
+    const p = partsIn(tz, new Date(t));
+    const seen = Date.UTC(+p.year, +p.month - 1, +p.day, p.hour === '24' ? 0 : +p.hour, +p.minute);
+    t += target - seen;
+  }
+  return t;
 }
 
 export function todayIn(tz, simulated) {
@@ -253,6 +267,71 @@ export function validateArchive(raw) {
   if (!idViaggio) avvisi.push('Manca "id_viaggio": lo ricavo dal nome. Meglio indicarlo esplicitamente e non cambiarlo più.');
   if (idViaggio && !/^[A-Za-z0-9._-]{1,80}$/.test(idViaggio)) errori.push(`id_viaggio "${idViaggio}" non valido (solo lettere, numeri, . _ -).`);
 
+  // ---- 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze ----
+  let partenza = null;
+  const pdo = str(raw.partenza_data_ora), pfu = str(raw.partenza_fuso);
+  if (pdo || pfu) {
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(pdo);
+    if (!m || !isValidDate(m[1]) || !RE_ORA.test(m[2])) errori.push(`partenza_data_ora "${pdo}" non valida (AAAA-MM-GGTHH:MM).`);
+    else if (!pfu || !isValidTimeZone(pfu)) errori.push(`partenza_fuso "${pfu}" non valido.`);
+    else partenza = { data: m[1], ora: m[2], fuso: pfu, luogo: str(raw.partenza_luogo) };
+  }
+  const RE_ID = /^[A-Za-z0-9._-]{1,80}$/;
+  const unici = (list, campo, nome) => { const v = new Set(); list.forEach((x, i) => {
+    if (!x[campo] || !RE_ID.test(x[campo])) errori.push(`${nome} n. ${i + 1}: ${campo} mancante o non valido.`);
+    else if (v.has(x[campo])) errori.push(`${nome} "${x[campo]}" duplicato.`);
+    v.add(x[campo]); }); return v; };
+  const numOrNull = (v, dove) => { if (v === '' || v === undefined) return null; const n = Number(v); if (!Number.isFinite(n)) { errori.push(`${dove}: valore numerico non valido.`); return null; } return n; };
+
+  for (const k of ['partecipanti', 'bagagli', 'preparazione', 'scadenze']) {
+    if (raw[k] !== undefined && raw[k] !== null && !Array.isArray(raw[k])) errori.push(`"${k}" deve essere un elenco.`);
+  }
+  const partecipanti = elenco('partecipanti', ['partecipante_id', 'nome', 'ordine'], 'Partecipante');
+  const pids = unici(partecipanti, 'partecipante_id', 'Partecipante');
+  if (pids.has('COMUNE')) errori.push('Partecipante: "COMUNE" è riservato alla categoria Comune.');
+  partecipanti.forEach(p => { if (!p.nome) errori.push(`Partecipante "${p.partecipante_id}": manca il nome.`); p.ordine = numOrNull(p.ordine, `Partecipante "${p.partecipante_id}"`); });
+  const chi = (id, dove, obbl) => { if (!id) { if (obbl) errori.push(`${dove}: manca partecipante_id.`); return; } if (id !== 'COMUNE' && !pids.has(id)) errori.push(`${dove}: partecipante "${id}" inesistente.`); };
+
+  const bagagli = elenco('bagagli', ['voce_id', 'partecipante_id', 'categoria', 'voce', 'quantita', 'note', 'ordine'], 'Bagaglio');
+  unici(bagagli, 'voce_id', 'Voce bagaglio');
+  bagagli.forEach(b => { const d = `Voce bagaglio "${b.voce_id}"`; chi(b.partecipante_id, d, true); if (!b.voce) errori.push(`${d}: manca il testo.`); b.quantita = numOrNull(b.quantita, d); b.ordine = numOrNull(b.ordine, d); });
+
+  const preparazione = elenco('preparazione', ['compito_id', 'titolo', 'descrizione', 'partecipante_id', 'categoria', 'scadenza_id', 'stato_iniziale', 'ordine'], 'Compito');
+  unici(preparazione, 'compito_id', 'Compito');
+  const scadenze = elenco('scadenze', ['scadenza_id', 'titolo', 'data', 'ora', 'fuso', 'tipo', 'fonte', 'stato_verifica', 'avvisi_minuti'], 'Scadenza');
+  const sids = unici(scadenze, 'scadenza_id', 'Scadenza');
+  preparazione.forEach(c => {
+    const d = `Compito "${c.compito_id}"`;
+    if (!c.titolo) errori.push(`${d}: manca il titolo.`);
+    chi(c.partecipante_id, d, false);
+    c.stato_iniziale = normStato(c.stato_iniziale) || 'da fare';
+    if (!STATI_COMPITO.includes(c.stato_iniziale)) errori.push(`${d}: stato "${c.stato_iniziale}" non valido (ammessi: ${STATI_COMPITO.join(', ')}).`);
+    if (c.scadenza_id && !sids.has(c.scadenza_id)) avvisi.push(`${d}: scadenza "${c.scadenza_id}" inesistente.`);
+    c.ordine = numOrNull(c.ordine, d);
+  });
+  scadenze.forEach(x => {
+    const d = `Scadenza "${x.scadenza_id}"`;
+    if (!x.titolo) errori.push(`${d}: manca il titolo.`);
+    if (!isValidDate(x.data)) errori.push(`${d}: data "${x.data}" non valida.`);
+    if (x.ora && !RE_ORA.test(x.ora)) errori.push(`${d}: ora "${x.ora}" non valida.`);
+    x.fuso = x.fuso || fuso;
+    if (!isValidTimeZone(x.fuso)) errori.push(`${d}: fuso "${x.fuso}" non valido.`);
+    if (!x.fonte) errori.push(`${d}: manca la fonte. Una scadenza senza fonte non si inserisce.`);
+    x.stato_verifica = normStato(x.stato_verifica);
+    if (!['verificata', 'da verificare'].includes(x.stato_verifica)) errori.push(`${d}: stato_verifica deve essere "verificata" o "da verificare".`);
+    x.avvisi_minuti = x.avvisi_minuti ? x.avvisi_minuti.split(/[,;\s]+/).filter(Boolean).map(Number) : [];
+    if (x.avvisi_minuti.some(n => !Number.isInteger(n) || n < 0 || n > 525600)) errori.push(`${d}: avvisi_minuti non validi.`);
+  });
+  collegamenti.forEach(l => {
+    if (l.riferimento_tipo === 'preparazione' && !preparazione.some(c => c.compito_id === l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": compito "${l.riferimento_id}" inesistente.`);
+    if (l.riferimento_tipo === 'scadenza' && !sids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": scadenza "${l.riferimento_id}" inesistente.`);
+  });
+  if (versione === '1.2') {
+    if (Array.isArray(raw.approfondimenti) && raw.approfondimenti.length) avvisi.push('Approfondimenti presenti: verranno mostrati in una versione successiva dell\'app.');
+    if (Array.isArray(raw.ristoranti) && raw.ristoranti.length) avvisi.push('Ristoranti presenti: verranno mostrati in una versione successiva dell\'app.');
+    if ((raw.attivita || []).some(a => isObj(a) && str(a.fuso) && str(a.fuso) !== fuso)) avvisi.push('Alcune attività hanno un fuso diverso da quello del viaggio: per ora gli orari sono mostrati come scritti, senza conversione.');
+  }
+
   if (errori.length) return { ok: false, errori, avvisi };
   const archivio = {
     versione, viaggio: str(raw.viaggio), id_viaggio: idViaggio || slug(raw.viaggio),
@@ -260,6 +339,7 @@ export function validateArchive(raw) {
     categorie_spesa: lista('categorie_spesa').length ? lista('categorie_spesa') : null,
     metodi_pagamento: lista('metodi_pagamento').length ? lista('metodi_pagamento') : null,
     dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita,
+    partenza, partecipanti, bagagli, preparazione, scadenze,
   };
   return { ok: true, errori, avvisi, archivio };
 }
@@ -455,14 +535,51 @@ export function validateBackup(raw) {
   }
   if (raw.impostazioni !== undefined && !isObj(raw.impostazioni)) errori.push('Impostazioni non valide.');
   const cambi_manuali = normalizeManualRates(raw.impostazioni?.cambi_manuali, archivio?.id_viaggio, errori);
+  const preparazione_utente = normalizePrepUser(raw.preparazione_utente, errori);
 
   return {
-    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali,
+    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, preparazione_utente,
     creato_il: str(raw.creato_il), dispositivo: str(raw.dispositivo),
   };
 }
 
 export { normalizeManualRates };
+
+// Spunte dei bagagli e stato delle cose da fare: dati dell'utente, separati dall'archivio importato.
+// Forma: { id_viaggio: { bagagli: { voce_id: { v: true|false, il: ISO } }, compiti: { compito_id: { v: stato, il: ISO } } } }
+export const STATI_COMPITO = ['da fare', 'fatto', 'non necessario'];
+export function normalizePrepUser(raw, errori = []) {
+  const out = {};
+  if (raw === undefined || raw === null) return out;
+  if (!isObj(raw)) { errori.push('Dati della preparazione non validi.'); return out; }
+  const RE = /^[A-Za-z0-9._-]{1,80}$/;
+  for (const [trip, t] of Object.entries(raw)) {
+    if (!RE.test(trip) || !isObj(t)) { errori.push(`Preparazione del viaggio "${trip}": non valida.`); continue; }
+    const o = { bagagli: {}, compiti: {} };
+    for (const [sez, ok] of [['bagagli', v => typeof v === 'boolean'], ['compiti', v => STATI_COMPITO.includes(v)]]) {
+      if (t[sez] === undefined) continue;
+      if (!isObj(t[sez])) { errori.push(`Preparazione "${trip}": "${sez}" non valido.`); continue; }
+      for (const [id, r] of Object.entries(t[sez])) {
+        if (!RE.test(id) || !isObj(r) || !ok(r.v) || (r.il !== undefined && (typeof r.il !== 'string' || isNaN(Date.parse(r.il))))) { errori.push(`Preparazione "${trip}": voce "${id}" non valida.`); continue; }
+        o[sez][id] = { v: r.v, il: r.il || '' };
+      }
+    }
+    out[trip] = o;
+  }
+  return out;
+}
+// Unione: per ogni voce vince la modifica più recente.
+export function mergePrepUser(cur, inc) {
+  const out = JSON.parse(JSON.stringify(cur || {}));
+  for (const [trip, t] of Object.entries(inc || {})) {
+    const o = out[trip] = out[trip] || { bagagli: {}, compiti: {} };
+    for (const sez of ['bagagli', 'compiti']) {
+      o[sez] = o[sez] || {};
+      for (const [id, r] of Object.entries(t[sez] || {})) if (!o[sez][id] || (r.il || '') > (o[sez][id].il || '')) o[sez][id] = r;
+    }
+  }
+  return out;
+}
 
 
 // ---------- attività e prossima attività (regole deterministiche, nessuna interpretazione del testo) ----------
@@ -563,3 +680,45 @@ export function timeLabel(a) {
   if (a.ora_inizio) return a.ora_fine ? `${a.ora_inizio}–${a.ora_fine}` : a.ora_inizio;
   return a.fascia ? ETICHETTA_FASCIA[a.fascia] : '';
 }
+
+
+// ---------- avvio del viaggio e preparazione (schema 1.2) ----------
+// Istante in cui comincia la modalità viaggio, con la regola di SCHEMA.md:
+// 1) partenza_data_ora + partenza_fuso; 2) primo volo/treno/traghetto con orario; 3) mezzanotte del primo giorno nel fuso del viaggio.
+export function tripStart(arch) {
+  if (arch.partenza) return { ms: zonedToEpoch(arch.partenza.data, arch.partenza.ora, arch.partenza.fuso), fonte: 'partenza', ...arch.partenza };
+  const tr = (arch.attivita || []).filter(a => ['volo', 'treno', 'traghetto'].includes(a.tipo) && a.ora_inizio).sort((x, y) => (x.data + x.ora_inizio).localeCompare(y.data + y.ora_inizio))[0];
+  if (tr) return { ms: zonedToEpoch(tr.data, tr.ora_inizio, arch.fuso_orario), fonte: 'attivita', data: tr.data, ora: tr.ora_inizio, fuso: arch.fuso_orario, luogo: tr.localita };
+  const d = arch.giorni[0].data;
+  return { ms: zonedToEpoch(d, '00:00', arch.fuso_orario), fonte: 'primo-giorno', data: d, ora: '', fuso: arch.fuso_orario, luogo: '' };
+}
+// "Adesso" come istante. Con una data simulata uso quella data e l'ora reale nel fuso del viaggio.
+export function nowMs(arch, simulated) {
+  if (simulated && isValidDate(simulated)) return zonedToEpoch(simulated, nowTimeIn(arch.fuso_orario), arch.fuso_orario);
+  return Date.now();
+}
+export function tripStarted(arch, simulated) { return nowMs(arch, simulated) >= tripStart(arch).ms; }
+export function hasPreparation(arch) { return !!((arch.bagagli && arch.bagagli.length) || (arch.preparazione && arch.preparazione.length) || (arch.scadenze && arch.scadenze.length)); }
+export function participantsWithCommon(arch) {
+  const p = [...(arch.partecipanti || [])].sort((a, b) => (a.ordine ?? Infinity) - (b.ordine ?? Infinity));
+  const out = p.map(x => ({ id: x.partecipante_id, nome: x.nome }));
+  if ((arch.bagagli || []).some(b => b.partecipante_id === 'COMUNE') || (arch.preparazione || []).some(c => c.partecipante_id === 'COMUNE' || !c.partecipante_id)) out.push({ id: 'COMUNE', nome: 'Comune' });
+  return out;
+}
+// stato = { voce_id/compito_id: { v: true|'fatto'|..., il: ISO } } del viaggio corrente
+export function luggageProgress(arch, chi, spunte) {
+  const l = (arch.bagagli || []).filter(b => b.partecipante_id === chi);
+  return { fatti: l.filter(b => spunte[b.voce_id]?.v === true).length, totale: l.length };
+}
+export function taskState(c, stati) { return (stati[c.compito_id] && stati[c.compito_id].v) || c.stato_iniziale || 'da fare'; }
+export function deadlineMs(x) { return zonedToEpoch(x.data, x.ora || '23:59', x.fuso); }
+// Data (AAAA-MM-GG) di un istante in un fuso.
+export function dateAt(ms, tz) { const p = partsIn(tz, new Date(ms)); return `${p.year}-${p.month}-${p.day}`; }
+// Giorni di calendario alla partenza, contati nel fuso della partenza (0 = si parte oggi).
+export function daysToDeparture(arch, simulated) {
+  const st = tripStart(arch);
+  return daysBetween(dateAt(nowMs(arch, simulated), st.fuso), st.data);
+}
+// Nome leggibile di un fuso: "Europe/Rome" -> "ora di Rome" (con qualche nome italiano noto).
+const CITTA_FUSO = { 'Europe/Rome': 'ora italiana', 'Asia/Shanghai': 'ora della Cina', 'Asia/Hong_Kong': 'ora di Hong Kong', 'Asia/Macau': 'ora di Macao' };
+export function tzLabel(tz) { return CITTA_FUSO[tz] || `ora di ${String(tz).split('/').pop().replace(/_/g, ' ')}`; }

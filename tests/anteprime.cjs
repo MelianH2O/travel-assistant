@@ -12,7 +12,12 @@ const SCENARI = [
   { nome: '4-giornata-libera', ora: '2026-12-05T10:00:00+08:00' },
   { nome: '4b-fine-impegni', ora: '2026-12-02T21:30:00+08:00' },
   { nome: '5-prima-della-partenza', ora: '2026-11-20T09:00:00+08:00' },
-  { nome: '6-spesa-rapida', ora: '2026-11-28T12:50:00+08:00', pagina: '#spesa/nuova/A05', importo: '35,5' },
+  { nome: '6-spesa-rapida', ora: '2026-11-28T12:50:00+08:00', pagina: '#spesa/nuova/A05', attesa: '#f-importo', importo: '35,5' },
+  // Preparazione (0.5.0): sei giorni prima della partenza dimostrativa
+  { nome: '7-preparazione', ora: '2026-11-20T09:00:00+08:00', pagina: '#preparazione', attesa: '.countdown' },
+  { nome: '8-bagagli', ora: '2026-11-20T09:00:00+08:00', pagina: '#preparazione/bagagli/P1', attesa: '.check-row', tocchi: ['[data-id="BP1-1"]', '[data-id="BP1-4"]'], intera: true },
+  { nome: '9-cose-da-fare', ora: '2026-11-20T09:00:00+08:00', pagina: '#preparazione/cose', attesa: '.task', tocchi: ['[data-act="task-toggle"][data-id="T3"]'], intera: true },
+  { nome: '10-scadenze', ora: '2026-11-20T09:00:00+08:00', pagina: '#preparazione/scadenze', attesa: '.deadline', intera: true },
 ];
 
 (async () => {
@@ -24,14 +29,13 @@ const SCENARI = [
     await p.clock.install({ time: new Date(sc.ora) });
     await p.goto(URL); await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head');
     await p.evaluate(() => navigator.serviceWorker.ready);
-    if (sc.fatte) await p.evaluate(ids => new Promise(r => {
-      const q = indexedDB.open('travel-assistant');
-      q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ 'demo': Object.fromEntries(ids.map(i => [i, new Date().toISOString()])) }, 'attivita_completate'); t.oncomplete = r; };
-    }), sc.fatte);
     await p.reload(); await p.waitForSelector('.home-head');
-    if (sc.pagina) { await p.evaluate(h => { location.hash = h; }, sc.pagina); await p.waitForSelector('#f-importo'); await p.fill('#f-importo', sc.importo); }
+    if (sc.pagina) { await p.evaluate(h => { location.hash = h; }, sc.pagina); await p.waitForSelector(sc.attesa); }
+    if (sc.importo) await p.fill('#f-importo', sc.importo);
+    for (const t of sc.tocchi || []) { await p.click(t); await p.waitForTimeout(150); }
     await p.waitForTimeout(300);
-    await p.screenshot({ path: path.join(OUT, `${sc.nome}-${tema}.png`) });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.screenshot({ path: path.join(OUT, `${sc.nome}-${tema}.png`), fullPage: !!sc.intera });
     await ctx.close();
   }
   await b.close();

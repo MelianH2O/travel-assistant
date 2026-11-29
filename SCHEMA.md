@@ -6,8 +6,8 @@ I nomi delle colonne delle schede tecniche `APP_*` coincidono con i campi del JS
 | Versione | Stato | Contenuto |
 |---|---|---|
 | 1.0 | in uso | giorni, hotel, documenti, contatti, frasi, cambi, collegamenti generici |
-| 1.1 | implementata nell'app 0.4.0 (ramo UX) | attività strutturate e collegamenti contestuali |
-| 1.2 | **proposta, non implementata** | partenza, partecipanti, bagagli, cose da fare, scadenze, approfondimenti |
+| 1.1 | implementata dalla 0.4.0 | attività strutturate e collegamenti contestuali |
+| 1.2 | approvata come base; **in parte implementata nella 0.5.0** (ramo `preparazione-0.5.0`) | implementati: partenza, partecipanti, bagagli, cose da fare, scadenze. Non ancora: campi aggiuntivi delle attività (fuso, data_fine, stati distinti), ristoranti, approfondimenti |
 
 ## Regole comuni
 
@@ -112,7 +112,7 @@ Un pulsante compare solo se il suo collegamento esiste nell'archivio e supera la
 | App senza link universale (Amap, Didi, Alipay…) | Comando Rapido con l'azione "Apri app" | schemi tipo `iosamap://` esclusi: non sono documentati in modo stabile |
 | Telefono | `tel:` | funziona offline |
 
-## 1.2 — Proposta (da concordare)
+## 1.2 — Approvata come base (parti implementate nella 0.5.0 indicate sotto)
 
 ### Partenza e passaggio alla modalità viaggio
 
@@ -124,15 +124,15 @@ Campi nuovi a livello di viaggio:
 | `partenza_fuso` | fuso IANA del luogo di partenza | `Europe/Rome` |
 | `partenza_luogo` | testo | città o aeroporto di partenza |
 
-**Regola proposta**:
+**Regola** (implementata nella 0.5.0, `tripStart` in `docs/js/model.js`):
 1. La modalità viaggio inizia all'istante `partenza_data_ora` nel fuso `partenza_fuso`, convertito in un istante assoluto. Per esempio le 10:30 di Venezia sono le 17:30 a Shanghai.
    Non conta il cambio di data a destinazione: alle 00:00 del 22 a Shanghai, in Italia è ancora il 21 e si è in Preparazione.
-2. Se quei campi mancano ma la prima attività di tipo `volo`, `treno` o `traghetto` ha `ora_inizio` e `fuso`, vale quella.
+2. Se quei campi mancano ma la prima attività di tipo `volo`, `treno` o `traghetto` ha `ora_inizio`, vale quella. Finché il `fuso` per attività non è implementato, l'ora si legge nel fuso del viaggio.
 3. Se manca tutto, vale la mezzanotte del primo giorno nel fuso del viaggio, e Preparazione lo segnala come "orario di partenza non indicato".
 4. Da quell'istante Preparazione esce dalla navigazione ordinaria; i suoi dati restano nel telefono e nei backup.
 5. Il passaggio viene ricalcolato anche offline, al ritorno in primo piano.
 
-**Da confermare prima di implementarla.**
+Nella 0.5.0, con una data simulata (Impostazioni), "adesso" è la data simulata con l'ora reale nel fuso del viaggio.
 
 ### Attività: campi aggiuntivi per fusi, mezzanotte e stati
 
@@ -195,7 +195,7 @@ Il campo testuale `ristoranti` degli approfondimenti resta solo come note libere
 | `ordine` | numero | no | |
 
 **Spunte (dati dell'utente)**:
-- forma: `{ id_viaggio: { voce_id: { fatto: true, il: ISO } } }`;
+- forma (chiave `preparazione_utente` nel telefono e nel backup): `{ id_viaggio: { bagagli: { voce_id: { v: true|false, il: ISO } }, compiti: { compito_id: { v: "da fare"|"fatto"|"non necessario", il: ISO } } } }`;
 - l'avanzamento per persona è calcolato dall'app;
 - una voce tolta dal foglio non mostra più la sua spunta, che resta nel backup.
 
@@ -210,6 +210,9 @@ Il campo testuale `ristoranti` degli approfondimenti resta solo come note libere
 | `categoria` | testo | no | App, Pagamenti, Documenti, Connessione… |
 | `scadenza_id` | testo | no | collega una voce di `APP_SCADENZE` |
 | `stato_iniziale` | `da fare` `fatto` `non necessario` | no | stato di partenza dal foglio |
+| `ordine` | numero | no | |
+
+Un compito senza `partecipante_id` è mostrato come "Comune".
 
 Il link diretto arriva da `APP_COLLEGAMENTI`, con `riferimento_tipo = preparazione`.
 Lo stato nell'app è un dato dell'utente, come le spunte dei bagagli: vince su `stato_iniziale`.
@@ -225,7 +228,10 @@ Lo stato nell'app è un dato dell'utente, come le spunte dei bagagli: vince su `
 | `tipo` | `check-in` `biglietti` `cancellazione` `pagamento` `documenti` `altro` | no | |
 | `fonte` | testo | sì | da dove viene la data. Niente fonte, niente scadenza |
 | `stato_verifica` | `verificata` `da verificare` | sì | le non verificate sono segnalate in modo evidente |
-| `avvisi_minuti` | numeri separati da virgola | no | anticipi degli avvisi, es. `1440, 120` |
+| `avvisi_minuti` | numeri separati da virgola | no | anticipi degli avvisi, es. `1440, 120`. Letti e validati, ma nella 0.5.0 non producono avvisi |
+
+Nella 0.5.0 il `fuso` vuoto prende il fuso del viaggio. Il collegamento di una scadenza arriva da `APP_COLLEGAMENTI` con `riferimento_tipo = scadenza`.
+L'app non invia notifiche e non scrive nel Calendario: l'integrazione con il Calendario è rinviata alla fase E.
 
 ### Approfondimenti (`APP_APPROFONDIMENTI` → `approfondimenti[]`)
 
@@ -269,9 +275,11 @@ La sincronizzazione automatica tra telefoni non esiste: il backup è il modo per
 
 ## Compatibilità
 
-- **App 0.4.0**: accetta solo archivi con `versione` `1.0` o `1.1` (`SCHEMA_SUPPORTATI` in `docs/js/model.js`).
+- **App 0.4.0** (pubblicata): accetta solo archivi con `versione` `1.0` o `1.1`.
   Un archivio con `versione 1.2` viene **rifiutato** con un messaggio chiaro e l'archivio già presente resta intatto.
-- Quindi l'Apps Script deve continuare a esportare `1.1` finché sul telefono non c'è una versione dell'app che dichiara di supportare la 1.2.
+- **App 0.5.0** (ramo `preparazione-0.5.0`, non ancora pubblicata): accetta `1.0`, `1.1` e `1.2` (`SCHEMA_SUPPORTATI` in `docs/js/model.js`).
+  Gli archivi 1.0 e 1.1 continuano a funzionare: senza bagagli, cose da fare e scadenze la Preparazione semplicemente non compare.
+- Quindi l'Apps Script deve continuare a esportare `1.1` finché la 0.5.0 non è pubblicata **e** aggiornata sui telefoni.
   Il passaggio va fatto in quest'ordine: prima si pubblica l'app, poi si cambia l'export.
-- Quando l'app supporterà la 1.2, leggerà anche gli archivi 1.0 e 1.1: le sezioni assenti semplicemente non compaiono.
+- In un archivio 1.2 la 0.5.0 segnala con un avviso, senza rifiutare: `approfondimenti` e `ristoranti` presenti (mostrati in una versione successiva), `fuso` per attività diverso da quello del viaggio (orari mostrati come scritti).
 - Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.
