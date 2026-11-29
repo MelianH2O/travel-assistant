@@ -152,6 +152,16 @@ Requisiti:
 - assegnazione di oggetti e quantità ai singoli bagagli;
 - spunte condivise fra le due viste, identificativi permanenti, compatibilità con i backup.
 
+Decisioni aggiunte il 29/11/2026 (sera):
+
+- numero e tipologia dei bagagli sono configurabili;
+- esiste un gruppo in più, **Indossato alla partenza**, per gli indumenti che fanno parte dell'inventario ma non occupano spazio nei bagagli;
+- le quantità dello stesso indumento si possono distribuire in bagagli diversi. Questo chiude in senso affermativo la prima metà della questione 2 qui sotto; resta da decidere come si spunta;
+- i trasferimenti di oggetti fra bagagli durante il viaggio si indicano nelle **note**, senza entità dedicate nello schema;
+- l'inventario reale e la sua organizzazione nel Google Sheet sono in preparazione fuori dal repository. Nel repository restano solo dati dimostrativi.
+
+Conseguenze da tenere presenti nel progetto: "Indossato alla partenza" si comporta come un contenitore senza capienza, quindi nella vista Per bagaglio va mostrato a parte e non conta come bagaglio; una voce distribuita su più bagagli ha più assegnazioni, ciascuna con la sua quantità, e la somma deve tornare con la quantità della voce.
+
 Questioni aperte, da decidere prima di scrivere codice:
 
 1. **Schema.** Serve una nuova entità `bagagli_contenitori` (id, nome, tipo, proprietario o Comune) e un'assegnazione voce → contenitore con quantità. È un'estensione dello schema: va deciso se resta 1.2 con campi facoltativi o diventa 1.3, e quando il foglio la esporta. I telefoni fermi a una versione precedente devono continuare a leggere l'archivio.
@@ -165,6 +175,14 @@ Questioni aperte, da decidere prima di scrivere codice:
 ## Esigenza approvata, da studiare: sincronizzazione familiare
 
 Stato: **nessuna implementazione avviata**. Si parte solo dopo un accordo sull'architettura. L'app oggi non sincronizza nulla fra telefoni e non deve dirlo.
+
+Aggiornamento del 29/11/2026 (sera): gli altri due partecipanti vogliono usare Altrove in autonomia, quindi la condivisione diventa **requisito prioritario prima della partenza**. Lo studio di fattibilità è stato consegnato alla proprietaria come documento privato, fuori dal repository. Raccomandazione dello studio, **non ancora approvata**:
+
+1. prima della partenza, "Scambio famiglia" via file (AirDrop, Messaggi, File): un pacchetto ridotto con spese, spunte dei bagagli e stato delle cose da fare, unito con le regole già in uso per i backup. Nessun servizio esterno. È anche l'alternativa manuale richiesta;
+2. in seguito, e solo con consenso esplicito su account e costi, trasporto automatico dello stesso pacchetto attraverso un deposito online che riceve soltanto dati cifrati sul telefono;
+3. architettura più ampia (spazi per viaggio, inviti, distribuzione dell'archivio) da decidere dopo il viaggio pilota.
+
+Decisioni attese dalla proprietaria: tipo di connessione dei telefoni in Cina; consenso a un secondo servizio esterno; chi può spuntare le voci di chi; ordine di priorità fra sincronizzazione, Bagagli in due viste e fase E. Non verificato: raggiungibilità di qualunque servizio online dalla rete cinese.
 
 Requisiti:
 
