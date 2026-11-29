@@ -48,7 +48,7 @@ async function init() {
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
     S.prep = (await db.kvGet('preparazione_utente')) || {};
-    S.cambiOnline = (await db.kvGet('cambi_online')) || null;
+    S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -645,15 +645,20 @@ function viewConverti() {
       ${c.unita_per_1_eur && isDemoRate(c) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}${!c.unita_per_1_eur ? ' <span class="pill warn">mancante</span>' : ''}
       ${c.manuale ? ' <span class="pill info">manuale</span>' : ''}${c.online ? ' <span class="pill ok">online</span>' : ''}
       <br><span class="sub">${esc([c.fonte, (c.data_aggiornamento || c.data_online) && 'agg. ' + (c.data_aggiornamento || c.data_online), c.online ? '' : c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
-      ${c.manualeSuperato ? '<br><span class="sub">Il tuo tasso manuale è più vecchio di quello dell\'archivio: uso l\'archivio.</span>' : ''}</span>
+      ${c.manualeSuperato ? '<br><span class="sub">Il tuo tasso manuale è più vecchio di quello dell\'archivio: uso l\'archivio.</span>' : ''}
+      ${c.onlineNonUsato ? `<br><span class="sub">Tasso online disponibile (${esc(String(c.onlineNonUsato.v).replace('.', ','))}, agg. ${esc(c.onlineNonUsato.data)}): non usato, perché vale il tuo tasso manuale.</span>` : ''}</span>
       <button class="chip" data-act="rate-edit" data-cur="${esc(c.valuta)}">Modifica</button></div>`).join('')}
   </div>
   <div id="rate-form"></div>
   <button class="btn" data-act="rates-refresh">${icon('swap')} Aggiorna i cambi adesso <span class="net-tag">online</span></button>
-  <p class="muted small" style="margin-top:10px">${S.cambiOnline ? `Ultimo aggiornamento online riuscito: ${esc(fmtDateTime(S.cambiOnline.scaricato_il))}. Resta salvato sul telefono e vale anche senza rete.` : 'Nessun aggiornamento online ancora riuscito: valgono i tassi dell\'archivio.'}
-    I cambi si aggiornano da soli quando c'è rete, al massimo due volte al giorno. La richiesta non contiene dati tuoi: né spese, né itinerario, né posizione.
+  <p class="muted small" style="margin-top:10px">${S.cambiOnline.controllato_il ? `Ultimo controllo online riuscito: ${esc(fmtDateTime(S.cambiOnline.controllato_il))}.` : 'Nessun aggiornamento online ancora riuscito.'}
+    Per ogni valuta resta salvato sul telefono l'ultimo tasso valido, con data e fonte: vale anche senza rete ed entra nel backup.
+    La richiesta non contiene dati tuoi: né spese, né itinerario, né posizione.
     Fonte: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>.</p>
-  <p class="muted small">Un tasso inserito a mano non viene sostituito da quello online: resta finché non lo togli o finché l'archivio non porta un tasso con data più recente. Le spese già salvate conservano il tasso del momento in cui le hai registrate.</p>`;
+  <div class="card"><h3>Quale tasso viene usato</h3>
+    <ol class="order small"><li><b>Manuale</b>, se lo hai inserito: il tasso online non lo sostituisce mai. Cede solo a un archivio importato con data più recente, e l'app lo scrive. Per toglierlo: Modifica › Togli il tasso manuale.</li>
+    <li><b>Online</b>, se non è più vecchio di quello dell'archivio.</li><li><b>Archivio</b> del viaggio.</li></ol>
+    <p class="muted small" style="margin:8px 0 0">Le spese già salvate conservano il tasso del momento in cui le hai registrate.</p></div>`;
 }
 
 function updateConverter() {
@@ -676,8 +681,8 @@ async function refreshRates(richiesto = false) {
   if (!valute.length) return;
   if (!richiesto) {
     if (navigator.onLine === false) return;
-    const completo = S.cambiOnline && valute.every(v => S.cambiOnline.tassi?.[v] > 0);
-    if (completo && Date.now() - Date.parse(S.cambiOnline.scaricato_il) < CAMBI_OGNI_MS) return;
+    const completo = valute.every(v => S.cambiOnline.tassi[v]);
+    if (completo && S.cambiOnline.controllato_il && Date.now() - Date.parse(S.cambiOnline.controllato_il) < CAMBI_OGNI_MS) return;
     if (S.cambiTentativo && Date.now() - S.cambiTentativo < CAMBI_RIPROVA_MS) return;
   }
   S.cambiInCorso = true; S.cambiTentativo = Date.now();
@@ -687,8 +692,9 @@ async function refreshRates(richiesto = false) {
     if (!res.ok) throw new Error('risposta ' + res.status);
     const dati = M.parseOnlineRates(await res.json(), valute);
     if (!dati) throw new Error('risposta non valida');
-    // tengo i tassi già scaricati per le valute che questa risposta non contiene
-    const nuovo = { ...dati, tassi: { ...(S.cambiOnline?.data === dati.data ? S.cambiOnline.tassi : {}), ...dati.tassi }, scaricato_il: nowISO() };
+    // Valuta per valuta: una risposta parziale o più vecchia non cancella né sovrascrive un tasso valido più recente.
+    const ora = nowISO();
+    const nuovo = M.mergeOnlineRates(S.cambiOnline, { controllato_il: ora, tassi: Object.fromEntries(Object.entries(dati.tassi).map(([v, n]) => [v, { v: n, data: dati.data, fonte: dati.fonte, scaricato_il: ora }])) });
     await db.kvSet('cambi_online', nuovo);
     S.cambiOnline = nuovo;
     if (richiesto) toast('Cambi aggiornati');
@@ -1184,7 +1190,7 @@ async function exportBackup() {
   const backup = {
     tipo: 'backup', app: 'travel-assistant', versione_backup: 1, versione_app: APP_VERSION, creato_il: nowISO(),
     dispositivo: S.settings.dispositivo, device_id: S.settings.device_id,
-    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie, preparazione_utente: S.prep,
+    archivio: S.arch, archivio_meta: S.meta, spese: S.spese, frasi_personali: S.frasiMie, preparazione_utente: S.prep, cambi_online: S.cambiOnline,
     impostazioni: { cambi_manuali: S.settings.cambi_manuali || {} },
   };
   const ok = await shareOrDownload(`backup-${S.arch.id_viaggio}-${(S.settings.dispositivo || 'iphone').toLowerCase().replace(/\W+/g, '')}-${stamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
@@ -1225,11 +1231,12 @@ async function confirmRestore(withArch) {
   if (!S.arch && !pb.archivio) { S.lastImport = { ok: false, errori: ['Il backup non contiene un archivio di viaggio: importa prima un archivio.'] }; S.pendingBackup = null; return render(); }
   try {
     const meta = useArch ? { importato_il: nowISO(), origine: 'Ripristino backup', nome: 'Backup ' + fmtDateTime(pb.creato_il) } : null;
-    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, preparazione_utente: pb.preparazione_utente, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
+    const r = await db.restoreAll({ spese: pb.spese, frasi: pb.frasi, cambi_manuali: pb.cambi_manuali, preparazione_utente: pb.preparazione_utente, cambi_online: pb.cambi_online, archivio: useArch ? pb.archivio : null, archivio_meta: meta, impostazioniBase: S.settings });
     // ricarico tutto dallo stato salvato: è la verità
     S.settings = (await db.kvGet('impostazioni')) || S.settings;
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
     S.prep = (await db.kvGet('preparazione_utente')) || {};
+    S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     S.spese = await db.speseAll();
     if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
@@ -1269,7 +1276,7 @@ async function onClick(e) {
       if (cur === 'EUR') return;
       document.getElementById('rate-form').innerHTML = `<div class="card"><h3>Tasso ${esc(cur)} a mano</h3>
         <label class="field"><span>Quanti ${esc(cur)} per 1 EUR</span><input id="rate-val" inputmode="decimal" value="${r.unita_per_1_eur ? String(r.unita_per_1_eur).replace('.', ',') : ''}"></label>
-        <div class="btn-row"><button class="btn green" data-act="rate-save" data-cur="${esc(cur)}">Salva</button>${manualRates()[cur] ? `<button class="btn" data-act="rate-reset" data-cur="${esc(cur)}">Usa quello dell'archivio</button>` : ''}</div></div>`;
+        <div class="btn-row"><button class="btn green" data-act="rate-save" data-cur="${esc(cur)}">Salva</button>${manualRates()[cur] ? `<button class="btn" data-act="rate-reset" data-cur="${esc(cur)}">Togli il tasso manuale</button>` : ''}</div></div>`;
       document.getElementById('rate-val').focus();
       return;
     }

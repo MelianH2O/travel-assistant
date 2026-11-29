@@ -111,6 +111,41 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
 { const v = M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [] });
   check('Backup senza preparazione (versioni precedenti): accettato', v.ok && Object.keys(v.preparazione_utente).length === 0); }
 
+// 8. Cambi online: ultimo tasso valido per singola valuta, backup, precedenze
+{ const T = (v, data, il = data + 'T10:00:00.000Z') => ({ v, data, fonte: 'ExchangeRate-API (online)', scaricato_il: il });
+  const cur = { controllato_il: '2026-11-28T10:00:00.000Z', tassi: { CNY: T(8.1, '2026-11-28'), HKD: T(9.0, '2026-11-28'), MOP: T(9.3, '2026-11-27') } };
+  let m = M.mergeOnlineRates(cur, { controllato_il: '2026-11-29T10:00:00.000Z', tassi: { CNY: T(8.2, '2026-11-29') } });
+  check('Cambi online: risposta parziale aggiorna solo la sua valuta, le altre restano', m.tassi.CNY.v === 8.2 && m.tassi.HKD.v === 9.0 && m.tassi.MOP.v === 9.3 && m.tassi.MOP.data === '2026-11-27');
+  m = M.mergeOnlineRates(cur, { tassi: { CNY: T(7.0, '2026-11-20'), HKD: T(9.9, '2026-11-29') } });
+  check('Cambi online: un tasso più vecchio non sovrascrive quello più recente', m.tassi.CNY.v === 8.1 && m.tassi.HKD.v === 9.9);
+  m = M.mergeOnlineRates(cur, { tassi: {} });
+  check('Cambi online: risposta vuota non cancella nulla', Object.keys(m.tassi).length === 3 && m.controllato_il === cur.controllato_il);
+  check('Cambi online: ogni valuta conserva data e fonte proprie', m.tassi.MOP.data === '2026-11-27' && m.tassi.CNY.data === '2026-11-28' && /ExchangeRate/.test(m.tassi.CNY.fonte));
+  check('parseOnlineRates: scarta base diversa da EUR, valori non numerici e risposte senza data', M.parseOnlineRates({ result: 'success', base_code: 'USD', time_last_update_unix: 1795e6, rates: { CNY: 8 } }, ['CNY']) === null && M.parseOnlineRates({ result: 'success', base_code: 'EUR', time_last_update_unix: 1795e6, rates: { CNY: 'x' } }, ['CNY']) === null && M.parseOnlineRates({ result: 'success', base_code: 'EUR', rates: { CNY: 8 } }, ['CNY']) === null);
+  const par = M.parseOnlineRates({ result: 'success', base_code: 'EUR', time_last_update_unix: 1795e6, rates: { CNY: 8.2, HKD: -1, MOP: null } }, ['CNY', 'HKD', 'MOP']);
+  check('parseOnlineRates: in una risposta mista tiene solo le valute valide', par && Object.keys(par.tassi).join() === 'CNY');
+  const e = []; const n = M.normalizeOnlineRates({ controllato_il: 'x', tassi: { CNY: T(8.1, '2026-11-28'), HKD: { v: 'nove', data: '2026-11-28' }, EUR: T(1, '2026-11-28'), mop: T(9, '2026-11-28'), USD: T(1.1, '2026-13-40') } }, e);
+  check('normalizeOnlineRates: tiene le valute valide e segnala le altre', Object.keys(n.tassi).join() === 'CNY' && e.length === 4 && n.controllato_il === '');
+  const vecchia = M.normalizeOnlineRates({ data: '2026-11-28', fonte: 'F', scaricato_il: '2026-11-28T10:00:00.000Z', tassi: { CNY: 8.1 } });
+  check('normalizeOnlineRates: legge anche la forma provvisoria con numeri semplici', vecchia.tassi.CNY.v === 8.1 && vecchia.tassi.CNY.data === '2026-11-28');
+  const vb = M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [], cambi_online: cur });
+  check('Backup con tassi online: accettato e normalizzato', vb.ok && vb.cambi_online.tassi.MOP.v === 9.3);
+  check('Backup con tassi online malformati: rifiutato', !M.validateBackup({ tipo: 'backup', app: 'travel-assistant', versione_backup: 1, spese: [], cambi_online: { tassi: { CNY: { v: -3, data: '2026-11-28' } } } }).ok);
+  // precedenze
+  const a = valida(demo()).archivio; // tassi archivio datati 2026-11-25
+  const on = { tassi: { CNY: T(8.1, '2026-11-28'), HKD: T(9.0, '2026-11-20') } };
+  let r = M.rateMap(a, {}, on);
+  check('Precedenza: online più recente dell\'archivio viene usato, con data e fonte', r.CNY.unita_per_1_eur === 8.1 && r.CNY.online === true && r.CNY.data_online === '2026-11-28');
+  check('Precedenza: online più vecchio dell\'archivio NON viene usato', r.HKD.online !== true && r.HKD.unita_per_1_eur === a.cambi.find(c => c.valuta === 'HKD').unita_per_1_eur);
+  check('Precedenza: valuta senza tasso online resta sull\'archivio', r.MOP.online !== true);
+  r = M.rateMap(a, { CNY: { unita_per_1_eur: 7.5, data: '2026-11-26' } }, on);
+  check('Precedenza: il manuale vince sull\'online anche se l\'online è più recente', r.CNY.unita_per_1_eur === 7.5 && r.CNY.manuale === true && r.CNY.online === false && r.CNY.onlineNonUsato.v === 8.1);
+  r = M.rateMap(a, { CNY: { unita_per_1_eur: 7.5, data: '2026-11-24' } }, on);
+  check('Precedenza: un manuale più vecchio dell\'archivio cede (regola invariata), e si usa l\'online', r.CNY.manuale !== true && r.CNY.manualeSuperato === true && r.CNY.unita_per_1_eur === 8.1);
+  r = M.rateMap(a, { CNY: { unita_per_1_eur: 7.5, data: '2026-11-24' } }, null);
+  check('Precedenza: senza online il comportamento della 0.5 è invariato', r.CNY.manuale !== true && r.CNY.manualeSuperato === true && r.CNY.unita_per_1_eur === a.cambi.find(c => c.valuta === 'CNY').unita_per_1_eur);
+}
+
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
 console.log(`\n${out.length - f}/${out.length} superati`);

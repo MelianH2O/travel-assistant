@@ -379,20 +379,23 @@ export function addressVerified(h) { return normStato(h && h.stato_indirizzo) ==
 // ---------- cambi ----------
 // manuali = { VALUTA: { unita_per_1_eur, data } } del SOLO viaggio corrente.
 // Precedenza: il tasso manuale vale finché l'archivio non porta un tasso con data uguale o più recente.
-// online = { data: 'AAAA-MM-GG', tassi: { VALUTA: n }, fonte } (ultimo aggiornamento riuscito, conservato sul telefono).
-// Il tasso online sostituisce quello dell'archivio se non è più vecchio; il tasso manuale resta una scelta dell'utente e non viene mai sostituito dall'online.
+// online = { tassi: { VALUTA: { v, data: 'AAAA-MM-GG', fonte, scaricato_il } }, controllato_il }: ultimo tasso valido PER VALUTA, conservato sul telefono.
+// Precedenza, dalla più forte: 1) tasso manuale (scelta dell'utente: l'online non lo sostituisce mai);
+// 2) tasso online, se non è più vecchio di quello dell'archivio; 3) tasso dell'archivio.
 export function rateMap(arch, manuali = {}, online = null) {
   const m = {};
   for (const c0 of arch.cambi) {
     let c = c0;
     const on = online && online.tassi ? online.tassi[c0.valuta] : null;
-    if (c0.valuta !== 'EUR' && Number.isFinite(on) && on > 0 && (!c0.unita_per_1_eur || !(c0.data_aggiornamento || '').slice(0, 10) || online.data >= (c0.data_aggiornamento || '').slice(0, 10))) {
-      c = { ...c0, unita_per_1_eur: on, data_aggiornamento: '', data_online: online.data, fonte: online.fonte || 'Servizio online', stato: 'Online', online: true };
+    const archDate0 = (c0.data_aggiornamento || '').slice(0, 10);
+    if (c0.valuta !== 'EUR' && on && Number.isFinite(on.v) && on.v > 0 && (!c0.unita_per_1_eur || !archDate0 || on.data >= archDate0)) {
+      c = { ...c0, unita_per_1_eur: on.v, data_aggiornamento: '', data_online: on.data, fonte: on.fonte || 'Servizio online', stato: 'Online', online: true };
     }
     const o = manuali[c.valuta];
-    const archDate = (c.data_aggiornamento || '').slice(0, 10);
-    if (c.valuta !== 'EUR' && o && Number.isFinite(o.unita_per_1_eur) && o.unita_per_1_eur > 0 && (!c.unita_per_1_eur || !archDate || o.data > archDate)) {
-      m[c.valuta] = { ...c, unita_per_1_eur: o.unita_per_1_eur, data_aggiornamento: o.data, fonte: 'Inserito a mano su questo telefono', stato: 'Manuale', manuale: true, archivio: c };
+    // Il manuale cede solo a un ARCHIVIO importato con data uguale o più recente (regola in vigore dalla 0.3), mai al tasso online.
+    if (c.valuta !== 'EUR' && o && Number.isFinite(o.unita_per_1_eur) && o.unita_per_1_eur > 0 && (!c0.unita_per_1_eur || !archDate0 || o.data > archDate0)) {
+      m[c.valuta] = { ...c, unita_per_1_eur: o.unita_per_1_eur, data_aggiornamento: o.data, data_online: '', online: false, fonte: 'Inserito a mano su questo telefono', stato: 'Manuale', manuale: true, archivio: c,
+        onlineNonUsato: c.online ? { v: c.unita_per_1_eur, data: c.data_online } : null };
     } else {
       m[c.valuta] = { ...c, manualeSuperato: !!(o && c.valuta !== 'EUR') };
     }
@@ -412,6 +415,31 @@ export function parseOnlineRates(json, valute) {
   }
   if (!Object.keys(tassi).length) return null;
   return { data: new Date(t * 1000).toISOString().slice(0, 10), tassi, fonte: 'ExchangeRate-API (online)' };
+}
+
+// Unisce due insiemi di tassi online VALUTA PER VALUTA: per ciascuna resta il tasso con la data più recente
+// (a pari data, quello scaricato più di recente). Una risposta parziale o più vecchia non cancella né sovrascrive nulla.
+export function mergeOnlineRates(cur, inc) {
+  const out = { tassi: { ...((cur && cur.tassi) || {}) }, controllato_il: [cur?.controllato_il, inc?.controllato_il].filter(Boolean).sort().pop() || '' };
+  for (const [v, n] of Object.entries((inc && inc.tassi) || {})) {
+    const c = out.tassi[v];
+    if (!c || n.data > c.data || (n.data === c.data && (n.scaricato_il || '') > (c.scaricato_il || ''))) out.tassi[v] = n;
+  }
+  return out;
+}
+// Tassi online letti dal telefono o da un backup: tengo solo le voci valide. Accetta anche la forma provvisoria { data, tassi: { VALUTA: numero } }.
+export function normalizeOnlineRates(raw, errori = []) {
+  const out = { tassi: {}, controllato_il: '' };
+  if (raw === undefined || raw === null) return out;
+  if (!isObj(raw) || (raw.tassi !== undefined && !isObj(raw.tassi))) { errori.push('Tassi online non validi.'); return out; }
+  const iso = v => (typeof v === 'string' && !isNaN(Date.parse(v))) ? v : '';
+  out.controllato_il = iso(raw.controllato_il) || iso(raw.scaricato_il);
+  for (const [val, r0] of Object.entries(raw.tassi || {})) {
+    const r = typeof r0 === 'number' ? { v: r0, data: raw.data, fonte: raw.fonte, scaricato_il: raw.scaricato_il } : r0;
+    if (!/^[A-Z]{3}$/.test(val) || val === 'EUR' || !isObj(r) || typeof r.v !== 'number' || !Number.isFinite(r.v) || r.v <= 0 || r.v >= 1e7 || !isValidDate(str(r.data))) { errori.push(`Tasso online "${val}": non valido.`); continue; }
+    out.tassi[val] = { v: r.v, data: r.data, fonte: str(r.fonte).slice(0, 80) || 'Servizio online', scaricato_il: iso(r.scaricato_il) };
+  }
+  return out;
 }
 
 export function convert(amount, from, to, rates) {
@@ -557,9 +585,10 @@ export function validateBackup(raw) {
   if (raw.impostazioni !== undefined && !isObj(raw.impostazioni)) errori.push('Impostazioni non valide.');
   const cambi_manuali = normalizeManualRates(raw.impostazioni?.cambi_manuali, archivio?.id_viaggio, errori);
   const preparazione_utente = normalizePrepUser(raw.preparazione_utente, errori);
+  const cambi_online = normalizeOnlineRates(raw.cambi_online, errori);
 
   return {
-    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, preparazione_utente,
+    ok: errori.length === 0, errori, avvisi, archivio, spese, frasi, cambi_manuali, preparazione_utente, cambi_online,
     creato_il: str(raw.creato_il), dispositivo: str(raw.dispositivo),
   };
 }

@@ -1,4 +1,4 @@
-# Altrove — 0.6.0 (ramo altrove-ux-0.6.0, non pubblicata)
+# Altrove — 0.6.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -123,7 +123,7 @@ Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio 
 Le 15 decisioni sono in [ROADMAP.md](ROADMAP.md); lo stato per ID, i test eseguiti e le prove ancora da fare su iPhone sono in [RAPPORTO-UX-ALTROVE.md](RAPPORTO-UX-ALTROVE.md).
 In breve: nome e icona Altrove (origine, `start_url`, database e formato dei backup invariati), pagina a guscio fisso (scorre solo il contenuto, tra barra di stato e barra in basso), SOS allineato alla data, Oggi al centro, swipe tra sezioni, azioni con bordo, scorciatoie uniformi, IP al posto di App, Mappe in Altro, completate richiudibili, Soldi con tre pulsanti, cambi online con conservazione offline.
 
-**Unico servizio esterno**, accettato dalla proprietaria il 29/11/2026: i cambi arrivano da `https://open.er-api.com/v6/latest/EUR` (ExchangeRate-API, accesso libero, senza chiave né account). È una GET senza parametri, cookie o referrer: non trasmette archivio, spese o posizione. Al massimo una richiesta ogni 12 ore; l'ultimo risultato valido resta in IndexedDB (`cambi_online`) e vale offline. Se il servizio non risponde, restano i tassi salvati.
+**Unico servizio esterno**, accettato dalla proprietaria il 29/11/2026: i cambi arrivano da `https://open.er-api.com/v6/latest/EUR` (ExchangeRate-API, accesso libero, senza chiave né account). È una GET senza parametri, cookie o referrer: non trasmette archivio, spese o posizione. Al massimo una richiesta ogni 12 ore; per ogni valuta resta in IndexedDB (`cambi_online`) l'ultimo tasso valido con data e fonte, e vale offline. Una risposta parziale, non valida o più vecchia non cancella e non sovrascrive un tasso più recente. I tassi online entrano nel backup e il ripristino li unisce valuta per valuta (vince il più recente). Precedenza: manuale, poi online se non più vecchio dell'archivio, poi archivio; il manuale non viene mai sostituito dall'online.
 
 ## Preparazione 0.5.0 (fase D)
 

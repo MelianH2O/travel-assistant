@@ -35,15 +35,24 @@ Solo dati dimostrativi. Nessun nome reale nel repository: i partecipanti della d
 - La richiesta è una GET senza parametri, corpo, cookie o referrer. Il servizio vede comunque l'indirizzo IP, come ogni sito.
 - Quando: all'avvio, al ritorno in primo piano e al ritorno della rete, ma solo se l'ultimo aggiornamento riuscito ha più di 12 ore; dopo un errore riprova non prima di 15 minuti. C'è anche "Aggiorna i cambi adesso".
 - La risposta è accettata solo se ha base EUR e numeri validi; altrimenti viene scartata e non cambia nulla.
-- Precedenze: tasso manuale (mai sostituito dall'online), poi online se non più vecchio dell'archivio, poi archivio. Ogni tasso mostra se è dimostrativo, manuale o online, con fonte e data.
 - Le spese già salvate conservano il loro tasso: nessun ricalcolo.
-- I cambi online non entrano nel backup: si riscaricano.
-- Differenza rispetto alla 0.5: prima un archivio più recente superava un tasso manuale più vecchio. Ora, se c'è un tasso online, il manuale resta finché non lo togli.
+
+### Correzioni del 29/11/2026 (richieste dopo la revisione del codice)
+
+- **Un tasso per valuta.** `cambi_online = { controllato_il, tassi: { VALUTA: { v, data, fonte, scaricato_il } } }`. Ogni valuta conserva l'ultimo tasso valido con la sua data e la sua fonte. L'unione è valuta per valuta: vince la data più recente, a parità di data l'ultimo scarico. Una risposta parziale aggiorna solo le valute valide; una risposta non valida o più vecchia non cancella e non sovrascrive nulla. Il formato provvisorio usato sul ramo prima di questa correzione viene letto e convertito.
+- **Nel backup.** `cambi_online` entra nel backup ed è ripristinato nella stessa transazione del resto, con la stessa unione: un backup più vecchio non sovrascrive tassi più recenti, dal backup entrano solo le valute mancanti o più aggiornate. Dopo il ripristino i tassi sono utilizzabili subito, anche senza rete. Un backup con tassi online non validi viene rifiutato per intero; un backup della 0.5, che non li contiene, si ripristina come prima.
+- **Precedenza, scritta anche nell'app** (Soldi › Converti, "Quale tasso viene usato"):
+  1. manuale, se inserito: il tasso online non lo sostituisce mai. Cede solo a un archivio importato con data uguale o più recente, come nelle versioni precedenti, e la riga lo dice;
+  2. online, se non è più vecchio di quello dell'archivio;
+  3. archivio.
+  Quando vale il manuale e c'è un tasso online, la riga mostra anche il tasso online non usato. Il pulsante per tornare indietro si chiama "Togli il tasso manuale".
+- Ogni tasso mostra se è dimostrativo, manuale o online, con fonte e data propria.
 
 ## Test automatici eseguiti
 
-`bash tests/run.sh`: controllo anti-pubblicazione superato; 258 controlli su 258 (modello 55, regressione 27, sicurezza 32, ux 42, preparazione 42, revisione 47, service worker 13).
-Il service worker è provato nell'aggiornamento dalla 0.2.1 alla versione corrente con spese e tasso manuale conservati.
+`bash tests/run.sh`: controllo anti-pubblicazione superato; 289 controlli su 289 (modello 71, regressione 27, sicurezza 32, ux 42, preparazione 42, revisione 62, service worker 13).
+Il service worker è provato nell'aggiornamento alla versione corrente con spese e tasso manuale conservati dalla 0.2.1 (13 su 13). La stessa prova rifatta partendo dalla 0.5.1, cioè dalla versione oggi sui telefoni, dà 12 su 13: l'unico controllo non superato verifica una migrazione propria della 0.2 (esportazione non ancora confermata come backup) e non si applica alla 0.5.1. Banner, aggiornamento, spese, tasso manuale e riapertura offline passano.
+I controlli nuovi sui cambi: risposta più vecchia, parziale, non valida; data per valuta; backup con i tassi; ripristino senza rete su un profilo nuovo; backup più vecchio dei tassi locali; backup non valido; backup senza tassi; precedenza del manuale visibile; ritorno all'online togliendo il manuale.
 
 ## Non eseguito
 
@@ -53,4 +62,4 @@ Il service worker è provato nell'aggiornamento dalla 0.2.1 alla versione corren
 
 ## Dati e ripristino
 
-Non sono cambiati nome del database, chiavi, formato del backup né regole di unione. Chiave nuova: `cambi_online`. I test di regressione su import, backup, ripristino, frasi, tassi manuali, spunte e passaggio alla partenza passano tutti.
+Non sono cambiati nome del database, chiavi, identificativo del backup né regole di unione. Chiave nuova: `cambi_online`, presente anche nel backup come campo facoltativo. I test di regressione su import, backup, ripristino, frasi, tassi manuali, spunte e passaggio alla partenza passano tutti.

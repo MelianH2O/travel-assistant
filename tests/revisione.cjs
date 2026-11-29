@@ -16,6 +16,7 @@ async function apri(b, ora, { api = 'abort', opts = {}, demo = true } = {}) {
   await c.route('https://open.er-api.com/**', r => {
     chiamate.push({ url: r.request().url(), method: r.request().method(), headers: r.request().headers(), body: r.request().postData() });
     if (modo === 'ok') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(okBody) });
+    if (typeof modo === 'object') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(modo) });
     if (modo === 'rotto') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: 'success', base_code: 'USD', rates: { CNY: 'x' } }) });
     return r.abort();
   });
@@ -25,6 +26,7 @@ async function apri(b, ora, { api = 'abort', opts = {}, demo = true } = {}) {
   if (demo) { await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head'); }
   return { c, p, chiamate, setApi: m => { modo = m; } };
 }
+const unix = iso => Date.parse(iso) / 1000;
 const hash = p => p.evaluate(() => location.hash);
 const swipe = (p, sel, dx, dy = 0, x0 = null) => p.evaluate(([sel, dx, dy, x0]) => {
   const el = document.querySelector(sel); const r = el.getBoundingClientRect();
@@ -135,7 +137,7 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   // UX14: cambi online
   let x = await apri(b, GIORNO, { api: 'ok' }); c = x.c; p = x.p;
   await p.goto(URL + '#spesa/nuova'); await p.waitForSelector('#f-importo');
-  for (let i = 0; i < 40 && !(await L.idb(p, 'kv', 'cambi_online')); i++) await p.waitForTimeout(100);
+  for (let i = 0; i < 40 && !((await L.idb(p, 'kv', 'cambi_online')) || {}).controllato_il; i++) await p.waitForTimeout(100);
   await p.goto(URL + '#soldi/converti'); await p.waitForSelector('.seg3');
   let t = await p.textContent('#view');
   check('UX14 tasso online in uso, con etichetta, fonte e data', t.includes('8,1234') && t.includes('online') && t.includes('ExchangeRate-API') && t.includes('2026-11-28') && !/8,1234 CNY[^]*?DIMOSTRATIVO[^]*?HKD/.test(t.split('1 EUR = 9,05')[0]));
@@ -152,20 +154,78 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   await p.reload(); await p.goto(URL + '#soldi/converti').catch(() => {}); await p.waitForSelector('.seg3');
   check('UX14 offline: ultimo tasso online ancora disponibile', (await p.textContent('#view')).includes('8,1234'));
   await p.click('[data-act="rates-refresh"]'); await p.waitForTimeout(600);
-  check('UX14 errore di rete non distruttivo: avviso e tassi invariati', (await p.textContent('#toast')).includes('Restano quelli salvati') && (await p.textContent('#view')).includes('8,1234') && (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY === 8.1234);
+  check('UX14 errore di rete non distruttivo: avviso e tassi invariati', (await p.textContent('#toast')).includes('Restano quelli salvati') && (await p.textContent('#view')).includes('8,1234') && (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY.v === 8.1234);
   await c.setOffline(false); x.setApi('rotto');
   await p.click('[data-act="rates-refresh"]'); await p.waitForTimeout(600);
-  check('UX14 risposta non valida scartata: tassi invariati', (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY === 8.1234);
+  let co = await L.idb(p, 'kv', 'cambi_online');
+  check('UX14 risposta non valida scartata: tassi invariati', co.tassi.CNY.v === 8.1234 && co.tassi.HKD.v === 9.05);
+  check('Cambi: ogni valuta conserva il suo tasso con data, fonte e momento dello scarico', ['CNY', 'HKD', 'MOP'].every(v => co.tassi[v].data === '2026-11-28' && /ExchangeRate/.test(co.tassi[v].fonte) && !!co.tassi[v].scaricato_il) && !!co.controllato_il);
+  // risposta più vecchia: non sovrascrive nulla
+  x.setApi({ ...okBody, time_last_update_unix: unix('2026-11-20T00:00:01Z'), rates: { EUR: 1, CNY: 7.01, HKD: 7.02, MOP: 7.03 } });
+  await p.click('[data-act="rates-refresh"]'); await p.waitForTimeout(600);
+  co = await L.idb(p, 'kv', 'cambi_online');
+  check('Cambi: una risposta più vecchia non sovrascrive i tassi più recenti', co.tassi.CNY.v === 8.1234 && co.tassi.HKD.v === 9.05 && co.tassi.MOP.v === 9.32 && co.tassi.CNY.data === '2026-11-28' && !(await p.textContent('#view')).includes('7,01'));
+  // risposta parziale più recente: aggiorna solo la valuta presente, le altre restano con la loro data
+  x.setApi({ ...okBody, time_last_update_unix: unix('2026-11-29T00:00:01Z'), rates: { EUR: 1, CNY: 8.3, HKD: 'n/d', MOP: -1 } });
+  await p.click('[data-act="rates-refresh"]'); await p.waitForTimeout(600);
+  co = await L.idb(p, 'kv', 'cambi_online');
+  check('Cambi: una risposta parziale aggiorna solo la valuta valida e non cancella le altre', co.tassi.CNY.v === 8.3 && co.tassi.CNY.data === '2026-11-29' && co.tassi.HKD.v === 9.05 && co.tassi.HKD.data === '2026-11-28' && co.tassi.MOP.v === 9.32);
+  t = await p.textContent('#view');
+  check('Cambi: ogni riga mostra la data del proprio tasso', t.includes('8,3 CNY') && t.includes('agg. 2026-11-29') && t.includes('agg. 2026-11-28'));
   // manuale: non viene sostituito dall'online
   await p.click('[data-act="rate-edit"][data-cur="CNY"]'); await p.fill('#rate-val', '7,5'); await p.click('[data-act="rate-save"]'); await p.waitForTimeout(300);
   x.setApi('ok'); await p.click('[data-act="rates-refresh"]'); await p.waitForTimeout(600);
   t = await p.textContent('#view');
   check('UX14 il tasso manuale resta e si distingue da quello online', t.includes('1 EUR = 7,5 CNY') && t.includes('manuale') && t.includes('9,05'));
+  check('Cambi: precedenza del manuale spiegata, con il tasso online non usato in chiaro', t.includes('Quale tasso viene usato') && t.includes('Tasso online disponibile (8,3, agg. 2026-11-29): non usato, perché vale il tuo tasso manuale') && (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY.v === 8.3);
   check('UX14 nessun ricalcolo delle spese già salvate', (await L.idb(p, 'spese'))[0].unita_per_1_eur === 8.1234 && (await L.idb(p, 'spese'))[0].importo_eur_stimato === sp1.importo_eur_stimato);
   await p.goto(URL + '#archivio');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="export-backup"]')]);
   const bk = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   check('Backup: formato e identificativo invariati', bk.tipo === 'backup' && bk.app === 'travel-assistant' && bk.versione_backup === 1);
+  check('Backup: contiene i tassi online per valuta, con data e fonte', bk.cambi_online && bk.cambi_online.tassi.CNY.v === 8.3 && bk.cambi_online.tassi.CNY.data === '2026-11-29' && bk.cambi_online.tassi.HKD.v === 9.05 && /ExchangeRate/.test(bk.cambi_online.tassi.HKD.fonte));
+  const fBk = path.join(L.WORK, 'backup-cambi.json'); fs.writeFileSync(fBk, JSON.stringify(bk));
+  // togliendo il manuale si torna al tasso online, senza rete
+  await p.goto(URL + '#soldi/converti'); await p.waitForSelector('.seg3');
+  await p.click('[data-act="rate-edit"][data-cur="CNY"]'); await p.click('[data-act="rate-reset"]'); await p.waitForTimeout(300);
+  t = await p.textContent('#view');
+  check('Cambi: tolto il manuale torna in uso il tasso online', t.includes('1 EUR = 8,3 CNY') && !t.includes('non usato, perché vale'));
+  await c.close();
+
+  // Ripristino senza rete su un telefono "nuovo": i tassi online del backup sono subito utilizzabili
+  x = await apri(b, GIORNO, { api: 'abort' }); c = x.c; p = x.p;
+  await c.setOffline(true); const prima = x.chiamate.length;
+  check('Cambi: telefono nuovo senza rete, nessun tasso online salvato', Object.keys(((await L.idb(p, 'kv', 'cambi_online')) || { tassi: {} }).tassi).length === 0);
+  await p.goto(URL + '#archivio').catch(() => {}); await L.chooseFile(p, '[data-act="restore-backup"]', fBk);
+  await p.click('[data-act="restore-confirm"][data-arch="0"]'); await p.waitForTimeout(500);
+  await p.goto(URL + '#soldi/converti').catch(() => {}); await p.waitForSelector('.seg3');
+  t = await p.textContent('#view');
+  check('Ripristino offline: i tassi online del backup sono in uso, con data e fonte', t.includes('1 EUR = 9,05 HKD') && t.includes('1 EUR = 9,32 MOP') && t.includes('agg. 2026-11-28') && t.includes('ExchangeRate-API') && x.chiamate.length === prima);
+  check('Ripristino offline: il manuale del backup resta in testa, con l\'online indicato', t.includes('1 EUR = 7,5 CNY') && t.includes('Tasso online disponibile (8,3'));
+  await p.reload().catch(() => {}); await p.goto(URL + '#soldi/converti').catch(() => {}); await p.waitForSelector('.seg3');
+  check('Ripristino offline: i tassi restano dopo il riavvio', (await p.textContent('#view')).includes('1 EUR = 9,05 HKD'));
+  await c.close();
+
+  // Ripristino su un telefono con tassi più recenti del backup: restano i più recenti, valuta per valuta
+  x = await apri(b, GIORNO, { api: { ...okBody, time_last_update_unix: unix('2026-11-30T00:00:01Z'), rates: { EUR: 1, CNY: 8.6, HKD: 9.6 } } }); c = x.c; p = x.p;
+  for (let i = 0; i < 40 && !((await L.idb(p, 'kv', 'cambi_online')) || {}).controllato_il; i++) await p.waitForTimeout(100);
+  x.setApi('abort');
+  await p.goto(URL + '#archivio'); await L.chooseFile(p, '[data-act="restore-backup"]', fBk);
+  await p.click('[data-act="restore-confirm"][data-arch="0"]'); await p.waitForTimeout(500);
+  co = await L.idb(p, 'kv', 'cambi_online');
+  check('Ripristino: un backup più vecchio non sovrascrive i tassi più recenti', co.tassi.CNY.v === 8.6 && co.tassi.HKD.v === 9.6 && co.tassi.CNY.data === '2026-11-30');
+  check('Ripristino: dal backup entra solo la valuta che mancava', co.tassi.MOP.v === 9.32 && co.tassi.MOP.data === '2026-11-28');
+  // backup con tassi online non validi: rifiutato per intero, nessun dato toccato
+  const fRotto = path.join(L.WORK, 'backup-cambi-rotto.json'); fs.writeFileSync(fRotto, JSON.stringify({ ...bk, cambi_online: { controllato_il: 'ieri', tassi: { CNY: { v: -3, data: 'boh' } } } }));
+  await p.goto(URL + '#archivio'); await L.chooseFile(p, '[data-act="restore-backup"]', fRotto);
+  const dopo = await L.idb(p, 'kv', 'cambi_online');
+  check('Ripristino: backup con tassi online non validi rifiutato, tassi invariati', await p.locator('[data-act="restore-confirm"]').count() === 0 && dopo.tassi.CNY.v === 8.6);
+  // backup della 0.5 (senza tassi online): si ripristina come prima
+  const vecchio = { ...bk }; delete vecchio.cambi_online;
+  const fVecchio = path.join(L.WORK, 'backup-senza-cambi.json'); fs.writeFileSync(fVecchio, JSON.stringify(vecchio));
+  await p.goto(URL + '#archivio'); await L.chooseFile(p, '[data-act="restore-backup"]', fVecchio);
+  await p.click('[data-act="restore-confirm"][data-arch="0"]'); await p.waitForTimeout(500);
+  check('Ripristino: un backup precedente (senza tassi online) funziona e non cancella i tassi', (await L.idb(p, 'kv', 'cambi_online')).tassi.CNY.v === 8.6 && (await p.textContent('#view')).includes('Backup ripristinato'));
   await c.close();
 
   // tema scuro: pulsanti ancora distinti

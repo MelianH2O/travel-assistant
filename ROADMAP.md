@@ -129,3 +129,69 @@ Confermato il tema Giada e porcellana: sfondo `#EDEFE9`, schede `#FEFDF8`, testo
 Dopo la revisione UX: documenti e biglietti offline; calendario/scadenze/promemoria; approfondimenti turistici; ristoranti strutturati; orari dei voli con fusi diversi; collegamenti a mappe e app; Idee per migliorare l'app. I cambi automatici, già elencati fra le funzionalità mancanti, sono ora tracciati in UX14 per evitare doppie implementazioni.
 
 Contenuti del foglio e archivi reali restano in ambiente privato. La compatibilità schema 1.2 è parziale nella 0.5.x: verificare i campi realmente supportati prima di adeguare l'export. Non introdurre altre funzionalità prima del pilota; lasciare spazio al collaudo di una giornata completa sui due dispositivi. Le sigle D+, F e G erano etichette organizzative della conversazione, non fasi ufficiali approvate.
+
+## Decisioni del 29/11/2026 dopo la revisione della 0.6.0
+
+- La revisione grafica della 0.6.0 è approvata, compreso l'ordine Programma – Hotel – Oggi – Soldi – Altro.
+- Convertitore, prima della pubblicazione: ultimo tasso valido conservato per singola valuta con data e fonte; tassi online nel backup, con ripristino utilizzabile senza rete e senza sovrascrivere dati più recenti; precedenza del tasso manuale esplicita. Stato e test in [RAPPORTO-UX-ALTROVE.md](RAPPORTO-UX-ALTROVE.md).
+- Il ripristino da backup resta un'unione in cui vince la modifica più recente. Non è prevista una modalità "sostituisci".
+- Dopo la pubblicazione controllata: collaudo della 0.6.0 su iPhone reale. La fase E parte solo dopo l'accettazione.
+- Le due esigenze qui sotto sono interventi successivi. Non entrano nella 0.6.0.
+
+## Esigenza approvata, da progettare: Bagagli in due viste
+
+Stato: **non progettata, non implementata**.
+
+Requisiti:
+
+- due viste degli stessi dati, **Per persona** e **Per bagaglio**;
+- persone, categorie e bagagli richiudibili, con contatori di avanzamento;
+- vista personale compatta, con griglia adattiva e senza indicazione della valigia;
+- categoria Salute solo in Comune;
+- bagagli configurabili nell'archivio: valigie da stiva, trolley, zaini e borse personali;
+- assegnazione di oggetti e quantità ai singoli bagagli;
+- spunte condivise fra le due viste, identificativi permanenti, compatibilità con i backup.
+
+Questioni aperte, da decidere prima di scrivere codice:
+
+1. **Schema.** Serve una nuova entità `bagagli_contenitori` (id, nome, tipo, proprietario o Comune) e un'assegnazione voce → contenitore con quantità. È un'estensione dello schema: va deciso se resta 1.2 con campi facoltativi o diventa 1.3, e quando il foglio la esporta. I telefoni fermi a una versione precedente devono continuare a leggere l'archivio.
+2. **Un oggetto in più bagagli.** Esempio: 6 magliette, 4 in stiva e 2 nel trolley. La spunta è una per voce, come oggi, oppure una per ogni assegnazione? La seconda è più precisa ma cambia la forma di `preparazione_utente` e richiede una regola di conversione per le spunte già fatte.
+3. **Chi assegna.** Le assegnazioni arrivano solo dal foglio (archivio) o si possono cambiare dal telefono? Nel secondo caso diventano dati utente, da unire e da salvare nel backup, e in futuro da sincronizzare.
+4. **Voci non assegnate.** Come compaiono nella vista Per bagaglio.
+5. **Salute solo in Comune.** Regola dell'app oppure del foglio? Se è una regola dell'app, cosa succede a una voce Salute assegnata a una persona nell'archivio.
+6. **Identificativi permanenti.** Gli id delle voci e dei bagagli devono essere generati dal foglio una volta sola e non cambiare a ogni export, altrimenti le spunte si perdono.
+7. **Dati dimostrativi e riferimenti visivi** per le due viste, da approvare come anteprime prima dell'implementazione.
+
+## Esigenza approvata, da studiare: sincronizzazione familiare
+
+Stato: **nessuna implementazione avviata**. Si parte solo dopo un accordo sull'architettura. L'app oggi non sincronizza nulla fra telefoni e non deve dirlo.
+
+Requisiti:
+
+- ogni partecipante prepara i propri bagagli e completa le proprie attività dal proprio dispositivo;
+- gli altri vedono l'avanzamento condiviso;
+- valutare una sincronizzazione privata e automatica quando la rete è disponibile, mantenendo il funzionamento offline e un'alternativa manuale;
+- considerare l'estensione alle spese, senza duplicati;
+- le impostazioni del telefono restano individuali.
+
+Prima di implementare va presentato uno **studio di fattibilità** con: alternative, costi, sicurezza, autenticazione, gestione dei conflitti, compatibilità con l'architettura attuale, raggiungibilità dalla Cina.
+
+Punti fermi dell'architettura attuale di cui lo studio deve tenere conto:
+
+- l'app è statica, su GitHub Pages, in un repository pubblico: nessun segreto può stare nel codice client;
+- il vincolo "nessuna dipendenza esterna" ha oggi una sola eccezione accettata, il servizio dei cambi. Una sincronizzazione ne richiede un'altra, con un eventuale account o costo, e serve un consenso esplicito;
+- i dati sincronizzati sarebbero dati reali (nomi, spese, preparativi): oggi non lasciano mai il telefono se non nei backup esportati a mano;
+- spese e spunte hanno già identificativi stabili, data di modifica e unione "vince la più recente": è la base naturale per una sincronizzazione senza duplicati. Le eliminazioni delle spese vanno verificate a parte;
+- su iOS una PWA non lavora in background: la sincronizzazione può avvenire solo ad app aperta;
+- molti servizi cloud comuni non sono raggiungibili dalla Cina senza VPN: va verificato con prove reali, non per ipotesi;
+- l'alternativa manuale esiste già: backup esportato e ripristinato sull'altro telefono.
+
+Questioni aperte:
+
+1. Quali dati: solo Preparazione, oppure anche spese, frasi personali, tassi manuali.
+2. Chi partecipa e come si riconosce un dispositivo (codice del viaggio, invito, account).
+3. Chi può modificare le voci di un'altra persona e quelle comuni.
+4. Dove stanno i dati, chi li può leggere, se sono cifrati prima di lasciare il telefono.
+5. Cosa succede a fine viaggio: cancellazione dei dati remoti.
+6. Rapporto con il foglio: resta la fonte dell'itinerario; la sincronizzazione riguarderebbe solo i dati utente.
+7. Rapporto con Bagagli in due viste: le assegnazioni modificabili dal telefono rientrerebbero nei dati da sincronizzare, quindi i due progetti vanno ordinati.

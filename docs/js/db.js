@@ -3,7 +3,7 @@
 //   kv      -> chiave/valore (archivio corrente, archivio precedente, impostazioni)
 //   spese   -> una riga per spesa, chiave = id (UUID). Mai toccato dagli import di archivio.
 
-import { mergePrepUser } from './model.js';
+import { mergePrepUser, mergeOnlineRates } from './model.js';
 const DB_NAME = 'travel-assistant';
 const DB_VERSION = 1;
 let dbPromise = null;
@@ -150,6 +150,9 @@ export function restoreAll(payload) {
     };
     if (payload.preparazione_utente && Object.keys(payload.preparazione_utente).length) {
       kv.get('preparazione_utente').onsuccess = e => kv.put(mergePrepUser(e.target.result, payload.preparazione_utente), 'preparazione_utente');
+    }
+    if (payload.cambi_online && Object.keys(payload.cambi_online.tassi || {}).length) {
+      kv.get('cambi_online').onsuccess = e => kv.put(mergeOnlineRates(e.target.result, payload.cambi_online), 'cambi_online');
     }
     if (payload.archivio) {
       kv.get('archivio').onsuccess = e1 => {
