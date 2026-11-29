@@ -277,7 +277,7 @@ La sincronizzazione automatica tra telefoni non esiste: il backup è il modo per
 
 - **App 0.4.0** (pubblicata): accetta solo archivi con `versione` `1.0` o `1.1`.
   Un archivio con `versione 1.2` viene **rifiutato** con un messaggio chiaro e l'archivio già presente resta intatto.
-- **App 0.5.0** (ramo `preparazione-0.5.0`, non ancora pubblicata): accetta `1.0`, `1.1` e `1.2` (`SCHEMA_SUPPORTATI` in `docs/js/model.js`).
+- **App 0.5.0** (pubblicata il 29/11/2026): accetta `1.0`, `1.1` e `1.2` (`SCHEMA_SUPPORTATI` in `docs/js/model.js`).
   Gli archivi 1.0 e 1.1 continuano a funzionare: senza bagagli, cose da fare e scadenze la Preparazione semplicemente non compare.
 - Quindi l'Apps Script deve continuare a esportare `1.1` finché la 0.5.0 non è pubblicata **e** aggiornata sui telefoni.
   Il passaggio va fatto in quest'ordine: prima si pubblica l'app, poi si cambia l'export.

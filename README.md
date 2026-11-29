@@ -1,4 +1,4 @@
-# Travel Assistant — 0.5.0 (ramo preparazione-0.5.0, non pubblicata)
+# Travel Assistant — 0.5.1
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.

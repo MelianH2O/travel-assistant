@@ -130,6 +130,13 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   check('Ritorno in primo piano dopo la partenza: Home viaggio', (await hash(p)) === '#oggi' && await p.locator('.prep-c').count() === 0);
   await c.close();
 
+  // 7b. Sera in Italia (in Cina è già il giorno dopo): Home e Preparazione contano gli stessi giorni, nel fuso della partenza
+  ({ c, p } = await apri(b, '2026-11-20T20:00:00+01:00'));
+  const home = await p.textContent('.next .next-k');
+  await p.goto(URL + '#preparazione'); await p.waitForSelector('.countdown');
+  check('Sera in Italia: Home e Preparazione dicono entrambe 6 giorni', home.includes('6 GIORNI') || home.toLowerCase().includes('6 giorni') ? (await p.textContent('.cd-num')).includes('6') : false, home);
+  await c.close();
+
   // 8. Archivio senza preparazione (1.0): nessuna scheda né voce, nessun pulsante vuoto
   ({ c, p } = await apri(b, PRIMA));
   await p.goto(URL + '#archivio');

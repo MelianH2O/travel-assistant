@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.1';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -213,7 +213,7 @@ function nextCardHTML(n) {
       ${progOggi}</section>`;
   }
   if (n.stato === 'anteprima') {
-    const gg = n.ctx.giorniAllInizio;
+    const gg = M.daysToDeparture(S.arch, S.settings.data_simulata); // stesso conteggio della Preparazione: giorni nel fuso della partenza
     return `<section class="next card"><div class="next-k"><span class="pill info">Anteprima</span> Partenza tra ${gg} giorn${gg === 1 ? 'o' : 'i'}</div>
       ${a ? `<div class="next-time">${esc(M.formatDateShort(a.data))}${M.timeLabel(a) ? ' · ' + esc(M.timeLabel(a)) : ''}</div><h3>${esc(a.titolo)}</h3>
       ${a.localita ? `<p class="muted small">${esc(a.localita)}</p>` : ''}` : '<p class="muted">Nessuna attività inserita.</p>'}
