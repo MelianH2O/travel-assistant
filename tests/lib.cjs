@@ -6,6 +6,11 @@ const URL = process.env.TA_URL || 'http://localhost:8766/';
 const WORK = process.env.TA_WORK || path.join(os.tmpdir(), 'ta-tests');
 fs.mkdirSync(WORK, { recursive: true });
 
+// I test non devono dipendere dalla rete: il servizio dei cambi online è irraggiungibile in tutti i test,
+// tranne dove una suite lo simula con context.route (tests/revisione.cjs).
+{ const pw = require('playwright'); const launch = pw.chromium.launch.bind(pw.chromium);
+  pw.chromium.launch = (o = {}) => launch({ ...o, args: [...(o.args || []), '--host-resolver-rules=MAP open.er-api.com 0.0.0.0'] }); }
+
 function results() {
   const out = [];
   return {

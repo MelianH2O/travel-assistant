@@ -22,7 +22,7 @@ trap 'kill $S1 $S2 2>/dev/null' EXIT
 sleep 1
 
 FAIL=${FAIL_M:-0}
-for t in regressione sicurezza ux preparazione service-worker; do
+for t in regressione sicurezza ux preparazione revisione service-worker; do
   echo "== $t"
   timeout 300 node "tests/$t.cjs" || FAIL=1
 done

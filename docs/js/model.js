@@ -14,7 +14,7 @@ const PROTOCOLLI = ['https:', 'shortcuts:', 'tel:', 'mailto:'];
 export const FASCE = ['mattina', 'pranzo', 'pomeriggio', 'sera', 'notte', 'giornata'];
 export const TIPI_ATTIVITA = ['volo', 'treno', 'traghetto', 'trasferimento', 'hotel', 'attrazione', 'ristorante', 'escursione', 'evento', 'libero', 'altro'];
 export const STATI_PRENOTAZIONE = ['confermato', 'pagato', 'da confermare', 'da prenotare', 'facoltativo', 'non necessario'];
-export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'altro'];
+export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'controllo_ip', 'altro'];
 const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno', 'preparazione', 'scadenza', 'bagaglio', 'approfondimento', 'ristorante'];
 
 const str = v => (v === null || v === undefined || typeof v === 'object') ? '' : String(v).trim();
@@ -379,9 +379,16 @@ export function addressVerified(h) { return normStato(h && h.stato_indirizzo) ==
 // ---------- cambi ----------
 // manuali = { VALUTA: { unita_per_1_eur, data } } del SOLO viaggio corrente.
 // Precedenza: il tasso manuale vale finché l'archivio non porta un tasso con data uguale o più recente.
-export function rateMap(arch, manuali = {}) {
+// online = { data: 'AAAA-MM-GG', tassi: { VALUTA: n }, fonte } (ultimo aggiornamento riuscito, conservato sul telefono).
+// Il tasso online sostituisce quello dell'archivio se non è più vecchio; il tasso manuale resta una scelta dell'utente e non viene mai sostituito dall'online.
+export function rateMap(arch, manuali = {}, online = null) {
   const m = {};
-  for (const c of arch.cambi) {
+  for (const c0 of arch.cambi) {
+    let c = c0;
+    const on = online && online.tassi ? online.tassi[c0.valuta] : null;
+    if (c0.valuta !== 'EUR' && Number.isFinite(on) && on > 0 && (!c0.unita_per_1_eur || !(c0.data_aggiornamento || '').slice(0, 10) || online.data >= (c0.data_aggiornamento || '').slice(0, 10))) {
+      c = { ...c0, unita_per_1_eur: on, data_aggiornamento: '', data_online: online.data, fonte: online.fonte || 'Servizio online', stato: 'Online', online: true };
+    }
     const o = manuali[c.valuta];
     const archDate = (c.data_aggiornamento || '').slice(0, 10);
     if (c.valuta !== 'EUR' && o && Number.isFinite(o.unita_per_1_eur) && o.unita_per_1_eur > 0 && (!c.unita_per_1_eur || !archDate || o.data > archDate)) {
@@ -391,6 +398,20 @@ export function rateMap(arch, manuali = {}) {
     }
   }
   return m;
+}
+
+// Risposta del servizio cambi (formato ExchangeRate-API "open access"): accetto solo base EUR e numeri finiti positivi.
+export function parseOnlineRates(json, valute) {
+  if (!isObj(json) || json.result !== 'success' || json.base_code !== 'EUR' || !isObj(json.rates)) return null;
+  const t = Number(json.time_last_update_unix);
+  if (!Number.isFinite(t) || t < 15e8 || t > 41e8) return null;
+  const tassi = {};
+  for (const v of valute) {
+    const n = json.rates[v];
+    if (/^[A-Z]{3}$/.test(v) && v !== 'EUR' && typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 1e7) tassi[v] = n;
+  }
+  if (!Object.keys(tassi).length) return null;
+  return { data: new Date(t * 1000).toISOString().slice(0, 10), tassi, fonte: 'ExchangeRate-API (online)' };
 }
 
 export function convert(amount, from, to, rates) {
@@ -665,6 +686,11 @@ export function nextActivity(arch, today, nowHHMM) {
 
 export function linksFor(arch, tipo, id) {
   return (arch.collegamenti || []).filter(l => l.riferimento_tipo === tipo && l.riferimento_id === id && safeUrl(l.url));
+}
+// Comando "Controllo IP" dell'archivio, se c'è: tipo "controllo_ip" oppure etichetta "Controllo IP".
+export function ipCheckLink(arch) {
+  const g = (arch.collegamenti || []).filter(l => !l.riferimento_tipo && safeUrl(l.url));
+  return g.find(l => l.tipo === 'controllo_ip') || g.find(l => /^controllo\s*ip$/i.test(l.etichetta)) || null;
 }
 export function genericLinks(arch) {
   return (arch.collegamenti || []).filter(l => !l.riferimento_tipo);

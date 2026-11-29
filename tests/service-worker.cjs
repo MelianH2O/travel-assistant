@@ -60,7 +60,7 @@ async function waitBanner(p) {
   check('B riapertura offline dopo aggiornamento: spese presenti', t.includes('prima-update') && t.includes('durante-update'));
   await c.close();
   // C: installazione fallita (file mancante), poi recupero
-  deploy('v030'); fs.rmSync(path.join(SITE, 'icons/icon-512.png'));
+  deploy('v030'); fs.rmSync(path.join(SITE, 'icons/altrove-512.png'));
   const dir2 = path.join(T, 'sw2'); fs.rmSync(dir2, { recursive: true, force: true });
   c = await chromium.launchPersistentContext(dir2, { ...dev }); p = c.pages()[0]; const errs2 = []; p.on('pageerror', e => errs2.push(e.message));
   await p.goto(URL); await p.waitForTimeout(2000);
@@ -68,7 +68,7 @@ async function waitBanner(p) {
   check('C file mancante: service worker NON attivato (niente cache a metà)', !st || !st.active, JSON.stringify(st));
   await p.click('[data-act="load-demo"]'); await p.waitForSelector('.eyebrow');
   check('C l\'app funziona comunque online e salva i dati', !!(await idb(p, 'kv', 'archivio')) && errs2.length === 0, errs2.join('|'));
-  fs.copyFileSync(path.join(T, 'v030/icons/icon-512.png'), path.join(SITE, 'icons/icon-512.png'));
+  fs.copyFileSync(path.join(T, 'v030/icons/altrove-512.png'), path.join(SITE, 'icons/altrove-512.png'));
   await p.reload(); await p.waitForTimeout(2500);
   const st2 = await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r && !!r.active; });
   check('C ripristinato il file, al riavvio il service worker si installa', st2);

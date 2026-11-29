@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 
-export const APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.6.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -26,10 +26,10 @@ async function saveSettings() { await db.kvSet('impostazioni', S.settings); }
 
 function today() { return M.todayIn(S.arch.fuso_orario, S.settings.data_simulata); }
 function manualRates() { return ((S.settings.cambi_manuali || {})[S.arch.id_viaggio]) || {}; }
-function rates() { return M.rateMap(S.arch, manualRates()); }
+function rates() { return M.rateMap(S.arch, manualRates(), S.cambiOnline); }
 const langAttr = v => (v && M.isValidLang(v)) ? ` lang="${esc(v)}"` : '';
 function speseViaggio() { return S.spese.filter(s => s.id_viaggio === S.arch.id_viaggio); }
-function isDemoRate(r) { return S.arch.dimostrativo || /dimostr|demo/i.test(`${r.fonte} ${r.stato}`); }
+function isDemoRate(r) { if (r.online) return false; return S.arch.dimostrativo || /dimostr|demo/i.test(`${r.fonte} ${r.stato}`); }
 
 function fmtDateTime(iso) {
   if (!iso) return '—';
@@ -48,6 +48,7 @@ async function init() {
     S.spese = await db.speseAll();
     S.frasiMie = (await db.kvGet('frasi_personali')) || [];
     S.prep = (await db.kvGet('preparazione_utente')) || {};
+    S.cambiOnline = (await db.kvGet('cambi_online')) || null;
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -73,11 +74,15 @@ async function init() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
+  document.addEventListener('toggle', e => { const g = e.target.dataset?.group; if (g) S.gruppiAperti = { ...(S.gruppiAperti || {}), [g]: e.target.open }; }, true);
+  initSwipe();
   registerSW();
   render();
   // La Home segue l'orologio: si aggiorna al cambio di minuto e al ritorno in primo piano, anche offline.
   setInterval(refreshHome, 20000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshHome(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshHome(true); refreshRates(); } });
+  window.addEventListener('online', () => refreshRates());
+  refreshRates();
   window.addEventListener('pageshow', () => refreshHome(true));
 }
 
@@ -87,9 +92,9 @@ function refreshHome(force = false) {
   if (r === 'preparazione' && force && !prepVisible()) return render(); // il viaggio è iniziato mentre l'app era in background
   if (r !== 'oggi') return;
   if (!force && M.nowTimeIn(S.arch.fuso_orario) === S.homeMinute) return;
-  const y = window.scrollY;
+  const y = $view.scrollTop;
   render();
-  window.scrollTo(0, y);
+  $view.scrollTop = y;
 }
 
 function registerSW() {
@@ -133,7 +138,7 @@ function render() {
   };
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   $view.innerHTML = (views[r] || viewOggi)();
-  if (!arg2 || r === 'spesa') window.scrollTo(0, 0);
+  if (!arg2 || r === 'spesa') $view.scrollTop = 0;
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (r === 'soldi' && (arg || 'converti') === 'converti') updateConverter();
@@ -144,7 +149,8 @@ function render() {
 // ---------- viste ----------
 function viewWelcome() {
   return `
-  <h1>Travel Assistant</h1>
+  <h1>Altrove</h1>
+  <p class="tagline">Il tuo compagno di viaggio.</p>
   <p class="muted">Nessun archivio di viaggio su questo telefono. Per il collaudo carica i dati dimostrativi: sono fittizi e sono inclusi nell'app, quindi funzionano anche offline.</p>
   <div class="stack" style="margin-top:22px">
     <button class="btn primary" data-act="load-demo">${icon('database')} Carica dati dimostrativi</button>
@@ -294,7 +300,8 @@ function viewOggi() {
   else if (ctx.fase === 'dopo') eyebrow += ' · viaggio concluso';
   else eyebrow += ` · Giorno ${ctx.index + 1} di ${ctx.totale}`;
   S.homeMinute = ora;
-  const q = (href, ic, tone, label) => `<a href="${href}" class="q-${tone}">${icon(ic)}<span>${label}</span></a>`;
+  const q = (href, ic, label, extra = '') => `<a href="${esc(href)}"${extra}>${icon(ic)}<span>${label}</span></a>`;
+  const ip = M.ipCheckLink(a);
   return `
   <header class="home-head">
     <div class="grow"><div class="eyebrow">${esc(eyebrow)}</div>${(() => { const pl = headerPlace(a, g, ctx, partenza, destinazione, trasferimento); return `<h1${pl.length > 15 ? ' class="long"' : ''}>${esc(pl)}</h1>`; })()}
@@ -304,10 +311,10 @@ function viewOggi() {
   ${nextCardHTML(n)}
   ${prepCardHTML()}
   <nav class="quick4" aria-label="Azioni rapide">
-    ${q('#soldi/converti', 'swap', 'money', 'Converti')}
-    ${q('#spesa/nuova', 'plus', 'money', 'Spesa')}
-    ${q('#frasi', 'translate', 'tools', 'Traduci')}
-    ${q('#strumenti', 'grid', 'tools', 'App')}
+    ${q('#soldi/converti', 'swap', 'Converti')}
+    ${q('#spesa/nuova', 'plus', 'Spesa')}
+    ${q('#frasi', 'translate', 'Traduci')}
+    ${ip ? q(M.safeUrl(ip.url), 'globe', 'IP', ' class="q-ip" aria-label="Controllo IP: apre il Comando Rapido, serve la rete"') : q('#strumenti', 'grid', 'App')}
   </nav>
   ${ctx.fase === 'durante' ? hotelBlock(partenza, destinazione, trasferimento, g) : ''}
   ${statusLine()}`;
@@ -408,11 +415,20 @@ function viewBagagli(chi) {
   <div class="chips pchips" role="group" aria-label="Di chi">${pp.map(p => { const q = M.luggageProgress(a, p.id, sp); return `<a class="chip" href="#preparazione/bagagli/${encodeURIComponent(p.id)}" aria-pressed="${p.id === sel.id}">${esc(p.nome)} <span class="cnt">${q.fatti}/${q.totale}</span></a>`; }).join('')}</div>
   <div class="pline"><b>${esc(sel.nome)}</b><span class="muted small">${pr.fatti} di ${pr.totale} pronti</span></div>
   ${progBar(pr.fatti, pr.totale)}
-  ${cats.map(c => `<h2>${esc(c)}</h2><div class="card tight">${voci.filter(b => (b.categoria || 'Varie') === c).map(b => {
-    const on = sp[b.voce_id]?.v === true;
-    return `<button class="row check-row" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${on}"><span class="tick">${on ? icon('check') : ''}</span>
-      <span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}${b.note ? `<br><span class="sub">${esc(b.note)}</span>` : ''}</span></button>`;
-  }).join('')}</div>`).join('')}`;
+  ${(() => {
+    const riga = b => { const on = sp[b.voce_id]?.v === true;
+      return `<button class="row check-row" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${on}"><span class="tick">${on ? icon('check') : ''}</span>
+      <span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}${b.note ? `<br><span class="sub">${esc(b.note)}</span>` : ''}</span></button>`; };
+    const daFare = voci.filter(b => sp[b.voce_id]?.v !== true), pronti = voci.filter(b => sp[b.voce_id]?.v === true);
+    return (daFare.length ? cats.filter(c => daFare.some(b => (b.categoria || 'Varie') === c)).map(c => `<h2>${esc(c)}</h2><div class="card tight">${daFare.filter(b => (b.categoria || 'Varie') === c).map(riga).join('')}</div>`).join('')
+      : '<div class="empty">Tutto pronto.</div>') + doneGroup('bagagli', 'Pronti', pronti.length, pronti.map(riga).join(''));
+  })()}`;
+}
+
+// Voci completate: gruppo separato e richiudibile. Resta aperto o chiuso come lo hai lasciato, finché l'app è aperta.
+function doneGroup(key, label, n, html) {
+  if (!n) return '';
+  return `<details class="done-group" data-group="${key}"${S.gruppiAperti?.[key] ? ' open' : ''}><summary>${label} <span class="cnt">${n}</span>${icon('right')}</summary><div class="card tight">${html}</div></details>`;
 }
 
 function taskCard(c, st) {
@@ -420,14 +436,13 @@ function taskCard(c, st) {
   const sc = c.scadenza_id ? (S.arch.scadenze || []).find(x => x.scadenza_id === c.scadenza_id) : null;
   const links = M.linksFor(S.arch, 'preparazione', c.compito_id);
   return `<div class="task${s !== 'da fare' ? ' done' : ''}">
-    <button class="tick-btn" data-act="task-toggle" data-id="${esc(c.compito_id)}" aria-pressed="${s === 'fatto'}" aria-label="${s === 'fatto' ? 'Segna come da fare' : 'Segna come fatto'}: ${esc(c.titolo)}"><span class="tick">${s === 'fatto' ? icon('check') : ''}</span></button>
+    <button class="tick-btn" data-act="task-toggle" data-id="${esc(c.compito_id)}" aria-pressed="${s !== 'da fare'}" aria-label="${s !== 'da fare' ? 'Rimetti tra le cose da fare' : 'Segna come fatto'}: ${esc(c.titolo)}"><span class="tick">${s !== 'da fare' ? icon(s === 'fatto' ? 'check' : 'x') : ''}</span></button>
     <div class="grow">
       <b>${esc(c.titolo)}</b>${s === 'non necessario' ? ' <span class="pill neutral">non necessario</span>' : ''}
       ${c.descrizione ? `<div class="small">${esc(c.descrizione)}</div>` : ''}
       <div class="sub">${esc([personName(c.partecipante_id), c.categoria].filter(Boolean).join(' · '))}</div>
       ${sc ? `<a class="sc-link" href="#preparazione/scadenze">${icon('calendar')} ${esc(deadlineWhen(sc))} · ${esc(relDeadline(sc))}</a>` : ''}
-      <div class="tools-row">${links.map(l => linkButton(l)).join('')}
-        ${s !== 'fatto' ? `<button class="mini" data-act="task-nn" data-id="${esc(c.compito_id)}" aria-pressed="${s === 'non necessario'}">${s === 'non necessario' ? 'Rimetti da fare' : 'Non necessario'}</button>` : ''}</div>
+      <div class="tools-row">${links.map(l => linkButton(l)).join('')}</div>
     </div></div>`;
 }
 
@@ -438,9 +453,9 @@ function viewCose() {
   return `
   ${prepBack()}
   <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:6px">Cose da fare</h1>
-  <p class="muted small">${daFare.length} da fare · ${chiuse.length} chiuse</p>
+  <p class="muted small">${daFare.length} da fare · ${chiuse.length} completate</p>
   ${daFare.length ? `<div class="card tight">${daFare.map(c => taskCard(c, st)).join('')}</div>` : '<div class="empty">Tutto fatto.</div>'}
-  ${chiuse.length ? `<h2>Fatte o non necessarie</h2><div class="card tight">${chiuse.map(c => taskCard(c, st)).join('')}</div>` : ''}`;
+  ${doneGroup('cose', 'Completate', chiuse.length, chiuse.map(c => taskCard(c, st)).join(''))}`;
 }
 
 function viewScadenze() {
@@ -598,7 +613,7 @@ function closeOverlay() {
 // ---------- soldi ----------
 function seg(cur) {
   const items = [['converti', 'Converti'], ['spese', 'Spese'], ['riepilogo', 'Riepilogo']];
-  return `<nav class="seg">${items.map(([k, l]) => `<a href="#soldi/${k}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+  return `<nav class="seg3" aria-label="Sezioni di Soldi">${items.map(([k, l]) => `<a href="#soldi/${k}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 
 function viewSoldi(sub) {
@@ -628,13 +643,17 @@ function viewConverti() {
   <div class="card tight">${Object.values(r).filter(c => c.valuta !== 'EUR').map(c => `
     <div class="row"><span class="grow"><b>1 EUR = ${c.unita_per_1_eur ? esc(String(c.unita_per_1_eur).replace('.', ',')) : '—'} ${esc(c.valuta)}</b>
       ${c.unita_per_1_eur && isDemoRate(c) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}${!c.unita_per_1_eur ? ' <span class="pill warn">mancante</span>' : ''}
-      ${c.manuale ? ' <span class="pill info">manuale</span>' : ''}
-      <br><span class="sub">${esc([c.fonte, c.data_aggiornamento && 'agg. ' + c.data_aggiornamento, c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
+      ${c.manuale ? ' <span class="pill info">manuale</span>' : ''}${c.online ? ' <span class="pill ok">online</span>' : ''}
+      <br><span class="sub">${esc([c.fonte, (c.data_aggiornamento || c.data_online) && 'agg. ' + (c.data_aggiornamento || c.data_online), c.online ? '' : c.stato].filter(Boolean).join(' · ') || 'fonte non indicata')}</span>
       ${c.manualeSuperato ? '<br><span class="sub">Il tuo tasso manuale è più vecchio di quello dell\'archivio: uso l\'archivio.</span>' : ''}</span>
       <button class="chip" data-act="rate-edit" data-cur="${esc(c.valuta)}">Modifica</button></div>`).join('')}
   </div>
   <div id="rate-form"></div>
-  <p class="muted small">Un tasso inserito a mano vale solo per questo viaggio e finché l'archivio non porta un tasso con data più recente.</p>`;
+  <button class="btn" data-act="rates-refresh">${icon('swap')} Aggiorna i cambi adesso <span class="net-tag">online</span></button>
+  <p class="muted small" style="margin-top:10px">${S.cambiOnline ? `Ultimo aggiornamento online riuscito: ${esc(fmtDateTime(S.cambiOnline.scaricato_il))}. Resta salvato sul telefono e vale anche senza rete.` : 'Nessun aggiornamento online ancora riuscito: valgono i tassi dell\'archivio.'}
+    I cambi si aggiornano da soli quando c'è rete, al massimo due volte al giorno. La richiesta non contiene dati tuoi: né spese, né itinerario, né posizione.
+    Fonte: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>.</p>
+  <p class="muted small">Un tasso inserito a mano non viene sostituito da quello online: resta finché non lo togli o finché l'archivio non porta un tasso con data più recente. Le spese già salvate conservano il tasso del momento in cui le hai registrate.</p>`;
 }
 
 function updateConverter() {
@@ -646,6 +665,37 @@ function updateConverter() {
     const v = isFinite(amt) ? M.convert(amt, from, k, r) : null;
     return `<div class="row"><span class="grow muted">${k}</span><span class="spesa-amt" style="font-size:24px">${isFinite(amt) ? M.fmtMoney(v) : '—'}</span></div>`;
   }).join('') || '<div class="row muted">Nessuna altra valuta.</div>';
+}
+
+// Cambi online (UX14). Un errore di rete non tocca i tassi già salvati.
+const CAMBI_URL = 'https://open.er-api.com/v6/latest/EUR';
+const CAMBI_OGNI_MS = 12 * 3600 * 1000, CAMBI_RIPROVA_MS = 15 * 60 * 1000;
+async function refreshRates(richiesto = false) {
+  if (!S.arch || S.cambiInCorso) return;
+  const valute = S.arch.cambi.map(c => c.valuta).filter(v => v !== 'EUR');
+  if (!valute.length) return;
+  if (!richiesto) {
+    if (navigator.onLine === false) return;
+    const completo = S.cambiOnline && valute.every(v => S.cambiOnline.tassi?.[v] > 0);
+    if (completo && Date.now() - Date.parse(S.cambiOnline.scaricato_il) < CAMBI_OGNI_MS) return;
+    if (S.cambiTentativo && Date.now() - S.cambiTentativo < CAMBI_RIPROVA_MS) return;
+  }
+  S.cambiInCorso = true; S.cambiTentativo = Date.now();
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(CAMBI_URL, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctrl.signal });
+    if (!res.ok) throw new Error('risposta ' + res.status);
+    const dati = M.parseOnlineRates(await res.json(), valute);
+    if (!dati) throw new Error('risposta non valida');
+    // tengo i tassi già scaricati per le valute che questa risposta non contiene
+    const nuovo = { ...dati, tassi: { ...(S.cambiOnline?.data === dati.data ? S.cambiOnline.tassi : {}), ...dati.tassi }, scaricato_il: nowISO() };
+    await db.kvSet('cambi_online', nuovo);
+    S.cambiOnline = nuovo;
+    if (richiesto) toast('Cambi aggiornati');
+    if (location.hash.startsWith('#soldi') && !document.getElementById('rate-val')) renderKeep();
+  } catch (e) {
+    if (richiesto) toast('Cambi non aggiornati: rete o servizio non disponibile. Restano quelli salvati.', 4000);
+  } finally { clearTimeout(timer); S.cambiInCorso = false; }
 }
 
 function viewSpeseList() {
@@ -800,6 +850,7 @@ function viewAltro() {
   <div class="card tight">
     ${row('#frasi', 'speech', 'violet', 'Frasario', `${(S.arch.frasi || []).length} frasi`)}
     ${row('#strumenti', 'shortcut', 'violet', 'Comandi Rapidi e app', 'Controllo IP e collegamenti')}
+    ${row('maps://', 'map', 'violet', 'Mappe', 'Apre l\'app Mappe, senza inviare destinazioni né posizione')}
   </div>
   <h2>Dati</h2>
   <div class="card tight">
@@ -943,6 +994,7 @@ function viewStrumenti() {
   <div class="eyebrow c-violet">Strumenti</div><h1 style="margin-bottom:14px">Comandi Rapidi e app</h1>
   ${links.length ? `<div class="card tight">${links.map(l => { const u = M.safeUrl(l.url); return u ? `<a class="row" href="${esc(u)}"><span class="badge-ico bg-violet">${icon(u.startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(l.etichetta)}</b>${l.richiede_rete ? ' <span class="pill neutral">serve la rete</span>' : ''}${l.descrizione ? `<br><span class="sub">${esc(l.descrizione)}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>` : `<div class="row muted">${esc(l.etichetta)}: collegamento non consentito</div>`; }).join('')}</div>`
     : '<div class="empty">Nessun collegamento nell\'archivio.</div>'}
+  ${M.ipCheckLink(S.arch) ? '<p class="muted small">"Controllo IP" ha bisogno della rete: il servizio interrogato vede per forza l\'indirizzo IP da cui parte la richiesta. Dice da dove risulti collegata, non dimostra che una VPN sia sicura.</p>' : ''}
   <p class="muted small">I collegamenti "shortcuts://" aprono l'app Comandi Rapidi ed eseguono il comando con quel nome esatto. Alla fine resti in Comandi Rapidi: per tornare qui usa lo scorrimento tra le app.</p>`;
 }
 
@@ -1089,6 +1141,7 @@ async function importArchive(raw, origine, nome) {
   if (changedTrip) avvisi.unshift('Viaggio diverso dal precedente: le spese del viaggio precedente restano salvate e nei backup, ma non compaiono qui.');
   S.lastImport = { ok: true, msg: `Archivio importato: ${v.archivio.giorni.length} giorni, ${v.archivio.hotel.length} hotel.`, avvisi };
   requestPersistence();
+  refreshRates();
   return true;
 }
 
@@ -1180,14 +1233,14 @@ async function confirmRestore(withArch) {
     S.spese = await db.speseAll();
     if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti, ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
-    requestPersistence();
+    requestPersistence(); refreshRates();
   } catch (e) { S.lastImport = { ok: false, errori: ['Ripristino non riuscito, nessun dato modificato: ' + (e.message || e)] }; }
   S.pendingBackup = null;
   if (S.arch && location.hash !== '#archivio') location.hash = '#archivio'; else render();
 }
 
 // Ridisegna la vista senza perdere la posizione di scorrimento (spunte e stati).
-function renderKeep() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+function renderKeep() { const y = $view.scrollTop; render(); $view.scrollTop = y; }
 
 // ---------- eventi ----------
 async function onClick(e) {
@@ -1246,12 +1299,9 @@ async function onClick(e) {
     }
     case 'task-toggle': {
       const c = (S.arch.preparazione || []).find(x => x.compito_id === el.dataset.id); if (!c) return;
-      await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'fatto' ? 'da fare' : 'fatto'); return renderKeep();
+      await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'da fare' ? 'fatto' : 'da fare'); return renderKeep();
     }
-    case 'task-nn': {
-      const c = (S.arch.preparazione || []).find(x => x.compito_id === el.dataset.id); if (!c) return;
-      await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'non necessario' ? 'da fare' : 'non necessario'); return renderKeep();
-    }
+    case 'rates-refresh': return refreshRates(true);
     case 'tr-run': return runTranslate();
     case 'tr-paste': return pasteTranslation();
     case 'my-phrase-save': return savePhrase();
@@ -1285,6 +1335,39 @@ async function onClick(e) {
       if (location.hash.startsWith('#spesa') && S.formDirty) return toast('Salva o annulla la spesa prima di aggiornare l\'app');
       S.updateRequested = true; S.waitingSW && S.waitingSW.postMessage('skipWaiting'); return;
   }
+}
+
+// Swipe orizzontale tra le sezioni, nello stesso ordine dei pulsanti in basso. I pulsanti restano l'alternativa completa.
+const ORDINE_TAB = ['programma', 'hotel', 'oggi', 'soldi', 'altro'];
+function scrollsSideways(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+  }
+  return false;
+}
+function initSwipe() {
+  let t0 = null;
+  document.addEventListener('touchstart', e => {
+    t0 = null;
+    if (e.touches.length !== 1 || !S.arch) return;
+    const t = e.touches[0], el = e.target;
+    if (t.clientX < 28 || t.clientX > window.innerWidth - 28) return;            // bordi: gesti di sistema
+    if (!document.getElementById('overlay').hidden) return;                      // tassista, frase a schermo intero
+    if (location.hash.startsWith('#spesa')) return;                              // modulo spesa: nessun rischio di perdere dati
+    if (el.closest('input, textarea, select, [contenteditable], .tabbar, .banner') || scrollsSideways(el)) return;
+    t0 = { x: t.clientX, y: t.clientY, at: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const s0 = t0; t0 = null;
+    if (!s0 || e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2.5 || Date.now() - s0.at > 700) return;
+    const cur = document.querySelector('.tabbar a[aria-current="page"]')?.dataset.tab;
+    const i = ORDINE_TAB.indexOf(cur), j = i + (dx < 0 ? 1 : -1);
+    if (i < 0 || j < 0 || j >= ORDINE_TAB.length) return;
+    location.hash = '#' + ORDINE_TAB[j];
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { t0 = null; }, { passive: true });
 }
 
 function onInput(e) {

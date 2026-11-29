@@ -1,16 +1,16 @@
 {
-  "name": "Travel Assistant",
-  "short_name": "Viaggio",
-  "description": "Assistente di viaggio personale, offline-first.",
+  "name": "Altrove",
+  "short_name": "Altrove",
+  "description": "Il tuo compagno di viaggio.",
   "lang": "it",
   "start_url": "./#oggi",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f2f6",
-  "theme_color": "#f2f2f6",
+  "background_color": "#EDEFE9",
+  "theme_color": "#EDEFE9",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/altrove-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/altrove-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/altrove-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

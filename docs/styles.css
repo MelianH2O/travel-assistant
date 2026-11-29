@@ -21,10 +21,12 @@
   --violet: var(--tools); --violet-soft: var(--tools-soft);
   --red: var(--sos); --red-soft: var(--sos-soft);
   --grey: var(--neutral); --grey-soft: var(--neutral-soft);
+  --org-line: #96B2A4;    /* bordo delle azioni */
   --radius: 18px;
   --tab-h: 58px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -36,7 +38,7 @@
     --sos: #F08A80; --sos-soft: #3A1F1C;
     --neutral: #A4B0AB; --neutral-soft: #242D2A;
     --amber: #F0BD5A; --amber-soft: #33290F;
-    --on-fill: #F4F8F5;
+    --on-fill: #F4F8F5; --org-line: #3F6258;
     --org-fill: #2B7869; --money-fill: #557A3D; --tools-fill: #6A62A0; --sos-fill: #B5463E;
   }
 }
@@ -49,13 +51,13 @@ html { font-size: 17px; }
 body {
   font: 1rem/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", sans-serif;
   -webkit-text-size-adjust: 100%;
-  min-height: 100vh;
+  min-height: 100vh; min-height: 100dvh;
 }
 [lang="zh-Hans"], .zh { font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif; }
 [lang="zh-Hant"] { font-family: "PingFang TC", "PingFang HK", "Noto Sans CJK TC", sans-serif; }
 
 .view {
-  padding: calc(var(--safe-t) + 14px) 16px calc(var(--tab-h) + var(--safe-b) + 28px);
+  padding: 14px 16px 28px;
   max-width: 640px; margin: 0 auto; outline: none;
 }
 h1 { font-size: 1.765rem; line-height: 1.15; margin: 6px 0 4px; letter-spacing: -0.02em; }
@@ -154,7 +156,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue); outl
 .total { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
 .bar { height: 6px; border-radius: 3px; background: var(--green); opacity: .85; margin-top: 4px; }
 
-.banner { position: sticky; top: 0; z-index: 20; padding: calc(var(--safe-t) + 10px) 16px 10px; background: var(--org-fill); color: var(--on-fill); font-size: 0.882rem; display: flex; gap: 10px; align-items: center; }
+.banner { flex: none; z-index: 20; padding: 10px 16px 10px; background: var(--org-fill); color: var(--on-fill); font-size: 0.882rem; display: flex; gap: 10px; align-items: center; }
 .banner button { margin-left: auto; background: var(--card); color: var(--blue); border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 600; }
 .notice { border-radius: 12px; padding: 12px 14px; font-size: 0.882rem; margin-bottom: 12px; }
 .notice.warn { background: var(--amber-soft); color: var(--amber); }
@@ -163,8 +165,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue); outl
 .notice ul { margin: 6px 0 0; padding-left: 20px; }
 
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-around;
-  padding-bottom: var(--safe-b); height: calc(var(--tab-h) + var(--safe-b));
+  flex: none; z-index: 10; display: flex; justify-content: space-around;
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l); height: calc(var(--tab-h) + var(--safe-b));
   background: var(--card);
   background: color-mix(in srgb, var(--card) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   border-top: 1px solid var(--line);
@@ -203,14 +205,14 @@ details.more > summary::-webkit-details-marker { display: none; }
 html { scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.view.home { padding-top: calc(var(--safe-t) + 8px); }
+.view.home { padding-top: 12px; }
 .home-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .home-head .grow { flex: 1; min-width: 0; }
 .home-head h1 { margin: 1px 0 1px; font-size: 1.882rem; color: var(--text); }
 .home-head .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--org); font-size: .941rem; font-weight: 500; }
 .home-head .clock .ico { width: 18px; height: 18px; }
 .sos { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 48px; padding: 0 14px; border-radius: 99px;
-  background: var(--sos-fill); color: var(--on-fill); font-weight: 700; letter-spacing: .04em; text-decoration: none; font-size: 1rem; margin-top: 6px; }
+  background: var(--sos-fill); color: var(--on-fill); font-weight: 700; letter-spacing: .04em; text-decoration: none; font-size: 1rem; margin-top: 0; }
 
 .next { padding: 14px 16px 14px; }
 .next-k { display: flex; align-items: center; gap: 8px; font-size: .765rem; font-weight: 600; color: var(--org); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
@@ -329,3 +331,48 @@ ul.plain { margin: 0; padding-left: 18px; }
 .deadline { padding: 12px 16px; }
 .deadline .dl-when { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .882rem; color: var(--org); margin-bottom: 2px; font-variant-numeric: tabular-nums; }
 .deadline .tools-row { margin-top: 8px; }
+
+/* ---------- Revisione UX Altrove (0.6.0) ---------- */
+.tagline { color: var(--org); font-weight: 500; margin: 0 0 10px; }
+/* UX07: le azioni hanno sempre un bordo, le schede informative no. Stato premuto e focus visibili, non solo colore. */
+.btn { border: 1.5px solid var(--org); background: var(--card); color: var(--org); }
+.btn.primary, .btn.org, .btn.green, .btn.red, .btn.violet { border-color: transparent; }
+.btn.ghost { border-color: transparent; background: transparent; }
+.mini { border: 1.5px solid var(--org-line); }
+.mini.strong, .mini.doc { border-color: transparent; }
+.chip { border-width: 1.5px; }
+.btn:active, .mini:active, .chip:active, .quick4 a:active, .seg3 a:active, .row:active, .prow:active, .sos:active, .tabbar a:active { opacity: .65; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--org); outline-offset: 2px; }
+/* UX08: scorciatoie con un solo trattamento (riferimento approvato: fondo giada chiaro, bordo giada tenue, icona giada), distinte dalle schede */
+.quick4 a { background: var(--org-soft); border: 1.5px solid var(--org-line); font-weight: 600; }
+.quick4 a .ico, .quick4 .q-money .ico, .quick4 .q-tools .ico { color: var(--org); }
+.quick4 a span { line-height: 1.15; }
+/* UX05: Oggi al centro della barra */
+
+.tabbar a.tab-oggi { font-weight: 700; }
+.tabbar a[aria-current="page"] { box-shadow: inset 0 3px 0 var(--org); }
+/* UX15: Soldi, tre pulsanti distinti */
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.seg3 a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 4px; border-radius: 10px; border: 1.5px solid var(--money);
+  background: var(--card); color: var(--text); text-decoration: none; font-weight: 600; font-size: .882rem; text-align: center; overflow-wrap: anywhere; }
+.seg3 a[aria-current="page"] { background: var(--money-fill); border-color: var(--money-fill); color: var(--on-fill); }
+/* UX13: completate in un gruppo richiudibile */
+.done-group { margin-top: 18px; }
+.done-group > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--org-line);
+  background: var(--card); color: var(--org); font-weight: 600; list-style: none; cursor: pointer; }
+.done-group > summary::-webkit-details-marker { display: none; }
+.done-group > summary .cnt { font-variant-numeric: tabular-nums; background: var(--org-soft); border-radius: 99px; padding: 1px 9px; font-size: .824rem; }
+.done-group > summary .ico { width: 20px; height: 20px; margin-left: auto; transition: transform .15s; }
+.done-group[open] > summary .ico { transform: rotate(90deg); }
+.done-group > .card { margin-top: 8px; }
+
+/* UX03: guscio fisso. Il documento non scorre mai: scorre solo #view, tra la barra di stato e la barra in basso.
+   Così il contenuto non passa sotto la barra di stato (niente sfocatura di iOS 26 sul testo) e il fondo della pagina
+   è sempre raggiungibile, perché l'altezza utile non dipende da 100vh. */
+html, body { height: 100%; overflow: hidden; }
+body { position: fixed; inset: 0; display: flex; flex-direction: column; min-height: 0; padding-top: var(--safe-t); }
+.view { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  padding-left: calc(16px + var(--safe-l)); padding-right: calc(16px + var(--safe-r)); scrollbar-width: none; }
+.view::-webkit-scrollbar { display: none; }
+.net-tag { font-size: .647rem; font-weight: 600; opacity: .8; border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; }
+.view p a { color: var(--org); }

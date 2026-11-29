@@ -32,7 +32,7 @@ const visibile = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRe
   check('Attività: "In programma adesso" Quartiere storico', (await card(p)).includes('In programma adesso') && (await card(p)).includes('Quartiere storico'));
   check('Attività: "A seguire" e link "Programma di oggi"', (await card(p)).includes('A seguire') && (await card(p)).includes('Pranzo dim sum') && await p.locator('.next a[href="#programma"]').count() === 1);
   check('Nessun pulsante "Fatto" né spunte', await p.locator('[data-act="done"], .check').count() === 0 && !t.includes('Fatto'));
-  check('4 accessi rapidi', (await p.locator('.quick4 a').allTextContents()).map(s => s.trim()).join(',') === 'Converti,Spesa,Traduci,App');
+  check('4 accessi rapidi', (await p.locator('.quick4 a').allTextContents()).map(s => s.trim()).join(',') === 'Converti,Spesa,Traduci,IP');
   check('Hotel di stanotte con Tassista, Mappa, Dettagli', (await p.textContent('.hotel-c')).includes('Hotel Dimostrativo Fiume') && await p.locator('.hotel-c [data-act="taxi"]').count() === 1 && (await p.textContent('.hotel-c')).includes('Mappa') && (await p.textContent('.hotel-c')).includes('Dettagli'));
   check('Avvisi indirizzo non verificato (hotel e attività)', (await p.textContent('.hotel-c')).includes('da verificare') && (await card(p)).includes('da verificare'));
   check('Niente programma di domani nella Home', !t.includes('Domani') && !t.includes('Escursione di un giorno'));
@@ -133,7 +133,7 @@ const visibile = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRe
   const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
   check('Tema scuro attivo', bg !== 'rgb(237, 239, 233)', bg);
   await p.addStyleTag({ content: 'html{font-size:24px!important}' }); await p.waitForTimeout(200);
-  check('Testo grande: niente scorrimento orizzontale, verticale consentito', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight > innerHeight));
+  check('Testo grande: niente scorrimento orizzontale, verticale consentito', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('view').scrollHeight > document.getElementById('view').clientHeight));
   await c.close();
 
   check('Nessun errore JavaScript', errs.length === 0, errs.join(' | '));

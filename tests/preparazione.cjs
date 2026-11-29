@@ -46,6 +46,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await p.click('[data-act="bag-toggle"][data-id="BP1-1"]'); await p.waitForTimeout(200);
   await p.click('[data-act="bag-toggle"][data-id="BP1-4"]'); await p.waitForTimeout(200);
   check('Bagagli: progresso per persona aggiornato', (await p.textContent('.pline')).includes('2 di 5') && (await p.textContent('.pchips')).includes('2/5'));
+  check('Bagagli: i pronti passano in un gruppo richiudibile', await p.locator('details.done-group [data-id="BP1-1"]').count() === 1 && await p.locator('details.done-group:not([open])').count() === 1);
   let kv = await prepKv(p);
   check('Spunte salvate offline, separate dall\'archivio', kv && kv.demo && kv.demo.bagagli['BP1-1'].v === true && !!kv.demo.bagagli['BP1-1'].il && !JSON.stringify(await L.idb(p, 'kv', 'archivio')).includes('"il"'));
   await p.click('.pchips a:has-text("Comune")'); await p.waitForTimeout(200);
@@ -54,7 +55,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await p.goto(URL + '#preparazione/bagagli/P1'); await tornaVisibile(p); await p.clock.runFor(60000); await p.waitForTimeout(300);
   check('Cambio app / blocco: resta in Preparazione', (await hash(p)) === '#preparazione/bagagli/P1');
   await p.reload(); await p.waitForSelector('.check-row');
-  check('Ricaricamento nella stessa sessione: resta in Bagagli con le spunte', (await hash(p)) === '#preparazione/bagagli/P1' && await p.getAttribute('[data-id="BP1-1"]', 'aria-pressed') === 'true');
+  check('Ricaricamento nella stessa sessione: resta in Bagagli con le spunte', (await hash(p)) === '#preparazione/bagagli/P1' && await p.locator('details.done-group [data-id="BP1-1"][aria-pressed="true"]').count() === 1);
   await p.click('a[href="#preparazione"]'); await p.waitForSelector('.countdown');
   await p.click('a[href="#oggi"].btn'); await p.waitForSelector('.home-head');
   check('Indietro dalla Preparazione: Home viaggio', (await hash(p)) === '#oggi');
@@ -65,14 +66,22 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   // 3. Cose da fare
   await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.task');
   await p.click('[data-act="task-toggle"][data-id="T3"]'); await p.waitForTimeout(200);
-  await p.click('[data-act="task-nn"][data-id="T6"]'); await p.waitForTimeout(200);
   let t = await p.textContent('#view');
-  check('Cose da fare: fatto e non necessario spostati tra le chiuse', t.includes('4 da fare') && t.includes('3 chiuse') && t.includes('non necessario'));
+  check('Cose da fare: la voce fatta passa nel gruppo "Completate", chiuso', t.includes('5 da fare') && t.includes('2 completate') && await p.locator('details.done-group:not([open])').count() === 1 && await p.locator('details.done-group [data-id="T3"]').count() === 1);
+  check('Nessun pulsante "Non necessario"', await p.locator('[data-act="task-nn"]').count() === 0 && !(await p.locator('#view button').allTextContents()).join('|').includes('Non necessario'));
   check('Cose da fare: persona, scadenza collegata e collegamento funzionante', t.includes('Persona A') && await p.locator('.task a.sc-link').count() >= 1 && await p.locator('.task a.mini[href^="shortcuts://"]').count() >= 1);
   kv = await prepKv(p);
-  check('Stati salvati: T3 fatto, T6 non necessario', kv.demo.compiti.T3.v === 'fatto' && kv.demo.compiti.T6.v === 'non necessario');
+  check('Stato salvato: T3 fatto', kv.demo.compiti.T3.v === 'fatto');
+  await p.click('details.done-group > summary'); await p.waitForTimeout(150);
+  await p.click('[data-act="task-toggle"][data-id="T7"]'); await p.waitForTimeout(200);
+  check('Gruppo aperto: resta aperto dopo un tocco e la voce si ripristina', await p.locator('details.done-group[open]').count() === 1 && (await p.textContent('#view')).includes('6 da fare'));
   await p.click('[data-act="task-toggle"][data-id="T3"]'); await p.waitForTimeout(200);
   check('Fatto si può annullare', (await prepKv(p)).demo.compiti.T3.v === 'da fare');
+  // stato storico "non necessario" (versioni precedenti o backup): resta leggibile, senza conversioni silenziose
+  await p.evaluate(() => new Promise(r => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const tx = q.result.transaction('kv', 'readwrite'); const st = tx.objectStore('kv');
+    st.get('preparazione_utente').onsuccess = e => { const v = e.target.result; v.demo.compiti.T6 = { v: 'non necessario', il: '2026-11-19T10:00:00.000Z' }; st.put(v, 'preparazione_utente'); }; tx.oncomplete = r; }; }));
+  await p.reload(); await p.waitForSelector('.task'); await p.click('details.done-group > summary');
+  check('Stato storico "non necessario": mostrato tra le completate e conservato', (await p.textContent('details.done-group')).includes('non necessario') && (await prepKv(p)).demo.compiti.T6.v === 'non necessario');
 
   // 4. Scadenze
   await p.goto(URL + '#preparazione/scadenze'); await p.waitForSelector('.deadline');

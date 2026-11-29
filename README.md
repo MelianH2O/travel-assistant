@@ -1,4 +1,4 @@
-# Travel Assistant — 0.5.1
+# Altrove — 0.6.0 (ramo altrove-ux-0.6.0, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,13 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## Revisione UX Altrove 0.6.0
+
+Le 15 decisioni sono in [ROADMAP.md](ROADMAP.md); lo stato per ID, i test eseguiti e le prove ancora da fare su iPhone sono in [RAPPORTO-UX-ALTROVE.md](RAPPORTO-UX-ALTROVE.md).
+In breve: nome e icona Altrove (origine, `start_url`, database e formato dei backup invariati), pagina a guscio fisso (scorre solo il contenuto, tra barra di stato e barra in basso), SOS allineato alla data, Oggi al centro, swipe tra sezioni, azioni con bordo, scorciatoie uniformi, IP al posto di App, Mappe in Altro, completate richiudibili, Soldi con tre pulsanti, cambi online con conservazione offline.
+
+**Unico servizio esterno**, accettato dalla proprietaria il 29/11/2026: i cambi arrivano da `https://open.er-api.com/v6/latest/EUR` (ExchangeRate-API, accesso libero, senza chiave né account). È una GET senza parametri, cookie o referrer: non trasmette archivio, spese o posizione. Al massimo una richiesta ogni 12 ore; l'ultimo risultato valido resta in IndexedDB (`cambi_online`) e vale offline. Se il servizio non risponde, restano i tassi salvati.
 
 ## Preparazione 0.5.0 (fase D)
 

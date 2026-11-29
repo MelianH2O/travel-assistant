@@ -367,30 +367,10 @@
             "riferimento_tipo": "",
             "riferimento_id": "",
             "etichetta": "Controllo IP",
-            "tipo": "comando",
+            "tipo": "controllo_ip",
             "url": "shortcuts://run-shortcut?name=Controllo%20IP",
             "richiede_rete": true,
             "descrizione": "Serve la rete"
-        },
-        {
-            "collegamento_id": "L02",
-            "riferimento_tipo": "",
-            "riferimento_id": "",
-            "etichetta": "CINA – Travel Assistant",
-            "tipo": "comando",
-            "url": "shortcuts://run-shortcut?name=CINA%20%E2%80%93%20Travel%20Assistant",
-            "richiede_rete": false,
-            "descrizione": "Menu dei Comandi Rapidi"
-        },
-        {
-            "collegamento_id": "L03",
-            "riferimento_tipo": "",
-            "riferimento_id": "",
-            "etichetta": "Apri Comandi Rapidi",
-            "tipo": "comando",
-            "url": "shortcuts://",
-            "richiede_rete": false,
-            "descrizione": ""
         },
         {
             "collegamento_id": "L10",
@@ -466,20 +446,10 @@
             "collegamento_id": "L30",
             "riferimento_tipo": "preparazione",
             "riferimento_id": "T2",
-            "etichetta": "Apri il comando",
+            "etichetta": "Controllo IP",
             "tipo": "comando",
-            "url": "shortcuts://run-shortcut?name=CINA%20%E2%80%93%20Travel%20Assistant",
-            "richiede_rete": false,
-            "descrizione": ""
-        },
-        {
-            "collegamento_id": "L31",
-            "riferimento_tipo": "preparazione",
-            "riferimento_id": "T1",
-            "etichetta": "Apri Comandi Rapidi",
-            "tipo": "comando",
-            "url": "shortcuts://",
-            "richiede_rete": false,
+            "url": "shortcuts://run-shortcut?name=Controllo%20IP",
+            "richiede_rete": true,
             "descrizione": ""
         },
         {
@@ -1091,8 +1061,8 @@
         },
         {
             "compito_id": "T2",
-            "titolo": "Provare il Comando Rapido del viaggio",
-            "descrizione": "Aprilo una volta prima di partire.",
+            "titolo": "Provare il Controllo IP",
+            "descrizione": "Aprilo una volta prima di partire: serve la rete.",
             "partecipante_id": "P1",
             "categoria": "App",
             "scadenza_id": "",
@@ -1132,7 +1102,7 @@
         {
             "compito_id": "T6",
             "titolo": "Prenotare l'escursione facoltativa",
-            "descrizione": "Solo se interessa: altrimenti segnala \"Non necessario\".",
+            "descrizione": "Solo se interessa a tutti.",
             "partecipante_id": "COMUNE",
             "categoria": "Prenotazioni",
             "scadenza_id": "S2",
