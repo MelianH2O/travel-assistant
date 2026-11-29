@@ -244,6 +244,7 @@ ul.plain { margin: 0; padding-left: 18px; }
   font: inherit; font-size: .882rem; font-weight: 600; text-decoration: none; }
 .mini .ico { width: 18px; height: 18px; }
 .mini.strong { background: var(--org-fill); color: var(--on-fill); }
+.mini.doc { background: var(--org-fill); color: var(--on-fill); }
 .mini .net { font-size: .647rem; font-weight: 600; opacity: .8; border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; }
 .mini.big { min-height: 50px; border-radius: 14px; padding: 0 14px; font-size: 1rem; }
 .docs-note { display: inline-flex; align-items: center; gap: 4px; font-size: .824rem; color: var(--muted); }

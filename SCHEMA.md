@@ -46,33 +46,53 @@ I nomi delle colonne delle schede tecniche `APP_*` coincidono con i campi del JS
 
 Non c'è un pulsante "Fatto". Conta solo l'ora locale del viaggio.
 
+0. **Quale fonte, giorno per giorno**:
+   - se la giornata ha almeno un'attività strutturata, usa le attività;
+   - altrimenti usa il programma testuale di quel giorno;
+   - se manca anche quello, è "Giornata libera".
+
+   Così un archivio può avere attività solo per alcune giornate.
 1. **Intervallo di ogni attività**:
-   - con `ora_inizio`: dall'inizio a `ora_fine`; senza `ora_fine`, fino all'inizio dell'attività successiva;
+   - con `ora_inizio`: dall'inizio a `ora_fine`;
+   - senza `ora_fine`: fino all'inizio della prima attività che comincia dopo, in ordine **di tempo**;
+   - con `ora_fine` precedente a `ora_inizio`: l'attività attraversa la mezzanotte e per quella giornata vale fino alle 24:00;
    - con la sola `fascia`, intervalli convenzionali:
 
      | mattina | pranzo | pomeriggio | sera | notte | giornata |
      |---|---|---|---|---|---|
      | 06:00–12:00 | 12:00–14:30 | 14:30–19:00 | 19:00–23:00 | 23:00–24:00 | tutto il giorno |
 
+     Gli estremi sono inclusi all'inizio ed esclusi alla fine: alle 14:30 è già pomeriggio;
    - senza orario né fascia: nessun intervallo. L'app non sa quando si svolge e non finge di saperlo.
-2. **Etichetta mostrata**:
+2. **Due ordini distinti**:
+   - il campo `ordine` decide come le attività appaiono nel Programma (ordine editoriale);
+   - la scelta della prossima attività segue sempre l'ordine di tempo.
+3. **Sovrapposizioni**: se più attività sono in corso, vince quella iniziata più di recente. Una `giornata` cede sempre il posto a un'attività più precisa.
+4. **Etichetta mostrata**:
    - "In programma adesso" durante l'intervallo, con "A seguire" se c'è un'attività dopo;
    - "Prossima attività" prima dell'inizio;
    - finito l'intervallo, propone la successiva. Non considera svolta l'attività finita, che resta nel Programma.
-3. **Casi particolari**:
+5. **Casi particolari**:
    - l'ultima attività con orario ma senza fine: "Ultimo impegno previsto · dalle 19:30", senza dire che è in corso;
-   - tutto concluso: "Nessun altro impegno previsto";
-   - nessuna attività nel giorno: "Giornata libera";
-   - nessuna attività del giorno ha orari o fasce: "Previsto oggi", con l'elenco in ordine indicativo;
-   - archivio 1.0, senza attività: le prime righe del programma testuale, con l'etichetta "Programma previsto oggi".
-4. **Aggiornamento**: la Home si ricalcola al cambio di minuto e al ritorno in primo piano, anche offline.
+   - finite quelle con orario, ma ne restano senza orario: "Ancora previsto oggi, senza orario", con l'elenco;
+   - nient'altro: "Nessun altro impegno previsto";
+   - nessuna attività del giorno ha orari o fasce: "Previsto oggi", con l'elenco in ordine indicativo.
+6. **Aggiornamento**: la Home si ricalcola al cambio di minuto e al ritorno in primo piano, anche offline.
+
+Tutti i casi sono coperti da `tests/modello.mjs`.
+
+### Documenti e biglietti
+
+Un documento (`APP_DOCUMENTI`) diventa un **pulsante** solo se ha un collegamento funzionante, cioè un collegamento con `riferimento_tipo = documento` e `riferimento_id` uguale all'id del documento.
+Senza collegamento resta un'indicazione testuale, "Documento: … (non apribile da qui)", che non sembra un pulsante.
+I collegamenti di tipo `biglietto`, `voucher` e `checkin` di un'attività sono messi in evidenza e appaiono per primi.
 
 ## 1.1 — Collegamenti (`APP_COLLEGAMENTI` → `collegamenti[]`)
 
 | Campo | Tipo | Obbl. | Note |
 |---|---|---|---|
 | `collegamento_id` | testo | no | generato se manca |
-| `riferimento_tipo` | `attivita` `hotel` `documento` `giorno`; **1.2**: `approfondimento` `preparazione` `scadenza` `bagaglio` | no | vuoto = collegamento generico (sezione App) |
+| `riferimento_tipo` | `attivita` `hotel` `documento` `giorno`; **1.2**: `approfondimento` `ristorante` `preparazione` `scadenza` `bagaglio` | no | vuoto = collegamento generico (sezione App) |
 | `riferimento_id` | testo | se c'è il tipo | |
 | `etichetta` | testo | sì | testo del pulsante: "Mappa", "Biglietto", "Menu"… |
 | `tipo` | `mappa` `sito` `biglietto` `voucher` `checkin` `telefono` `comando` `app` `menu` `prenotazione` `altro` | no | icona |
@@ -104,9 +124,55 @@ Campi nuovi a livello di viaggio:
 | `partenza_fuso` | fuso IANA del luogo di partenza | `Europe/Rome` |
 | `partenza_luogo` | testo | città o aeroporto di partenza |
 
-**Regola**: la modalità viaggio inizia a `partenza_data_ora` nel fuso `partenza_fuso`. Da quel momento Preparazione esce dalla navigazione ordinaria, mentre i suoi dati restano.
-Se i due campi mancano, il viaggio inizia alle 00:00 del primo giorno nel fuso del viaggio, come oggi. In questo caso l'app lo dice in Preparazione.
-**Da confermare con te prima di implementarla.**
+**Regola proposta**:
+1. La modalità viaggio inizia all'istante `partenza_data_ora` nel fuso `partenza_fuso`, convertito in un istante assoluto. Per esempio le 10:30 di Venezia sono le 17:30 a Shanghai.
+   Non conta il cambio di data a destinazione: alle 00:00 del 22 a Shanghai, in Italia è ancora il 21 e si è in Preparazione.
+2. Se quei campi mancano ma la prima attività di tipo `volo`, `treno` o `traghetto` ha `ora_inizio` e `fuso`, vale quella.
+3. Se manca tutto, vale la mezzanotte del primo giorno nel fuso del viaggio, e Preparazione lo segnala come "orario di partenza non indicato".
+4. Da quell'istante Preparazione esce dalla navigazione ordinaria; i suoi dati restano nel telefono e nei backup.
+5. Il passaggio viene ricalcolato anche offline, al ritorno in primo piano.
+
+**Da confermare prima di implementarla.**
+
+### Attività: campi aggiuntivi per fusi, mezzanotte e stati
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `fuso` | fuso IANA | fuso di `data` e `ora_inizio`. Se vuoto vale `fuso_orario` del viaggio |
+| `data_fine` | data | per attività e trasporti che finiscono un altro giorno (treni notturni, voli lunghi) |
+| `fuso_fine` | fuso IANA | fuso di `data_fine` e `ora_fine`, per gli arrivi in un altro fuso. Se vuoto vale `fuso` |
+| `luogo_partenza`, `luogo_arrivo` | testo | solo per i trasporti, es. aeroporto o stazione |
+| `stato_prenotazione` | `confermata` `da confermare` `da prenotare` `facoltativa` `non necessaria` | sostituisce lo stato unico della 1.1 (vedi sotto) |
+| `stato_pagamento` | `pagato` `da pagare` `pagamento sul posto` `non previsto` | |
+| `stato_biglietto` | `emesso` `da emettere` `da ritirare` `non previsto` | per voli, treni, traghetti, ingressi |
+
+Esempio: un volo Venezia–Guangzhou ha `data 2026-12-22`, `ora_inizio 10:30` e `fuso Europe/Rome`, poi `data_fine 2026-12-23`, `ora_fine 06:15` e `fuso_fine Asia/Shanghai`.
+
+Come lo userà l'app:
+- per decidere che cosa è "adesso", converte inizio e fine nel fuso del viaggio;
+- nella scheda mostra gli orari locali di partenza e di arrivo, ognuno con il suo luogo.
+
+**Compatibilità**: il vecchio `stato_prenotazione` unico continua a essere letto. Ecco come vengono mappati i valori:
+- `pagato` diventa prenotazione `confermata` più pagamento `pagato`;
+- `confermato` diventa `confermata`;
+- gli altri valori restano gli stessi.
+
+### Ristoranti suggeriti (`APP_RISTORANTI` → `ristoranti[]`)
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `ristorante_id` | testo, obbligatorio | |
+| `approfondimento_id` | testo | scheda a cui appartiene. Vuoto = suggerimento generale della zona |
+| `zona` | testo | |
+| `nome`, `nome_locale` | testo | |
+| `descrizione` | testo | |
+| `specialita` | testo | elenco, una per riga |
+| `indirizzo_locale`, `stato_indirizzo` | | per il Tassista |
+| `fascia_prezzo` | `€` `€€` `€€€` | facoltativo |
+| `fonte`, `verificato_il` | testo, data | |
+
+Mappa, menu, sito e prenotazione arrivano da `APP_COLLEGAMENTI`, con `riferimento_tipo = ristorante`.
+Il campo testuale `ristoranti` degli approfondimenti resta solo come note libere.
 
 ### Partecipanti (`APP_PARTECIPANTI` → `partecipanti[]`)
 
@@ -203,6 +269,9 @@ La sincronizzazione automatica tra telefoni non esiste: il backup è il modo per
 
 ## Compatibilità
 
-- L'app accetta `versione` `1.0`, `1.1` e, quando sarà implementata, `1.2`.
-- Un archivio 1.2 caricato in un'app 0.4.0 funziona, ma ignora le sezioni nuove.
-- Un archivio 1.0 caricato in un'app nuova funziona: le sezioni assenti semplicemente non compaiono.
+- **App 0.4.0**: accetta solo archivi con `versione` `1.0` o `1.1` (`SCHEMA_SUPPORTATI` in `docs/js/model.js`).
+  Un archivio con `versione 1.2` viene **rifiutato** con un messaggio chiaro e l'archivio già presente resta intatto.
+- Quindi l'Apps Script deve continuare a esportare `1.1` finché sul telefono non c'è una versione dell'app che dichiara di supportare la 1.2.
+  Il passaggio va fatto in quest'ordine: prima si pubblica l'app, poi si cambia l'export.
+- Quando l'app supporterà la 1.2, leggerà anche gli archivi 1.0 e 1.1: le sezioni assenti semplicemente non compaiono.
+- Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.

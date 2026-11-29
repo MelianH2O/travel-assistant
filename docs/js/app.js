@@ -173,10 +173,19 @@ function statoPill(stato) {
 function activityTools(a, { withExpense = false } = {}) {
   const links = M.linksFor(S.arch, 'attivita', a.attivita_id);
   const docs = (a.documenti || []).map(id => (S.arch.documenti || []).find(d => d.documento_id === id)).filter(Boolean);
-  return `${a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : ''}
-    ${links.map(l => linkButton(l)).join('')}
+  return `${docs.filter(docLink).map(docAction).join('')}
+    ${a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : ''}
+    ${[...links].sort((x, y) => DOC_TIPI.includes(y.tipo) - DOC_TIPI.includes(x.tipo)).map(l => linkButton(l, DOC_TIPI.includes(l.tipo) ? 'doc' : '')).join('')}
     ${withExpense ? `<a class="mini" href="#spesa/nuova/${encodeURIComponent(a.attivita_id)}">${icon('plus')}<span>Spesa</span></a>` : ''}
-    ${docs.length ? `<span class="docs-note">${icon('file')} ${docs.map(d => esc(d.titolo || d.documento_id)).join(', ')}</span>` : ''}`;
+    ${docs.filter(d => !docLink(d)).map(docAction).join('')}`;
+}
+const DOC_TIPI = ['biglietto', 'voucher', 'checkin'];
+// Un documento diventa un pulsante solo se ha un collegamento funzionante; altrimenti è solo un'indicazione testuale.
+function docLink(d) { return M.linksFor(S.arch, 'documento', d.documento_id)[0] || null; }
+function docAction(d) {
+  const l = docLink(d);
+  if (l) return linkButton({ ...l, tipo: ['biglietto', 'voucher', 'checkin', 'prenotazione'].includes(l.tipo) ? l.tipo : 'biglietto' }, 'doc');
+  return `<span class="docs-note">Documento: ${esc(d.titolo || d.documento_id)} <span class="muted">(non apribile da qui)</span></span>`;
 }
 function windowLabel(a, w) {
   if (a.ora_inizio) return a.ora_fine ? `${a.ora_inizio} – ${a.ora_fine}` : a.ora_inizio;
@@ -206,6 +215,8 @@ function nextCardHTML(n) {
     <p class="muted small">Nessuna attività in programma.</p>${progOggi}</section>`;
   if (n.stato === 'elenco') return `<section class="next card"><div class="next-k">Previsto oggi</div>
     <p class="small muted" style="margin-bottom:6px">Senza orari: l'ordine è indicativo.</p>
+    <ul class="plain">${n.attivita.slice(0, 4).map(x => `<li>${esc(x.titolo)}</li>`).join('')}</ul>${progOggi}</section>`;
+  if (n.stato === 'senza-orario') return `<section class="next card"><div class="next-k">Ancora previsto oggi, senza orario</div>
     <ul class="plain">${n.attivita.slice(0, 4).map(x => `<li>${esc(x.titolo)}</li>`).join('')}</ul>${progOggi}</section>`;
   if (n.stato === 'nessun-altro') return `<section class="next card"><div class="next-k">Oggi</div><h3>Nessun altro impegno previsto</h3>
     <p class="muted small">Il programma della giornata resta consultabile.</p>${progOggi}</section>`;
@@ -313,8 +324,8 @@ function viewProgramma(sel) {
   const prev = a.giorni[i - 1], next = a.giorni[i + 1];
   const { partenza, destinazione, trasferimento } = M.hotelsForDay(a, g);
   const docs = (a.documenti || []).filter(d => d.data === g.data);
-  const strutturate = M.hasStructuredActivities(a);
-  const att = strutturate ? M.activitiesForDay(a, g.data) : [];
+  const att = M.activitiesForDay(a, g.data);
+  const usaAttivita = M.dayUsesActivities(a, g.data);
   const n = g.data === t ? M.nextActivity(a, t, M.nowTimeIn(a.fuso_orario)) : null;
   const attuale = n && n.stato === 'adesso' ? n.attivita : null;
   return `
@@ -331,10 +342,10 @@ function viewProgramma(sel) {
     <div class="title"><b>${esc(g.zona_destinazione)}</b>${g.data === t ? ' <span class="pill info">Oggi</span>' : ''}</div>
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
-  ${strutturate
-    ? (att.length ? `<div class="card tight acts">${att.map(x => activityRow(x, x === attuale)).join('')}</div>`
-      : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)
-    : `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${g.programma ? nl(g.programma) : '<span class="muted">—</span>'}</p></div>`}
+  ${usaAttivita
+    ? `<div class="card tight acts">${att.map(x => activityRow(x, x === attuale)).join('')}</div>`
+    : (g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
+      : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)}
   ${g.spostamenti ? `<div class="card"><h3>Spostamenti</h3><p class="pre">${nl(g.spostamenti)}</p></div>` : ''}
   ${g.note ? `<div class="card"><h3>Note</h3><p class="pre small">${nl(g.note)}</p></div>` : ''}
   ${(partenza || destinazione) ? `<h2>Hotel</h2><div class="card tight">${trasferimento ? hotelCard(partenza, 'Check-out', 'grey') + hotelCard(destinazione, 'Check-in') : hotelCard(destinazione || partenza, destinazione ? 'Notte' : 'Check-out')}</div>` : ''}
@@ -343,8 +354,10 @@ function viewProgramma(sel) {
 }
 
 function docRow(d) {
-  return `<div class="row"><span class="badge-ico bg-blue">${icon('file')}</span>
-    <span class="grow"><b>${esc(d.titolo || d.documento_id)}</b><br><span class="sub">${esc([d.tipo, d.stato_file_locale].filter(Boolean).join(' · '))}</span></span></div>`;
+  const l = docLink(d), u = l && M.safeUrl(l.url);
+  const inner = `<span class="badge-ico bg-blue">${icon(u ? 'ticket' : 'file')}</span>
+    <span class="grow"><b>${esc(d.titolo || d.documento_id)}</b><br><span class="sub">${esc([d.tipo, u ? (l.richiede_rete ? 'apri · serve la rete' : 'apri') : 'non apribile da qui', d.stato_file_locale].filter(Boolean).join(' · '))}</span></span>`;
+  return u ? `<a class="row" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${inner}<span class="chev">${icon('right')}</span></a>` : `<div class="row">${inner}</div>`;
 }
 
 function viewHotelList() {

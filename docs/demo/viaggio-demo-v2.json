@@ -101,7 +101,7 @@
    "zona_destinazione": "Sanya",
    "hotel_partenza_id": "D3",
    "hotel_destinazione_id": "D3",
-   "programma": "[VERSIONE 2] Escursione facoltativa in barca.",
+   "programma": "",
    "spostamenti": "Navetta del resort",
    "note": "",
    "valuta_predefinita": "CNY"
@@ -448,6 +448,16 @@
    "url": "https://maps.apple.com/?q=Macao",
    "richiede_rete": true,
    "descrizione": ""
+  },
+  {
+   "collegamento_id": "L14",
+   "riferimento_tipo": "documento",
+   "riferimento_id": "DOC2",
+   "etichetta": "Biglietto treno",
+   "tipo": "biglietto",
+   "url": "https://example.org/",
+   "richiede_rete": true,
+   "descrizione": "Esempio: il link porta a una pagina dimostrativa"
   }
  ],
  "traduttore": {

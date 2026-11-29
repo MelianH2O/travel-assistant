@@ -77,9 +77,14 @@ const visibile = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRe
   await p.locator('.hotel-c [data-act="taxi"]').nth(1).click(); await p.waitForSelector('.taxi-name');
   check('Trasferimento: Tassista dell\'hotel scelto', (await p.textContent('.taxi-latin')).includes('Hotel Esempio Porto'));
   await p.click('.overlay .tools [data-act="close-overlay"]');
+  check('Biglietto collegato: pulsante evidente con destinazione reale', await p.locator('.next a.mini.doc[href^="https://"]').count() === 1 && (await p.textContent('.next a.mini.doc')).includes('Biglietto treno'));
   check('Trasferimento: Tassista visibile senza scorrere', await visibile(p, '.hotel-c [data-act="taxi"]'));
   await c.close();
 
+  // documento senza collegamento: solo testo, non sembra apribile
+  ({ c, p } = await apri(b, '2026-11-26T08:00:00+08:00'));
+  check('Documento senza collegamento: testo "non apribile", nessun pulsante', (await card(p)).includes('non apribile') && await p.locator('.next .mini.doc').count() === 0);
+  await c.close();
   // 5. Giornata libera, prima e dopo il viaggio
   ({ c, p } = await apri(b, '2026-12-05T10:00:00+08:00'));
   check('Giornata libera, senza attività inventate', (await card(p)).includes('Giornata libera'));
