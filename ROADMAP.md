@@ -1,4 +1,4 @@
-# Travel Companion — Visione e roadmap
+# Altrove — Visione e roadmap
 
 Stato: decisioni di prodotto approvate; le funzionalità indicate come future non sono ancora implementate.
 Questo documento integra il README tecnico, non lo sostituisce. Non contiene dati reali di viaggio.
@@ -71,3 +71,61 @@ L'app rimane indipendente da assistenti AI durante l'utilizzo normale. Niente cr
 ## Metodo di lavoro
 
 Questo documento registra decisioni e priorità, non certifica che una funzione sia già realizzata. Consultarlo insieme al README, ai rapporti tecnici e ai test prima di sviluppare nuove funzioni. Separare consolidamento tecnico e modifiche UX, conservare i test di regressione e concordare gli aggiornamenti dello schema dati. Non modificare il codice in parallelo senza coordinamento.
+
+## Revisione UX Altrove — decisioni definitive del 29/11/2026
+
+Stato: **15 decisioni di prodotto approvate, implementazione e collaudo da verificare**. Questa revisione precede la fase E. Non costituisce attestazione di fattibilità o di completamento.
+
+Principio: ogni schermata deve essere comprensibile senza istruzioni e utilizzabile, per quanto possibile, con una sola mano.
+
+| ID | Decisione approvata | Criterio di accettazione per l'implementazione |
+|---|---|---|
+| UX01 | Nome dell'app: **Altrove**. Sottotitolo: «Il tuo compagno di viaggio.» | Identità coerente nelle superfici visibili; aggiornamento senza perdita dei dati locali. Verificare separatamente il nome dell'icona già installata. |
+| UX02 | Icona: mappa pieghevole, percorso tratteggiato e segnaposto, in verde giada. | Icona riconoscibile anche piccola; prova su installazione esistente e nuova. Nessuna reinstallazione imposta senza backup verificato. |
+| UX03 | Correggere la sfocatura superiore e l'impossibilità di scorrere verso il basso osservate su iPhone 17. | Su PWA installata, contenuti superiori leggibili e raggiungibili; safe area, scorrimento, testo ingrandito e rotazione senza contenuti bloccati. Diagnosticare la causa prima di scegliere la soluzione. |
+| UX04 | SOS allineato alla data. | Accesso evidente e raggiungibile nell'intestazione, senza sovrapposizioni, anche con testo ingrandito. |
+| UX05 | Oggi al centro della navigazione. | Posizione centrale e ritorno alla Home viaggio inequivocabile; conservare le regole di Preparazione. |
+| UX06 | Swipe orizzontale tra sezioni. | Navigazione coerente con i pulsanti; nessun conflitto con scorrimento verticale, campi, gesti di sistema o perdita di moduli non salvati. I pulsanti restano un'alternativa completa. |
+| UX07 | Rendere i pulsanti più riconoscibili. | Azioni distinguibili dalle schede informative, stato attivo e focus evidenti, contrasto verificato in chiaro/scuro; non affidarsi al solo colore. |
+| UX08 | Scorciatoie con colore uniforme in Preparazione e Viaggio. | Un solo trattamento per la stessa famiglia di comandi, distinto dalle schede informative. Il valore esatto del colore non è recuperabile nelle anteprime disponibili: non inventarlo come approvato. |
+| UX09 | Controllo IP al posto di App. | Accesso diretto riconoscibile; conservare il percorso generico agli strumenti in Altro. Richiede rete e servizio/comando configurato: indicarlo, senza promesse offline o deduzioni sulla sicurezza della connessione. |
+| UX10 | Apertura generica delle mappe in Altro. | Voce trovabile e funzionante su iPhone; nessuna destinazione o posizione personale inviata automaticamente. Conservare i collegamenti contestuali utili già approvati. |
+| UX11 | Eliminare i comandi rapidi superflui. | Rimuovere ridondanze dall'interfaccia senza rompere traduzione, controllo IP, backup o collegamenti utili. L'elenco puntuale non è nel testo recuperato: inventariarlo e concordare solo le rimozioni ambigue prima di implementarle. |
+| UX12 | Rimuovere il pulsante «Non necessario». | Comando assente dall'interfaccia; stati storici e backup precedenti ancora leggibili, senza cancellazioni o conversioni silenziose. Non introdurre un pulsante Fatto nel programma. |
+| UX13 | Attività completate raggruppate e richiudibili. | Nelle checklist, completate separate, gruppo espandibile e voce ripristinabile; persistenza offline. Non dedurre il completamento dal trascorrere dell'orario del programma. |
+| UX14 | Aggiornamento automatico dei cambi con conservazione offline. | Ultimo tasso valido disponibile senza rete, fonte e data visibili, errore di rete non distruttivo; distinguere tasso demo/manuale/online. Nessun ricalcolo silenzioso delle spese già salvate. |
+| UX15 | Soldi: tre pulsanti distinti **Converti – Spese – Riepilogo**, compatti e senza icone; bordo visibile anche sui non selezionati; attivo verde oliva; altezza minima 44 punti. | Tre destinazioni riconoscibili e utilizzabili senza spiegazioni; nessun taglio con testo ingrandito; ordine ed etichette coerenti, stato attivo accessibile. |
+
+I criteri operativi della tabella rendono verificabili le decisioni; non sono risultati di test già eseguiti. Le anteprime interattive complete non sono disponibili nel recupero della conversazione: non attribuire loro dimensioni, colori o comportamenti non documentati.
+
+### Riferimenti visivi
+
+Confermato il tema Giada e porcellana: sfondo `#EDEFE9`, schede `#FEFDF8`, testo `#223A35`, organizzazione `#23685B`, denaro/oliva `#617F49`, strumenti `#645D8C`, emergenze `#B03E37`. Il riferimento dell'icona usa anche `#96B2A4` per le pieghe. Icone lineari coerenti, niente emoji decorative. Non estendere il colore uniforme delle scorciatoie a tutte le categorie semantiche.
+
+### Salvaguardie iOS/PWA, offline-first e privacy
+
+- Verificare su iPhone reale, dall'icona installata; un test Chromium o Safari non certifica la PWA iOS. Il difetto superiore è una segnalazione d'uso, la causa tecnica è ancora da diagnosticare.
+- Non cambiare origine, identità della PWA, percorso di avvio, database o chiavi persistenti come effetto collaterale del nuovo nome. Qualunque migrazione necessaria richiede piano, backup esterno e ripristino collaudato. Non promettere che iOS aggiorni automaticamente nome e icona già installati.
+- Conservare archivio, spese, frasi personali, tassi manuali, spunte, stati ed eventuali note; dati utente separati dall'import itinerario. Mantenere identificativi stabili, compatibilità backup e regole di unione/eliminazione esistenti.
+- Aggiornamento esplicito, senza ricaricare durante moduli non salvati. Gestire cache applicativa e dati locali separatamente; fallimento di download o aggiornamento non deve distruggere l'ultima versione utilizzabile.
+- Provare riapertura a freddo in modalità aereo con Wi-Fi spento, ritorno in primo piano, import aggiornato, backup esterno e ripristino su secondo dispositivo senza duplicati. Non promettere sincronizzazione automatica.
+- Per IP, mappe e cambi, rendere visibile la dipendenza dalla rete. Selezione del fornitore cambi, affidabilità, CORS, limiti e privacy vanno verificati prima di introdurre il servizio; niente segreti nel client. Nessuna chiamata deve trasmettere archivio, note, prenotazioni, spese o posizione personale. Niente GPS per queste funzioni.
+- Nessuna telemetria o trasmissione automatica di dati personali. Un servizio IP vede necessariamente l'IP della richiesta: spiegarlo nel relativo flusso. Non presentare il controllo IP come prova che una VPN sia sicura.
+- Repository e demo esclusivamente generici: niente nominativi reali, prenotazioni, documenti, backup, credenziali o fotografie personali, nemmeno nella cronologia. Controllo anti-pubblicazione prima del commit.
+- Le scadenze non diventano notifiche affidabili della PWA per effetto di questa revisione. Calendario nativo e avvisi restano da implementare e verificare.
+
+### Sequenza prima della fase E
+
+1. Rileggere HEAD, README, SCHEMA, ROADMAP e regole di coordinamento; confrontare rami e lavori aperti. Un solo responsabile per le modifiche allo stesso file. Se HEAD è cambiato, confrontare le differenze prima di applicare il piano.
+2. Preparare backup e casi di prova sintetici; definire i dettagli ancora non recuperati delle anteprime e l'inventario delle rimozioni UX11, senza riaprire le 15 decisioni approvate.
+3. Diagnosticare e risolvere il problema superiore iPhone; consolidare safe area e scorrimento. Applicare identità, pulsanti, scorciatoie, SOS e navigazione; introdurre lo swipe dopo aver verificato i conflitti di gesto.
+4. Applicare la semplificazione degli strumenti e delle checklist, preservando dati storici e backup.
+5. Applicare i tre pulsanti Soldi. Integrare i cambi automatici solo con fornitore e fallback verificati. UX14 resta un requisito della revisione: la fase E non deve considerarla già completata.
+6. Eseguire regressioni su import, backup/ripristino, spese, frasi, preparazione, fusi e transizione alla partenza. Collaudare su due iPhone, incluso iPhone 17, in chiaro/scuro, con testo ingrandito e offline. Prova senza istruzioni: convertire una cifra, registrare una spesa, consultare il riepilogo.
+7. Registrare per ciascun ID implementato / verificato / bloccato con evidenze. Chiudere i problemi che compromettono dati, navigazione o offline; avviare la fase E solo dopo accettazione della revisione.
+
+### Fase E e attività successive
+
+Dopo la revisione UX: documenti e biglietti offline; calendario/scadenze/promemoria; approfondimenti turistici; ristoranti strutturati; orari dei voli con fusi diversi; collegamenti a mappe e app; Idee per migliorare l'app. I cambi automatici, già elencati fra le funzionalità mancanti, sono ora tracciati in UX14 per evitare doppie implementazioni.
+
+Contenuti del foglio e archivi reali restano in ambiente privato. La compatibilità schema 1.2 è parziale nella 0.5.x: verificare i campi realmente supportati prima di adeguare l'export. Non introdurre altre funzionalità prima del pilota; lasciare spazio al collaudo di una giornata completa sui due dispositivi. Le sigle D+, F e G erano etichette organizzative della conversazione, non fasi ufficiali approvate.
