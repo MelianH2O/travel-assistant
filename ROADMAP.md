@@ -140,7 +140,7 @@ Contenuti del foglio e archivi reali restano in ambiente privato. La compatibili
 
 ## Bagagli in due viste
 
-Stato: **implementata nella 0.9.0 (ramo `revisione-0.9.0`, in attesa di revisione)**, con lo schema 1.3 descritto in `SCHEMA.md`.
+Stato: **pubblicata con la 0.9.0 il 30/11/2026**, con lo schema 1.3 descritto in `SCHEMA.md`.
 
 Requisiti:
 

@@ -359,6 +359,29 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   check('Il pacchetto della famiglia non accetta la sezione delle voci senza data: lì vale solo la regola stretta', (() => { const q = { ...allegato(), preparazione_utente: {}, voci_senza_data_valida: { preparazione_utente: { demo: { bagagli: { 'BP1-1': { v: true } }, compiti: {} } } } }; const r = M.validateFamilyPackage(q, { idViaggio: trip, ora: piu(1) }); return r.ok && !r.preparazione_utente[trip]; })());
 }
 
+// 0.9.0 — verifiche mirate prima della pubblicazione: contatori generali coerenti fra le due viste, pezzi non assegnati
+{
+  const a = valida(demo()).archivio; let seme = 12345; const caso = () => (seme = (seme * 75 + 74) % 65537) / 65537;
+  const chiavi = [...a.bagagli.map(b => b.voce_id), ...a.bagagli_ripartizione.map(r => r.riga_id)], persone = M.participantsWithCommon(a).map(p => p.id);
+  let somma = true, pronte = true, resto = true, righeOk = true, pezzi = true;
+  for (let n = 0; n < 400; n++) {
+    const sp = {}; for (const k of chiavi) if (caso() < 0.6) sp[k] = { v: caso() < 0.6, il: new Date(Date.UTC(2026, 10, 20, 0, Math.floor(caso() * 600))).toISOString() };
+    const tot = M.luggageTotals(a, sp), per = persone.map(id => M.luggageProgress(a, id, sp));
+    if (per.reduce((x, q) => x + q.fatti, 0) !== tot.fatti || per.reduce((x, q) => x + q.parziali, 0) !== tot.parziali || per.reduce((x, q) => x + q.totale, 0) !== tot.totale) somma = false;
+    const cont = a.contenitori.map(c => M.containerProgress(a, c.contenitore_id, sp));
+    if (cont.reduce((x, q) => x + q.totale, 0) !== a.bagagli_ripartizione.length || cont.reduce((x, q) => x + q.fatti, 0) !== a.bagagli_ripartizione.filter(r => M.rowReady(sp, r)).length) righeOk = false;
+    for (const b of a.bagagli) { const st = M.voceState(a, b, sp), rr = M.rowsOf(a, b.voce_id), tutteRighe = rr.every(r => M.rowReady(sp, r)), propria = sp[b.voce_id]?.v === true;
+      if ((st.stato === 'pronta') !== (rr.length ? tutteRighe && (st.daAssegnare === 0 || propria) : propria)) pronte = false;
+      if (st.daAssegnare > 0 && st.stato === 'pronta' && !propria) resto = false;
+      if (st.pezziPronti > st.pezzi || (st.stato === 'pronta') !== (st.pezziPronti === st.pezzi) || (st.stato === 'da fare') !== (st.pezziPronti === 0)) pezzi = false; }
+  }
+  check('Contatori generali: la somma delle persone coincide sempre con il totale (400 combinazioni di spunte)', somma);
+  check('Contatori per bagaglio: la somma dei contenitori coincide sempre con le righe pronte e totali', righeOk);
+  check('Voce pronta se e solo se tutte le sue righe sono pronte e non resta nulla da assegnare (o è spuntata la voce intera)', pronte);
+  check('Pezzi da assegnare: senza la spunta della voce intera, la voce non risulta mai pronta', resto);
+  check('Pezzi pronti: pronta = tutti i pezzi, da fare = nessuno, parziale = una parte, mai più del totale', pezzi);
+}
+
 // 0.9.0 — Schema 1.3: bagagli in due viste, natura delle scadenze, calendario
 {
   const a = valida(demo()).archivio; const T1 = '2026-11-20T10:00:00.000Z', T2 = '2026-11-20T11:00:00.000Z', T3 = '2026-11-20T12:00:00.000Z';

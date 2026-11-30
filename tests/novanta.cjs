@@ -77,6 +77,19 @@ const scarica = async (p, sel) => { const [d] = await Promise.all([p.waitForEven
   const bk = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   check('Backup: contiene anche le spunte per bagaglio', bk.preparazione_utente.demo.bagagli[inValigia].v === false && righeC.every(id => bk.preparazione_utente.demo.bagagli[id].v === true));
 
+  // 4b. Contatori generali: stessa riga nelle due viste, pari alla somma delle persone; i contenitori contano le righe
+  { await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForTimeout(200);
+    const leggi = async () => ({ gen: (await p.locator('.pline').first().textContent()).replace(/\s+/g, ' ').trim(), bar: await p.getAttribute('.pbar', 'aria-valuenow') + '/' + await p.getAttribute('.pbar', 'aria-valuemax') });
+    const per = await leggi(); const chips = (await p.locator('.pchips .chip .cnt').allTextContents()).map(t => t.split('/').map(Number));
+    await vista(p, 'bagaglio'); const bag = await leggi();
+    const cont = (await p.$$eval('details.fold[data-group^="cont:"]:not([data-group="cont:_da_assegnare"]) > summary .cnt', els => els.map(e => e.textContent))).filter(t => t.includes('/')).map(t => t.split('/').map(Number));
+    const kv2 = (await prepKv(p)).demo.bagagli; const st = await p.evaluate(async sp => { const M = await import('./js/model.js'); const a = await new Promise(r => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('archivio'); g.onsuccess = () => r(g.result); }; });
+      return { tot: M.luggageTotals(a, sp), righe: a.bagagli_ripartizione.length, righePronte: a.bagagli_ripartizione.filter(r => M.rowReady(sp, r)).length }; }, kv2);
+    check('Contatore generale identico nelle due viste', per.gen === bag.gen && per.bar === bag.bar && per.gen.startsWith(`${st.tot.fatti} di ${st.tot.totale} pronti`), JSON.stringify([per, bag, st.tot]));
+    check('Contatore generale = somma delle persone', chips.reduce((x, c) => x + c[0], 0) === st.tot.fatti && chips.reduce((x, c) => x + c[1], 0) === st.tot.totale, JSON.stringify(chips));
+    check('Contatori dei bagagli = righe pronte e righe totali', cont.reduce((x, c) => x + c[0], 0) === st.righePronte && cont.reduce((x, c) => x + c[1], 0) === st.righe, JSON.stringify([cont, st]));
+    await vista(p, 'persona'); }
+
   // 5. Archivio senza contenitori: una sola vista, come prima
   const senza = JSON.parse(fs.readFileSync(L.DEMO + 'viaggio-demo.json', 'utf8')); senza.versione = '1.2'; delete senza.contenitori; delete senza.bagagli_ripartizione;
   { const { c: c2, p: p2 } = await apri(b, PRIMA);
