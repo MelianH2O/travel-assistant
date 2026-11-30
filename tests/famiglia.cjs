@@ -98,7 +98,7 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
 
   await A.c.clock.fastForward(10 * 60000);
   await spesa(A.p, '30');
-  await A.p.goto(URL + '#preparazione/bagagli'); await A.p.locator(`[data-act="bag-toggle"]:not([data-id="${bagA}"])`).first().click(); await A.p.waitForTimeout(200); // A spunta un'altra voce
+  await A.p.goto(URL + '#preparazione/bagagli'); await L.apriTutto(A.p); await A.p.locator(`[data-act="bag-toggle"]:not([data-id="${bagA}"])`).first().click(); await A.p.waitForTimeout(200); // A spunta un'altra voce
   await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
   await L.chooseFile(A.p, '[data-act="fam-receive"]', f2);
   t = await testo(A.p);

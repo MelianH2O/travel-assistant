@@ -34,6 +34,7 @@ const SCENARI = [
     await p.reload(); await p.waitForSelector('.home-head');
     if (sc.pagina) { await p.evaluate(h => { location.hash = h; }, sc.pagina); await p.waitForSelector(sc.attesa); }
     if (sc.importo) await p.fill('#f-importo', sc.importo);
+    { const apri = p.locator('[data-act="fold-all"][data-open="1"]'); if (await apri.count()) { await apri.first().click(); await p.waitForTimeout(150); } }
     for (const t of sc.tocchi || []) { await p.click(t); await p.waitForTimeout(150); }
     await p.waitForTimeout(300);
     await p.screenshot({ path: path.join(OUT, `${sc.nome}-${tema}.png`), });

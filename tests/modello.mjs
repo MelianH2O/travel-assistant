@@ -62,11 +62,11 @@ const stato = (arch, ora, data = '2026-11-28') => M.nextActivity(arch, data, ora
   check('Dopo l\'ultima fascia: nessun altro impegno', stato(a, '23:30').stato === 'nessun-altro'); }
 
 // 6. Compatibilità dichiarata
-check('Schemi accettati: 1.0, 1.1 e 1.2 (non 1.3)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2');
-{ const r = demo(); r.versione = '1.3'; check('Archivio 1.3 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
+check('Schemi accettati: da 1.0 a 1.3 (non 1.4)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2,1.3');
+{ const r = demo(); r.versione = '1.4'; check('Archivio 1.4 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
 
 // 5. Schema 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze
-{ const v = valida(demo()); check('Demo 1.2 valida, senza avvisi', v.ok && v.avvisi.length === 0 && v.archivio.versione === '1.2', v.errori.join(' ')); }
+{ const v = valida(demo()); check('Demo 1.3 valida, senza avvisi', v.ok && v.avvisi.length === 0 && v.archivio.versione === '1.3', v.errori.join(' ')); }
 { const v = valida(JSON.parse(fs.readFileSync(new URL('../docs/demo/test-schema-1-0.json', import.meta.url))));
   check('Archivio 1.0 ancora valido, senza preparazione', v.ok && !M.hasPreparation(v.archivio) && v.archivio.partenza === null); }
 for (const k of ['partecipanti', 'bagagli', 'preparazione', 'scadenze']) {
@@ -357,6 +357,55 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   const vP = M.validateFamilyPackage(JSON.parse(JSON.stringify(pacco)), { idViaggio: trip, ora: piu(2), deviceId: 'dev-b' });
   check('Pacchetto da un telefono con date non valide: valido, porta solo le voci con data valida e dice quante ne ha escluse', vP.ok && vP.spese.length === 1 && Object.keys(vP.preparazione_utente[trip].bagagli).join() === 'BP1-2' && Object.keys(vP.preparazione_utente[trip].compiti).join() === 'T2' && pacco.escluse === 5 && !JSON.stringify(pacco).includes('escluse'), (vP.errori || []).join(' '));
   check('Il pacchetto della famiglia non accetta la sezione delle voci senza data: lì vale solo la regola stretta', (() => { const q = { ...allegato(), preparazione_utente: {}, voci_senza_data_valida: { preparazione_utente: { demo: { bagagli: { 'BP1-1': { v: true } }, compiti: {} } } } }; const r = M.validateFamilyPackage(q, { idViaggio: trip, ora: piu(1) }); return r.ok && !r.preparazione_utente[trip]; })());
+}
+
+// 0.9.0 — Schema 1.3: bagagli in due viste, natura delle scadenze, calendario
+{
+  const a = valida(demo()).archivio; const T1 = '2026-11-20T10:00:00.000Z', T2 = '2026-11-20T11:00:00.000Z', T3 = '2026-11-20T12:00:00.000Z';
+  const voce = id => a.bagagli.find(b => b.voce_id === id), righe = id => M.rowsOf(a, id);
+  check('1.3: contenitori e ripartizione letti, booleano e quantità normalizzati', a.contenitori.length === 6 && a.contenitori.find(c => c.contenitore_id === 'V2').riservato_acquisti === true && a.bagagli_ripartizione.length === 24 && righe('BP1-2').map(r => r.quantita).join() === '4,1');
+  check('1.3: natura delle scadenze conservata', a.scadenze.find(x => x.scadenza_id === 'S4').natura === 'interno' && a.scadenze.find(x => x.scadenza_id === 'S1').natura === 'ufficiale');
+  check('1.3: riconvalidare l\'archivio già letto non cambia nulla', JSON.stringify(valida(JSON.parse(JSON.stringify(a))).archivio) === JSON.stringify(a));
+  { const r = demo(); r.versione = '1.2'; delete r.contenitori; delete r.bagagli_ripartizione; const v = valida(r); check('1.2 senza schede nuove: ancora valido, una sola vista', v.ok && !M.hasContainers(v.archivio)); }
+  { const r = demo(); r.bagagli_ripartizione[0].riga_id = 'BP1-2'; check('riga_id uguale a un voce_id: rifiutato', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[1].riga_id = r.bagagli_ripartizione[0].riga_id; check('riga_id duplicato: rifiutato', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[0].voce_id = 'NON-ESISTE'; check('Ripartizione di una voce inesistente: rifiutata', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[0].contenitore_id = 'X9'; check('Ripartizione in un contenitore inesistente: rifiutata', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[2].contenitore_id = r.bagagli_ripartizione[1].contenitore_id; check('Stessa voce due volte nello stesso contenitore: rifiutata', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[1].quantita = 2.5; check('Quantità non intera: rifiutata', !valida(r).ok); }
+  { const r = demo(); r.bagagli_ripartizione[1].quantita = 9; const v = valida(r); check('Somma oltre la quantità della voce: avviso, l\'archivio resta leggibile', v.ok && v.avvisi.length === 1, v.errori.join(' ')); }
+  { const r = demo(); r.contenitori[0].tipo = 'baule'; check('Tipo di contenitore sconosciuto: rifiutato', !valida(r).ok); }
+  { const r = demo(); r.scadenze[0].natura = 'boh'; const v = valida(r); check('Natura sconosciuta: ignorata con un avviso', v.ok && v.avvisi.length === 1 && v.archivio.scadenze[0].natura === ''); }
+
+  // spunte: voce_id (vista per persona) e riga_id (vista per bagaglio) nella stessa mappa
+  const [rV, rI] = righe('BP1-2'); // Magliette × 5: 4 in valigia, 1 indossata
+  check('Spunta esistente sulla voce: pronta in tutti i contenitori, nessuna conversione', M.voceState(a, voce('BP1-2'), { 'BP1-2': { v: true, il: T1 } }).stato === 'pronta' && M.rowReady({ 'BP1-2': { v: true, il: T1 } }, rV) && M.rowReady({ 'BP1-2': { v: true, il: T1 } }, rI));
+  { const st = M.voceState(a, voce('BP1-2'), { [rV.riga_id]: { v: true, il: T1 } }); check('Solo una riga pronta: voce parziale con i pezzi contati', st.stato === 'parziale' && st.pezziPronti === 4 && st.pezzi === 5); }
+  check('Tutte le righe pronte: voce pronta', M.voceState(a, voce('BP1-2'), { [rV.riga_id]: { v: true, il: T1 }, [rI.riga_id]: { v: true, il: T2 } }).stato === 'pronta');
+  { const sp = { 'BP1-2': { v: true, il: T1 }, [rV.riga_id]: { v: false, il: T2 } }; check('Spunta tolta dopo in un bagaglio: cambia solo quella riga', !M.rowReady(sp, rV) && M.rowReady(sp, rI) && M.voceState(a, voce('BP1-2'), sp).stato === 'parziale'); }
+  { const sp = { [rV.riga_id]: { v: false, il: T2 }, 'BP1-2': { v: true, il: T3 } }; check('Spunta più recente sulla voce: vince su quella della riga', M.rowReady(sp, rV) && M.voceState(a, voce('BP1-2'), sp).stato === 'pronta'); }
+  { const sp = { 'BP1-2': { v: false, il: T3 }, [rV.riga_id]: { v: true, il: T1 }, [rI.riga_id]: { v: true, il: T2 } }; check('Voce rimessa da fare: tutte le righe tornano da fare', M.voceState(a, voce('BP1-2'), sp).stato === 'da fare'); }
+  // quantità ancora da assegnare (richiesta del 30/11): BP3-2 ha 5 pezzi, 3 in valigia + 1 indossato, 1 da assegnare
+  const [r3a, r3b] = righe('BP3-2');
+  { const st = M.voceState(a, voce('BP3-2'), { [r3a.riga_id]: { v: true, il: T1 }, [r3b.riga_id]: { v: true, il: T1 } });
+    check('Pezzi da assegnare: righe tutte pronte ma voce solo parziale', st.stato === 'parziale' && st.daAssegnare === 1 && st.pezziPronti === 4 && st.pezzi === 5); }
+  check('Pezzi da assegnare: pronta solo con la spunta della voce intera', M.voceState(a, voce('BP3-2'), { 'BP3-2': { v: true, il: T2 } }).stato === 'pronta');
+  { const st = M.voceState(a, voce('BCOM-6'), {}); check('Voce senza righe: tutta da assegnare, usa la propria spunta', st.daAssegnare === 1 && st.righe === 0 && st.stato === 'da fare' && M.voceState(a, voce('BCOM-6'), { 'BCOM-6': { v: true, il: T1 } }).stato === 'pronta'); }
+  { const t = M.luggageTotals(a, { [rV.riga_id]: { v: true, il: T1 }, 'BP1-1': { v: true, il: T1 } }), c = M.containerProgress(a, 'V1', { [rV.riga_id]: { v: true, il: T1 } });
+    check('Contatori: voci nella vista per persona, righe nella vista per bagaglio', t.fatti === 1 && t.parziali === 1 && t.totale === 21 && c.fatti === 1 && c.totale === 9, JSON.stringify([t, c])); }
+  { const cur = { demo: { bagagli: { [rV.riga_id]: { v: true, il: T1 } }, compiti: {} } }, inc = { demo: { bagagli: { [rV.riga_id]: { v: false, il: T2 }, 'BP1-2': { v: true, il: T1 } }, compiti: {} } };
+    const m = M.mergePrepUser(cur, inc); check('Unione fra telefoni: le spunte di riga viaggiano come quelle di voce, vince la più recente', m.demo.bagagli[rV.riga_id].v === false && m.demo.bagagli['BP1-2'].v === true); }
+
+  // calendario
+  const s1 = a.scadenze.find(x => x.scadenza_id === 'S1'), s4 = a.scadenze.find(x => x.scadenza_id === 'S4');
+  const e1 = M.deadlineEvent(a, s1, a.preparazione.filter(c => c.scadenza_id === 'S1')), e4 = M.deadlineEvent(a, s4, [], '18:30');
+  const ics = M.buildICS([e1, e4], Date.UTC(2026, 10, 20, 9, 0, 0)), piano = ics.replace(/\r\n /g, '');
+  check('Calendario: identificativo stabile per scadenza (reimportare aggiorna, non duplica)', e1.uid === 'demo.S1@altrove' && M.deadlineEvent(a, s1, []).uid === e1.uid && (piano.match(/UID:demo\.S1@altrove/g) || []).length === 1);
+  check('Calendario: orario come istante assoluto, dal fuso della scadenza (03:30 ora italiana = 02:30 UTC)', piano.includes('DTSTART:20261125T023000Z'));
+  check('Calendario: scadenza senza orario, usa quello scelto e lo dichiara', piano.includes('DTSTART:20261124T103000Z') && e4.descrizione.includes('orario scelto da te') && M.buildICS([M.deadlineEvent(a, s4, [])], 0).includes('DTSTART:20261124T010000Z'));
+  check('Calendario: struttura valida, righe CRLF e mai oltre 75 caratteri, un avviso per evento', ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n') && ics.split('\r\n').every(l => l.length <= 75) && (ics.match(/BEGIN:VEVENT/g) || []).length === 2 && (ics.match(/BEGIN:VALARM/g) || []).length === 2 && piano.includes('Da fare:\\n- Fare il check-in online del volo'));
+  { const x = { ...s1, titolo: 'Uno, due; tre\\quattro', avvisi_minuti: [1440, 60, 60] }; const t = M.buildICS([M.deadlineEvent(a, x, [])], 0).replace(/\r\n /g, '');
+    check('Calendario: virgole e punti e virgola protetti, avvisi dall\'archivio senza doppioni', t.includes('SUMMARY:Uno\\, due\\; tre\\\\quattro') && t.includes('TRIGGER:-PT1440M') && (t.match(/BEGIN:VALARM/g) || []).length === 2); }
 }
 
 console.log(out.join('\n'));

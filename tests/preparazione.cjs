@@ -42,29 +42,29 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   check('Conto alla rovescia: 6 giorni, destinazione, volo di andata, ora e fuso', cd.includes('6') && cd.includes('giorni alla partenza') && cd.includes('Viaggio dimostrativo') && cd.includes('Volo di andata') && cd.includes('03:30') && cd.includes('ora italiana'));
   check('Conto alla rovescia: documento senza collegamento solo come testo', cd.includes('non apribile da qui') && await p.locator('.countdown a.mini').count() === 0);
   check('In Preparazione la scheda Oggi resta evidenziata', await p.getAttribute('.tabbar a[data-tab="oggi"]', 'aria-current') === 'page');
-  await p.click('a[href="#preparazione/bagagli"]'); await p.waitForSelector('.check-row');
+  await p.click('a[href="#preparazione/bagagli"]'); await p.waitForSelector('.check-row'); await L.apriTutto(p);
   await p.click('[data-act="bag-toggle"][data-id="BP1-1"]'); await p.waitForTimeout(200);
   await p.click('[data-act="bag-toggle"][data-id="BP1-4"]'); await p.waitForTimeout(200);
-  check('Bagagli: progresso per persona aggiornato', (await p.textContent('.pline')).includes('2 di 5') && (await p.textContent('.pchips')).includes('2/5'));
-  check('Bagagli: i pronti passano in un gruppo richiudibile', await p.locator('details.done-group [data-id="BP1-1"]').count() === 1 && await p.locator('details.done-group:not([open])').count() === 1);
+  check('Bagagli: progresso per persona aggiornato', (await p.locator('.pline').nth(1).textContent()).includes('2 di 5') && (await p.textContent('.pchips')).includes('2/5'));
+  check('Bagagli: categorie a tendina, contatore aggiornato e categoria completa evidenziata', (await p.textContent('details.fold[data-group="bag:P1:Documenti"] > summary .cnt')) === '1/1' && await p.locator('details.fold.tutto[data-group="bag:P1:Documenti"]').count() === 1 && (await p.textContent('details.fold[data-group="bag:P1:Abbigliamento"] > summary .cnt')) === '0/2');
   let kv = await prepKv(p);
   check('Spunte salvate offline, separate dall\'archivio', kv && kv.demo && kv.demo.bagagli['BP1-1'].v === true && !!kv.demo.bagagli['BP1-1'].il && !JSON.stringify(await L.idb(p, 'kv', 'archivio')).includes('"il"'));
   await p.click('.pchips a:has-text("Comune")'); await p.waitForTimeout(200);
-  check('Bagagli: selettore Comune con le voci comuni', (await p.textContent('.pline')).includes('Comune') && (await p.textContent('#view')).includes('Adattatori di presa'));
+  check('Bagagli: selettore Comune con le voci comuni', (await p.locator('.pline').nth(1).textContent()).includes('Comune') && (await p.textContent('#view')).includes('Adattatori di presa'));
   // ritorno da un'altra app o dallo sblocco: resta dov'era
   await p.goto(URL + '#preparazione/bagagli/P1'); await tornaVisibile(p); await p.clock.runFor(60000); await p.waitForTimeout(300);
   check('Cambio app / blocco: resta in Preparazione', (await hash(p)) === '#preparazione/bagagli/P1');
   await p.reload(); await p.waitForSelector('.check-row');
-  check('Ricaricamento nella stessa sessione: resta in Bagagli con le spunte', (await hash(p)) === '#preparazione/bagagli/P1' && await p.locator('details.done-group [data-id="BP1-1"][aria-pressed="true"]').count() === 1);
+  check('Ricaricamento nella stessa sessione: resta in Bagagli con le spunte', (await hash(p)) === '#preparazione/bagagli/P1' && await p.locator('[data-id="BP1-1"][aria-pressed="true"]').count() === 1);
   await p.click('a[href="#preparazione"]'); await p.waitForSelector('.countdown');
-  await p.click('a[href="#oggi"].btn'); await p.waitForSelector('.home-head');
+  await p.click('.subhead .sh-back'); await p.waitForSelector('.home-head');
   check('Indietro dalla Preparazione: Home viaggio', (await hash(p)) === '#oggi');
   await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.task');
   await p.click('.tabbar a[data-tab="oggi"]'); await p.waitForSelector('.home-head');
   check('Scheda Oggi dalla Preparazione: Home viaggio', (await hash(p)) === '#oggi');
 
   // 3. Cose da fare
-  await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.task');
+  await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.task'); await L.apriTutto(p);
   await p.click('[data-act="task-toggle"][data-id="T3"]'); await p.waitForTimeout(200);
   let t = await p.textContent('#view');
   check('Cose da fare: la voce fatta passa nel gruppo "Completate", chiuso', t.includes('5 da fare') && t.includes('2 completate') && await p.locator('details.done-group:not([open])').count() === 1 && await p.locator('details.done-group [data-id="T3"]').count() === 1);
@@ -88,7 +88,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   const dl = await p.$$eval('.deadline', els => els.map(e => e.textContent));
   check('Scadenze in ordine, con fuso e stato di verifica', dl[0].includes('Ultimo giorno') && dl[0].includes('ora della Cina') && dl[0].includes('da verificare') && dl[2].includes('ora italiana') && dl[2].includes('verificata'));
   check('Scadenza passata in fondo, ogni scadenza con fonte e collegamento', dl[3].includes('Cancellazione gratuita') && (await p.textContent('#view')).includes('Passate') && dl.every(x => x.includes('Fonte:')) && await p.locator('.deadline a.mini[href^="https://"]').count() === 4);
-  check('Nessun pulsante calendario o notifica non funzionante', await p.locator('[data-act*="calend"], [data-act*="notif"]').count() === 0);
+  check('Calendario: un pulsante per ogni scadenza futura, nessuno sulle passate', await p.locator('.card > .deadline [data-act="cal-add"]').count() === 3 && await p.locator('details.done-group [data-act="cal-add"]').count() === 0);
 
   // 5. Backup: le spunte viaggiano nel backup e si uniscono al ripristino
   await p.goto(URL + '#archivio');
@@ -99,7 +99,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await c.close();
 
   ({ c, p } = await apri(b, PRIMA));
-  await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForSelector('.check-row');
+  await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForSelector('.check-row'); await L.apriTutto(p);
   await p.click('[data-act="bag-toggle"][data-id="BP1-2"]'); await p.waitForTimeout(200);
   await p.goto(URL + '#archivio');
   await L.chooseFile(p, '[data-act="restore-backup"]', bpath);
@@ -115,7 +115,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   // 6. Passaggio al viaggio all'istante reale della partenza (non al cambio di data)
   ({ c, p } = await apri(b, '2026-11-26T02:28:30Z'));
   check('Un minuto prima della partenza: in Cina è già il 26, ma la Preparazione c\'è', await p.locator('.prep-c').count() === 1 && (await p.textContent('.eyebrow')).includes('Giorno 1'));
-  await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForSelector('.check-row');
+  await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForSelector('.check-row'); await L.apriTutto(p);
   await p.click('[data-act="bag-toggle"][data-id="BP1-3"]'); await p.waitForTimeout(200);
   await p.goto(URL + '#oggi'); await p.waitForSelector('.home-head');
   await p.clock.runFor(2 * 60000); await p.waitForTimeout(400);
@@ -131,7 +131,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await p.click('#view a[href="#preparazione/scadenze"]'); await p.waitForSelector('.deadline');
   const vs = await p.textContent('#view');
   check('In viaggio: #preparazione/scadenze si apre e resta', (await hash(p)) === '#preparazione/scadenze' && await p.locator('.deadline').count() === 4);
-  check('In viaggio: Scadenze senza la dicitura Preparazione, ritorno a Oggi', !vs.includes('Preparazione') && await p.locator('#view a.btn.ghost[href="#oggi"]').count() === 1 && await p.locator('#view a[href="#preparazione"]').count() === 0);
+  check('In viaggio: Scadenze senza la dicitura Preparazione, ritorno a Oggi', !vs.includes('Preparazione') && await p.locator('#view .subhead .sh-back[href="#oggi"]').count() === 1 && await p.locator('#view a[href="#preparazione"]').count() === 0);
   await p.goto(URL + '#preparazione/bagagli'); await p.waitForSelector('.home-head');
   check('In viaggio: #preparazione/bagagli riporta alla Home', (await hash(p)) === '#oggi');
   await p.goto(URL + '#preparazione/cose'); await p.waitForSelector('.home-head');

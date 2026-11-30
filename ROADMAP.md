@@ -138,9 +138,9 @@ Contenuti del foglio e archivi reali restano in ambiente privato. La compatibili
 - Dopo la pubblicazione controllata: collaudo della 0.6.0 su iPhone reale. La fase E parte solo dopo l'accettazione.
 - Le due esigenze qui sotto sono interventi successivi. Non entrano nella 0.6.0.
 
-## Esigenza approvata, da progettare: Bagagli in due viste
+## Bagagli in due viste
 
-Stato: **non progettata, non implementata**.
+Stato: **implementata nella 0.9.0 (ramo `revisione-0.9.0`, in attesa di revisione)**, con lo schema 1.3 descritto in `SCHEMA.md`.
 
 Requisiti:
 

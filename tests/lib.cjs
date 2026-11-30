@@ -62,4 +62,7 @@ async function fillDescr(p, v) {
 const ORA_DEMO = new Date('2026-11-28T10:00:00+08:00');
 async function fixClock(c) { await c.clock.install({ time: ORA_DEMO }); }
 
-module.exports = { REPO, DEMO, URL, WORK, results, device, chooseFile, idb, fixtures, fillDescr, fixClock, ORA_DEMO };
+// 0.9.0: le sezioni a tendina partono chiuse; "Apri tutto" le apre finché l'app resta aperta.
+async function apriTutto(p) { const b = p.locator('[data-act="fold-all"][data-open="1"]'); if (await b.count()) { await b.first().click(); await p.waitForTimeout(120); } }
+
+module.exports = { apriTutto, REPO, DEMO, URL, WORK, results, device, chooseFile, idb, fixtures, fillDescr, fixClock, ORA_DEMO };

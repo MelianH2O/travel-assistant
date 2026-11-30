@@ -48,7 +48,7 @@ async function chooseFile(p, selector, file) {
   await shot(p, '03-tassista');
   await p.click('.overlay .tools [data-act="close-overlay"]');
   await p.goto(URL + '#programma/2026-11-30'); await p.waitForTimeout(300);
-  check('Offline: giorno di trasferimento mostra check-out e check-in', (await p.textContent('#view')).includes('Check-out') && (await p.textContent('#view')).includes('Hotel Esempio Porto'));
+  check('Offline: giorno di trasferimento mostra solo l\'hotel di arrivo (check-in), non il check-out', !(await p.textContent('#prog-hotel')).includes('Check-out') && (await p.textContent('#prog-hotel')).includes('Check-in') && (await p.textContent('#prog-hotel')).includes('Hotel Esempio Porto'));
   await shot(p, '04-programma-trasferimento');
   await p.goto(URL + '#soldi/converti'); await p.waitForSelector('#conv-amt');
   await p.click('[data-act="conv-from"][data-cur="CNY"]'); await p.fill('#conv-amt', '80');

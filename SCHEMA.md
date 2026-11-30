@@ -260,6 +260,45 @@ Mappe, siti ufficiali, biglietti e menu arrivano da `APP_COLLEGAMENTI`, con `rif
 Il testo è sempre offline.
 Le **foto** restano fuori dalla 1.2: prima va deciso come tenerle offline senza pesare sullo spazio del telefono.
 
+## 1.3 — Bagagli in due viste e natura delle scadenze (implementata nella 0.9.0)
+
+Tutto ciò che esiste nella 1.2 resta identico: stesse chiavi, stessi identificativi, stesse spunte. Si aggiungono due elenchi facoltativi e un campo facoltativo.
+
+### Contenitori (`APP_CONTENITORI` → `contenitori[]`)
+
+| Campo | Obbl. | Regole |
+|---|---|---|
+| `contenitore_id` | sì | Permanente, unico, mai riusato. |
+| `nome` | sì | Come compare nell'app. |
+| `tipo` | sì | `valigia`, `trolley`, `zaino`, `borsa`, `indossato`, `altro`. |
+| `partecipante_id` | no | Chi porta il contenitore; vuoto = `COMUNE`. Non decide di chi sono gli oggetti. |
+| `trasporto` | no | `stiva`, `cabina`, `indossato` o vuoto. |
+| `riservato_acquisti` | no | Booleano. Un contenitore riservato può non avere righe. |
+| `note`, `ordine` | no | |
+
+### Ripartizione (`APP_BAGAGLI_RIPARTIZIONE` → `bagagli_ripartizione[]`)
+
+Una riga per ogni coppia voce + contenitore: `riga_id` (permanente, **mai uguale a un `voce_id`**), `voce_id`, `contenitore_id`, `quantita` (intero ≥ 1), `note`.
+
+- Una sola riga per coppia. La somma delle quantità di una voce non supera la quantità della voce (una voce senza quantità vale 1).
+- Se la somma è minore, la differenza è "da assegnare": non è un errore.
+- Spostare una voce = cambiare `contenitore_id` sulla stessa riga. Dividere = ridurre la quantità e aggiungere una riga con un `riga_id` nuovo.
+
+L'app rifiuta l'archivio se: una riga cita una voce o un contenitore inesistente, un `riga_id` è duplicato o coincide con un `voce_id`, la stessa coppia compare due volte, una quantità non è un intero ≥ 1, un `tipo` o `trasporto` non è ammesso. Se la somma supera la quantità della voce l'app avvisa senza rifiutare (l'esportazione, più severa, si ferma).
+
+### Spunte nelle due viste
+
+Le spunte restano tutte in `preparazione_utente[id_viaggio].bagagli`: la chiave è il `voce_id` (vista per persona) oppure il `riga_id` (vista per bagaglio). Backup, pacchetto della famiglia e sincronizzazione non cambiano.
+
+- Stato di una riga: la spunta più recente fra quella della riga e quella della sua voce.
+- Stato di una voce: **pronta** se tutte le sue righe sono pronte e non restano pezzi da assegnare (oppure la voce intera è spuntata); **parziale** se è pronta solo una parte; **da fare** altrimenti. I pezzi da assegnare seguono la spunta della voce.
+- Una voce già spuntata prima della 1.3 risulta pronta in tutti i contenitori in cui viene ripartita: nessuna conversione.
+
+### Scadenze: `natura`
+
+Campo facoltativo: `ufficiale` (termine fissato da un fornitore) o `interno` (promemoria organizzativo). Un valore diverso viene ignorato con un avviso.
+`stato_verifica` riguarda la data e l'ora della scadenza controllate sulla fonte, non lo stato della cosa da fare collegata: l'app scrive "data verificata" / "data da verificare".
+
 ## Backup: dati dell'utente e duplicati
 
 | Dato | Chiave | Regola di unione al ripristino |
@@ -321,5 +360,6 @@ Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `
   Gli archivi 1.0 e 1.1 continuano a funzionare: senza bagagli, cose da fare e scadenze la Preparazione semplicemente non compare.
 - Quindi l'Apps Script deve continuare a esportare `1.1` finché la 0.5.0 non è pubblicata **e** aggiornata sui telefoni.
   Il passaggio va fatto in quest'ordine: prima si pubblica l'app, poi si cambia l'export.
+- **App 0.9.0**: accetta anche `1.3`. Le versioni fino alla 0.8.0 rifiutano un archivio 1.3: l'esportazione passa a `1.3` solo dopo che tutti i telefoni hanno la 0.9.0. Fino ad allora resta `1.2`, senza `contenitori` e `bagagli_ripartizione`.
 - In un archivio 1.2 la 0.5.0 segnala con un avviso, senza rifiutare: `approfondimenti` e `ristoranti` presenti (mostrati in una versione successiva), `fuso` per attività diverso da quello del viaggio (orari mostrati come scritti).
 - Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.

@@ -3,12 +3,12 @@ import * as M from './model.js';
 import { icon } from './icons.js';
 import * as Y from './sync.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
 
-const S = { sync: {}, syncBusy: false, syncEsito: null, prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
+const S = { cal: {}, calAsk: '', bagVista: 'persona', sync: {}, syncBusy: false, syncEsito: null, prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
 const $view = document.getElementById('view');
 
 // ---------- utilità ----------
@@ -52,6 +52,7 @@ async function init() {
     S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
     S.sync = (await db.kvGet('sincronizzazione')) || {};
+    S.cal = (await db.kvGet('calendario')) || {};
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -142,7 +143,10 @@ function render() {
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   // 0.6.1: su ogni pagina tranne la Home, una X in alto a destra riporta alla Home.
   const homeX = views[r] && r !== 'oggi' ? `<a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a>` : '';
-  $view.innerHTML = homeX + (views[r] || viewOggi)();
+  const corpo = (views[r] || viewOggi)();
+  const conTestata = corpo.includes('class="subhead"');
+  $view.classList.toggle('con-testata', conTestata);
+  $view.innerHTML = (conTestata ? '' : homeX) + corpo;
   if (!arg2 || r === 'spesa') $view.scrollTop = 0;
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -346,10 +350,7 @@ async function setPrep(sez, id, v) {
   await famTouch();
 }
 function personName(id) { if (!id || id === 'COMUNE') return 'Comune'; return (S.arch.partecipanti || []).find(p => p.partecipante_id === id)?.nome || id; }
-function luggageTotal() {
-  const sp = prepTrip().bagagli, l = S.arch.bagagli || [];
-  return { fatti: l.filter(b => sp[b.voce_id]?.v === true).length, totale: l.length };
-}
+function luggageTotal() { return M.luggageTotals(S.arch, prepTrip().bagagli); }
 function tasksOpen() { const st = prepTrip().compiti; return (S.arch.preparazione || []).filter(c => M.taskState(c, st) === 'da fare'); }
 function deadlinesSorted() { return [...(S.arch.scadenze || [])].sort((x, y) => M.deadlineMs(x) - M.deadlineMs(y)); }
 function nextDeadline() { const now = M.nowMs(S.arch, S.settings.data_simulata); return deadlinesSorted().find(x => M.deadlineMs(x) >= now) || null; }
@@ -363,7 +364,19 @@ function relTime(ms, tz) {
 }
 const relDeadline = x => relTime(M.deadlineMs(x), x.fuso);
 function deadlineWhen(x) { return `${M.formatDateShort(x.data)}${x.ora ? ', ' + x.ora : ''} · ${M.tzLabel(x.fuso)}`; }
-function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class="pill ok">verificata</span>' : '<span class="pill warn">da verificare</span>'; }
+// "verificata" riguarda la DATA della scadenza, controllata sulla fonte: non dice che la cosa da fare collegata sia stata fatta.
+function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class="pill ok">data verificata</span>' : '<span class="pill warn">data da verificare</span>'; }
+function naturaPill(x) { return x.natura === 'interno' ? '<span class="pill neutral">promemoria interno</span>' : x.natura === 'ufficiale' ? '<span class="pill info">scadenza del fornitore</span>' : ''; }
+// Header compatto che resta visibile durante lo scorrimento: indietro, titolo, X per la Home.
+function subHead(titolo, back) {
+  return `<header class="subhead">${back ? `<a class="sh-back" href="${back.href}" aria-label="Indietro: ${esc(back.label)}">${icon('left')}</a>` : '<span class="sh-pad"></span>'}<span class="sh-title">${esc(titolo)}</span><a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a></header>`;
+}
+// Sezione a tendina con contatore sempre visibile. Ricorda se è aperta o chiusa finché l'app resta aperta.
+function fold(key, titolo, conta, html, { aperta = false, tono = '', sotto = '' } = {}) {
+  const open = S.gruppiAperti?.[key] ?? aperta;
+  return `<details class="fold${tono ? ' ' + tono : ''}" data-group="${esc(key)}"${open ? ' open' : ''}><summary><span class="grow"><b>${esc(titolo)}</b>${sotto ? `<br><span class="sub">${sotto}</span>` : ''}</span><span class="cnt">${conta}</span>${icon('right')}</summary><div class="card tight">${html}</div></details>`;
+}
+const foldTools = () => '<div class="fold-tools"><button class="mini" data-act="fold-all" data-open="1">Apri tutto</button><button class="mini" data-act="fold-all" data-open="0">Chiudi tutto</button></div>';
 const progBar = (f, t) => `<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${f}"><span style="width:${t ? Math.round(f / t * 100) : 0}%"></span></span>`;
 
 function prepCardHTML() {
@@ -385,11 +398,6 @@ function prepCardHTML() {
   </section>`;
 }
 
-function prepBack(to) {
-  return to === 'oggi' ? `<a href="#oggi" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Oggi</a>`
-    : `<a href="#preparazione" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Preparazione</a>`;
-}
-
 function viewPreparazione(sub, arg) {
   if (sub === 'bagagli') return viewBagagli(arg);
   if (sub === 'cose') return viewCose();
@@ -399,8 +407,7 @@ function viewPreparazione(sub, arg) {
   const lt = luggageTotal(), open = tasksOpen(), nd = nextDeadline();
   const row = (href, ic, title, sub2, right) => `<a class="row" href="${href}"><span class="badge-ico bg-blue">${icon(ic)}</span><span class="grow"><b>${title}</b><br><span class="sub">${esc(sub2)}</span></span>${right ? `<span class="pcount">${right}</span>` : ''}<span class="chev">${icon('right')}</span></a>`;
   return `
-  ${prepBack('oggi')}
-  <div class="eyebrow">Prima della partenza</div><h1 style="margin-bottom:14px">Preparazione</h1>
+  ${subHead('Preparazione', { href: '#oggi', label: 'Oggi' })}
   <section class="card countdown">
     <div class="cd-num"><b>${gg <= 0 ? 'Oggi' : gg}</b>${gg > 0 ? `<span>giorn${gg === 1 ? 'o' : 'i'} alla partenza</span>` : '<span>si parte</span>'}</div>
     <h3>${esc(a.viaggio)}</h3>
@@ -419,61 +426,140 @@ function viewPreparazione(sub, arg) {
 
 function viewBagagli(chi) {
   const a = S.arch, sp = prepTrip().bagagli;
+  const indietro = { href: '#preparazione', label: 'Preparazione' };
   const pp = M.participantsWithCommon(a).filter(p => (a.bagagli || []).some(b => b.partecipante_id === p.id));
-  const sel = pp.find(p => p.id === chi) || pp.find(p => p.id === S.prepChi) || pp[0];
-  if (!sel) return `${prepBack()}<h1>Bagagli</h1><div class="empty">Nessuna voce nell'archivio.</div>`;
-  S.prepChi = sel.id;
-  const voci = (a.bagagli || []).map((b, i) => ({ b, i })).filter(x => x.b.partecipante_id === sel.id)
-    .sort((x, y) => (x.b.ordine ?? Infinity) - (y.b.ordine ?? Infinity) || x.i - y.i).map(x => x.b);
-  const cats = [...new Set(voci.map(b => b.categoria || 'Varie'))];
-  const pr = M.luggageProgress(a, sel.id, sp);
-  return `
-  ${prepBack()}
-  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:14px">Bagagli</h1>
+  if (!pp.length) return `${subHead('Bagagli', indietro)}<div class="empty">Nessuna voce nell'archivio.</div>`;
+  const conBagagli = M.hasContainers(a);
+  const vista = conBagagli && S.bagVista === 'bagaglio' ? 'bagaglio' : 'persona';
+  const tot = M.luggageTotals(a, sp);
+  const ordina = l => l.map((b, i) => ({ b, i })).sort((x, y) => (x.b.ordine ?? Infinity) - (y.b.ordine ?? Infinity) || x.i - y.i).map(x => x.b);
+  const nomeCont = id => (a.contenitori || []).find(c => c.contenitore_id === id)?.nome || id;
+  const testa = `${subHead('Bagagli', indietro)}
+  ${conBagagli ? `<div class="seg2" role="group" aria-label="Vista"><button data-act="bag-vista" data-v="persona" aria-pressed="${vista === 'persona'}">Per persona</button><button data-act="bag-vista" data-v="bagaglio" aria-pressed="${vista === 'bagaglio'}">Per bagaglio</button></div>` : ''}
+  <div class="pline"><b>${tot.fatti} di ${tot.totale} pronti</b><span class="muted small">${tot.parziali ? `${tot.parziali} in parte` : ''}</span></div>
+  ${progBar(tot.fatti, tot.totale)}`;
+
+  if (vista === 'persona') {
+    const sel = pp.find(p => p.id === chi) || pp.find(p => p.id === S.prepChi) || pp[0];
+    S.prepChi = sel.id;
+    const voci = ordina((a.bagagli || []).filter(b => b.partecipante_id === sel.id));
+    const cats = [...new Set(voci.map(b => b.categoria || 'Varie'))];
+    const riga = b => {
+      const st = M.voceState(a, b, sp), righe = M.rowsOf(a, b.voce_id);
+      const dove = righe.map(r => `${nomeCont(r.contenitore_id)}${(b.quantita || 1) > 1 ? ' × ' + (r.quantita || 1) : ''}`);
+      if (conBagagli && st.daAssegnare > 0) dove.push(righe.length ? `${st.daAssegnare} da assegnare` : 'da assegnare a un bagaglio');
+      return `<button class="row check-row${st.stato === 'parziale' ? ' half' : ''}" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${st.stato === 'pronta'}"><span class="tick">${st.stato === 'pronta' ? icon('check') : ''}</span>
+      <span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}${st.stato === 'parziale' ? ` <span class="pill warn">${st.pezziPronti} di ${st.pezzi} pronti</span>` : ''}${b.note ? `<br><span class="sub">${esc(b.note)}</span>` : ''}${dove.length ? `<br><span class="sub dove">${esc(dove.join(' · '))}</span>` : ''}</span></button>`;
+    };
+    const pr = M.luggageProgress(a, sel.id, sp);
+    return `${testa}
   <div class="chips pchips" role="group" aria-label="Di chi">${pp.map(p => { const q = M.luggageProgress(a, p.id, sp); return `<a class="chip" href="#preparazione/bagagli/${encodeURIComponent(p.id)}" aria-pressed="${p.id === sel.id}">${esc(p.nome)} <span class="cnt">${q.fatti}/${q.totale}</span></a>`; }).join('')}</div>
   <div class="pline"><b>${esc(sel.nome)}</b><span class="muted small">${pr.fatti} di ${pr.totale} pronti</span></div>
-  ${progBar(pr.fatti, pr.totale)}
-  ${(() => {
-    const riga = b => { const on = sp[b.voce_id]?.v === true;
-      return `<button class="row check-row" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${on}"><span class="tick">${on ? icon('check') : ''}</span>
-      <span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}${b.note ? `<br><span class="sub">${esc(b.note)}</span>` : ''}</span></button>`; };
-    const daFare = voci.filter(b => sp[b.voce_id]?.v !== true), pronti = voci.filter(b => sp[b.voce_id]?.v === true);
-    return (daFare.length ? cats.filter(c => daFare.some(b => (b.categoria || 'Varie') === c)).map(c => `<h2>${esc(c)}</h2><div class="card tight">${daFare.filter(b => (b.categoria || 'Varie') === c).map(riga).join('')}</div>`).join('')
-      : '<div class="empty">Tutto pronto.</div>') + doneGroup('bagagli', 'Pronti', pronti.length, pronti.map(riga).join(''));
-  })()}`;
+  ${foldTools()}
+  ${cats.map((c, n) => { const l = voci.filter(b => (b.categoria || 'Varie') === c), ok = l.filter(b => M.voceState(a, b, sp).stato === 'pronta').length;
+      return fold(`bag:${sel.id}:${c}`, c, `${ok}/${l.length}`, l.map(riga).join(''), { aperta: n === 0, tono: ok === l.length ? 'tutto' : '' }); }).join('')}`;
+  }
+
+  // vista per bagaglio: ogni riga è "quella voce in quel contenitore", con il proprietario accanto
+  const voceDi = id => (a.bagagli || []).find(b => b.voce_id === id);
+  const conts = ordina(a.contenitori || []);
+  const chiOrd = b => { const n = pp.findIndex(q => q.id === b.partecipante_id); return n < 0 ? 99 : n; }; // persone nell'ordine dell'archivio, Comune in fondo
+  const rigaCont = r => { const b = voceDi(r.voce_id); if (!b) return ''; const on = M.rowReady(sp, r);
+    return `<button class="row check-row" data-act="bag-riga" data-id="${esc(r.riga_id)}" aria-pressed="${on}"><span class="tick">${on ? icon('check') : ''}</span>
+      <span class="grow"><b>${esc(b.voce)}</b>${(r.quantita || 1) > 1 || (b.quantita || 1) > 1 ? ` <span class="muted">× ${esc(r.quantita || 1)}${(b.quantita || 1) > (r.quantita || 1) ? ' di ' + esc(b.quantita) : ''}</span>` : ''}<br><span class="sub">${esc([personName(b.partecipante_id), b.categoria, r.note].filter(Boolean).join(' · '))}</span></span></button>`; };
+  const daAss = ordina((a.bagagli || []).filter(b => M.voceState(a, b, sp).daAssegnare > 0));
+  const rigaAss = b => { const st = M.voceState(a, b, sp);
+    return st.righe ? `<div class="row"><span class="tick ghost"></span><span class="grow"><b>${esc(b.voce)}</b> <span class="muted">× ${st.daAssegnare} di ${esc(b.quantita || 1)}</span><br><span class="sub">${esc(personName(b.partecipante_id))} · il resto è già in un bagaglio</span></span></div>`
+      : `<button class="row check-row" data-act="bag-toggle" data-id="${esc(b.voce_id)}" aria-pressed="${st.stato === 'pronta'}"><span class="tick">${st.stato === 'pronta' ? icon('check') : ''}</span><span class="grow"><b>${esc(b.voce)}</b>${b.quantita ? ` <span class="muted">× ${esc(b.quantita)}</span>` : ''}<br><span class="sub">${esc([personName(b.partecipante_id), b.categoria].filter(Boolean).join(' · '))}</span></span></button>`; };
+  return `${testa}
+  ${foldTools()}
+  ${conts.map(c => { const l = (a.bagagli_ripartizione || []).filter(r => r.contenitore_id === c.contenitore_id).map(r => ({ r, b: voceDi(r.voce_id) })).filter(x => x.b)
+        .sort((x, y) => chiOrd(x.b) - chiOrd(y.b) || (x.b.ordine ?? Infinity) - (y.b.ordine ?? Infinity)).map(x => x.r);
+      const q = M.containerProgress(a, c.contenitore_id, sp);
+      const sotto = esc([c.partecipante_id && c.partecipante_id !== 'COMUNE' ? personName(c.partecipante_id) : '', c.trasporto === 'stiva' ? 'in stiva' : c.trasporto === 'cabina' ? 'in cabina' : '', c.riservato_acquisti ? 'riservata agli acquisti' : '', c.note].filter(Boolean).join(' · '));
+      return fold(`cont:${c.contenitore_id}`, c.nome, l.length ? `${q.fatti}/${q.totale}` : (c.riservato_acquisti ? 'vuota' : '0'), l.length ? l.map(rigaCont).join('') : `<div class="row"><span class="grow muted small">${c.riservato_acquisti ? 'Parte vuota: è riservata agli acquisti.' : 'Nessun oggetto assegnato.'}</span></div>`, { sotto, tono: l.length && q.fatti === q.totale ? 'tutto' : '' }); }).join('')}
+  ${daAss.length ? fold('cont:_da_assegnare', 'Da assegnare a un bagaglio', String(daAss.length), daAss.map(rigaAss).join(''), { tono: 'avviso' }) : ''}`;
 }
 
 // Voci completate: gruppo separato e richiudibile. Resta aperto o chiuso come lo hai lasciato, finché l'app è aperta.
-function doneGroup(key, label, n, html) {
+function doneGroup(key, label, n, html, aperta = false) {
   if (!n) return '';
-  return `<details class="done-group" data-group="${key}"${S.gruppiAperti?.[key] ? ' open' : ''}><summary>${label} <span class="cnt">${n}</span>${icon('right')}</summary><div class="card tight">${html}</div></details>`;
+  return `<details class="done-group" data-group="${key}"${(S.gruppiAperti?.[key] ?? aperta) ? ' open' : ''}><summary>${label} <span class="cnt">${n}</span>${icon('right')}</summary><div class="card tight">${html}</div></details>`;
 }
 
-function taskCard(c, st) {
+function taskCard(c, st, urgenza = '') {
   const s = M.taskState(c, st);
   const sc = c.scadenza_id ? (S.arch.scadenze || []).find(x => x.scadenza_id === c.scadenza_id) : null;
   const links = M.linksFor(S.arch, 'preparazione', c.compito_id);
-  return `<div class="task${s !== 'da fare' ? ' done' : ''}">
+  return `<div class="task${s !== 'da fare' ? ' done' : ''}${urgenza ? ' ' + urgenza : ''}">
     <button class="tick-btn" data-act="task-toggle" data-id="${esc(c.compito_id)}" aria-pressed="${s !== 'da fare'}" aria-label="${s !== 'da fare' ? 'Rimetti tra le cose da fare' : 'Segna come fatto'}: ${esc(c.titolo)}"><span class="tick">${s !== 'da fare' ? icon(s === 'fatto' ? 'check' : 'x') : ''}</span></button>
     <div class="grow">
       <b>${esc(c.titolo)}</b>${s === 'non necessario' ? ' <span class="pill neutral">non necessario</span>' : ''}
       ${c.descrizione ? `<div class="small">${esc(c.descrizione)}</div>` : ''}
       <div class="sub">${esc([personName(c.partecipante_id), c.categoria, s !== 'da fare' && st[c.compito_id]?.da ? 'segnato da ' + personName(st[c.compito_id].da) : ''].filter(Boolean).join(' · '))}</div>
-      ${sc ? `<a class="sc-link" href="#preparazione/scadenze">${icon('calendar')} ${esc(deadlineWhen(sc))} · ${esc(relDeadline(sc))}</a>` : ''}
-      <div class="tools-row">${links.map(l => linkButton(l)).join('')}</div>
+      ${sc ? `<a class="sc-link" href="#preparazione/scadenze">${icon('calendar')} ${esc(deadlineWhen(sc))} · ${esc(relDeadline(sc))}</a>${urgenza === 'late' ? ' <span class="pill danger">scaduta</span>' : urgenza === 'soon' ? ' <span class="pill warn">imminente</span>' : ''}` : ''}
+      ${links.length ? `<div class="tools-row">${links.map(l => linkButton(l)).join('')}</div>` : ''}
+      ${sc && s === 'da fare' && urgenza !== 'late' ? calRow(sc) : ''}
     </div></div>`;
 }
 
+// ---------- calendario di iOS: un file .ics per scadenza, con identificativo stabile ----------
+function calTrip() { return (S.arch && S.cal[S.arch.id_viaggio]) || {}; }
+function calUtili() {
+  const now = M.nowMs(S.arch, S.settings.data_simulata), st = prepTrip().compiti;
+  return deadlinesSorted().filter(x => M.deadlineMs(x) >= now).filter(x => { const c = (S.arch.preparazione || []).filter(k => k.scadenza_id === x.scadenza_id); return !c.length || c.some(k => M.taskState(k, st) === 'da fare'); });
+}
+function calButton(x) {
+  const fatto = calTrip()[x.scadenza_id];
+  if (S.calAsk === x.scadenza_id) return `<div class="cal-ask" id="cal-ask"><label class="small">Questa scadenza non ha un orario. A che ora vuoi l'avviso? <input type="time" id="cal-ora" value="${esc((fatto && fatto.ora) || '09:00')}"></label>
+    <div class="tools-row"><button class="mini strong" data-act="cal-confirm" data-id="${esc(x.scadenza_id)}">${icon('calendar')}<span>Aggiungi</span></button><button class="mini" data-act="cal-cancel"><span>Annulla</span></button></div></div>`;
+  return `<button class="mini" data-act="cal-add" data-id="${esc(x.scadenza_id)}">${icon('calendar')}<span>${fatto ? 'Di nuovo nel calendario' : 'Aggiungi al calendario'}</span></button>${fatto ? ` <span class="pill neutral" title="${esc(fmtDateTime(fatto.il))}">inviata al calendario</span>` : ''}`;
+}
+// Nelle cose da fare: riga a tutta larghezza sotto la scheda, come nel bozzetto approvato.
+function calRow(x) {
+  const fatto = calTrip()[x.scadenza_id];
+  if (S.calAsk === x.scadenza_id) return `<div class="task-cal-box">${calButton(x)}</div>`;
+  return `<button class="task-cal" data-act="cal-add" data-id="${esc(x.scadenza_id)}">${icon('bell')}<span>${fatto ? 'Reimposta promemoria' : 'Imposta promemoria'}</span></button>${fatto ? `<div class="sub cal-fatto">Promemoria inviato al calendario il ${esc(fmtDateTime(fatto.il))}</div>` : ''}`;
+}
+function calEsitoHTML() { const r = S.calEsito; return r ? `<div class="notice ${r.ok ? 'ok' : 'err'}" id="cal-esito" style="margin:10px 0"><b>${esc(r.msg)}</b></div>` : ''; }
+async function calExport(lista, nome, oraScelta) {
+  const st = prepTrip().compiti, mem = calTrip();
+  const eventi = lista.map(x => M.deadlineEvent(S.arch, x, (S.arch.preparazione || []).filter(c => c.scadenza_id === x.scadenza_id && M.taskState(c, st) === 'da fare'), oraScelta || (mem[x.scadenza_id] && mem[x.scadenza_id].ora)));
+  const ok = await shareOrDownload(nome, M.buildICS(eventi, Date.now()), 'text/calendar');
+  if (!ok) return;
+  const ora = nowISO(), nuovo = { ...mem };
+  for (const x of lista) nuovo[x.scadenza_id] = { il: ora, ora: x.ora || oraScelta || (mem[x.scadenza_id] && mem[x.scadenza_id].ora) || '09:00' };
+  S.cal = { ...S.cal, [S.arch.id_viaggio]: nuovo }; await db.kvSet('calendario', S.cal);
+  S.calAsk = '';
+  S.calEsito = { ok: true, msg: lista.length === 1 ? 'File del calendario creato. Aprilo con Calendario e conferma "Aggiungi": l\'avviso arriva anche ad app chiusa.' : `File con ${lista.length} scadenze creato. Aprilo con Calendario e conferma "Aggiungi tutti".` };
+  renderKeep();
+}
+
 function viewCose() {
-  const st = prepTrip().compiti;
-  const all = [...(S.arch.preparazione || [])].map((c, i) => ({ c, i })).sort((x, y) => (x.c.ordine ?? Infinity) - (y.c.ordine ?? Infinity) || x.i - y.i).map(x => x.c);
-  const daFare = all.filter(c => M.taskState(c, st) === 'da fare'), chiuse = all.filter(c => M.taskState(c, st) !== 'da fare');
+  const st = prepTrip().compiti, now = M.nowMs(S.arch, S.settings.data_simulata);
+  const scad = new Map((S.arch.scadenze || []).map(x => [x.scadenza_id, x]));
+  const all = [...(S.arch.preparazione || [])].map((c, i) => ({ c, i, sc: scad.get(c.scadenza_id) || null }))
+    .sort((x, y) => (x.sc ? M.deadlineMs(x.sc) : Infinity) - (y.sc ? M.deadlineMs(y.sc) : Infinity) || (x.c.ordine ?? Infinity) - (y.c.ordine ?? Infinity) || x.i - y.i);
+  const daFare = all.filter(x => M.taskState(x.c, st) === 'da fare'), chiuse = all.filter(x => M.taskState(x.c, st) !== 'da fare');
+  const urgenza = sc => !sc ? '' : M.deadlineMs(sc) < now ? 'late' : M.deadlineMs(sc) - now < 48 * 3600000 ? 'soon' : '';
+  const giorni = []; // gruppi per giorno della scadenza, nell'ordine in cui scadono
+  for (const x of daFare) { const k = x.sc ? x.sc.data : ''; let g = giorni.find(y => y.k === k); if (!g) giorni.push(g = { k, l: [] }); g.l.push(x); }
+  const scadute = daFare.filter(x => urgenza(x.sc) === 'late').length, vicine = daFare.filter(x => urgenza(x.sc) === 'soon').length;
+  let primoFuturo = true;
   return `
-  ${prepBack()}
-  <div class="eyebrow">Preparazione</div><h1 style="margin-bottom:6px">Cose da fare</h1>
-  <p class="muted small">${daFare.length} da fare · ${chiuse.length} completate</p>
-  ${daFare.length ? `<div class="card tight">${daFare.map(c => taskCard(c, st)).join('')}</div>` : '<div class="empty">Tutto fatto.</div>'}
-  ${doneGroup('cose', 'Completate', chiuse.length, chiuse.map(c => taskCard(c, st)).join(''))}`;
+  ${subHead('Cose da fare', { href: prepVisible() ? '#preparazione' : '#oggi', label: prepVisible() ? 'Preparazione' : 'Oggi' })}
+  <p class="muted small" style="margin-top:0">${daFare.length} da fare · ${chiuse.length} completate${scadute ? ` · <b class="c-red">${scadute} scadut${scadute === 1 ? 'a' : 'e'}</b>` : ''}${vicine ? ` · <b class="c-amber">${vicine} entro 48 ore</b>` : ''}</p>
+  ${calUtili().length ? `<div class="tools-row" style="margin-bottom:10px"><button class="mini" data-act="cal-all">${icon('calendar')}<span>Scadenze nel calendario (${calUtili().length})</span></button></div>` : ''}
+  ${calEsitoHTML()}
+  ${daFare.length ? foldTools() + giorni.map(g => {
+      const u = g.l.some(x => urgenza(x.sc) === 'late') ? 'late' : g.l.some(x => urgenza(x.sc) === 'soon') ? 'soon' : '';
+      const aperta = !!u || (g.k && primoFuturo); if (g.k && !u) primoFuturo = false;
+      const etichetta = !g.k ? 'Senza scadenza' : M.formatDateLong(g.k);
+      const sotto = !g.k ? '' : esc(u === 'late' ? 'scaduta' : relTime(Math.max(...g.l.map(x => M.deadlineMs(x.sc))), g.l[0].sc.fuso));
+      return fold(`cose:${g.k || '_senza'}`, etichetta, String(g.l.length), g.l.map(x => taskCard(x.c, st, urgenza(x.sc))).join(''), { aperta, tono: u, sotto });
+    }).join('') : '<div class="empty">Tutto fatto.</div>'}
+  ${doneGroup('cose', 'Completate', chiuse.length, chiuse.map(x => taskCard(x.c, st, '')).join(''))}
+  <p class="muted small">Il calendario è quello di questo telefono: aggiungere una scadenza al calendario non la segna come fatta, e segnarla come fatta non la toglie dal calendario.</p>`;
 }
 
 function viewScadenze() {
@@ -483,20 +569,23 @@ function viewScadenze() {
   const card = x => {
     const links = M.linksFor(S.arch, 'scadenza', x.scadenza_id);
     const comp = (S.arch.preparazione || []).filter(c => c.scadenza_id === x.scadenza_id);
-    return `<div class="deadline">
-      <div class="dl-when"><b>${esc(deadlineWhen(x))}</b> <span class="pill ${M.deadlineMs(x) < now ? 'neutral' : 'info'}">${esc(relDeadline(x))}</span></div>
-      <b>${esc(x.titolo)}</b> ${verifPill(x)}
+    const futura = M.deadlineMs(x) >= now;
+    return `<div class="deadline${x.natura ? ' ' + x.natura : ''}">
+      <div class="dl-when"><b>${esc(deadlineWhen(x))}</b> <span class="pill ${futura ? 'info' : 'neutral'}">${esc(relDeadline(x))}</span></div>
+      <b>${esc(x.titolo)}</b>
+      <div class="dl-pills">${naturaPill(x)} ${verifPill(x)}</div>
       <div class="sub">Fonte: ${esc(x.fonte)}${x.tipo ? ' · ' + esc(x.tipo) : ''}</div>
       ${comp.map(c => `<div class="sub">Da fare collegato: ${esc(c.titolo)} (${esc(M.taskState(c, st))})</div>`).join('')}
-      ${links.length ? `<div class="tools-row">${links.map(l => linkButton(l, DOC_TIPI.includes(l.tipo) || l.tipo === 'prenotazione' ? 'doc' : '')).join('')}</div>` : ''}
+      ${links.length || futura ? `<div class="tools-row">${links.map(l => linkButton(l, DOC_TIPI.includes(l.tipo) || l.tipo === 'prenotazione' ? 'doc' : '')).join('')}${futura ? calButton(x) : ''}</div>` : ''}
     </div>`;
   };
   return `
-  ${prepBack(prepVisible() ? undefined : 'oggi')}
-  ${prepVisible() ? '<div class="eyebrow">Preparazione</div>' : ''}<h1 style="margin-bottom:14px">Scadenze</h1>
+  ${subHead('Scadenze', { href: prepVisible() ? '#preparazione' : '#oggi', label: prepVisible() ? 'Preparazione' : 'Oggi' })}
+  ${calUtili().length ? `<div class="tools-row" style="margin-bottom:10px"><button class="mini" data-act="cal-all">${icon('calendar')}<span>Tutte nel calendario (${calUtili().length})</span></button></div>` : ''}
+  ${calEsitoHTML()}
   ${fut.length ? `<div class="card tight">${fut.map(card).join('')}</div>` : '<div class="empty">Nessuna scadenza in arrivo.</div>'}
-  ${pass.length ? `<h2>Passate</h2><div class="card tight">${pass.map(card).join('')}</div>` : ''}
-  <p class="muted small">Ogni orario è indicato nel suo fuso. L'app non invia notifiche: per gli impegni importanti metti tu un promemoria nel Calendario.</p>`;
+  ${pass.length ? doneGroup('scadenze', 'Passate', pass.length, pass.map(card).join(''), !fut.length) : ''}
+  <p class="muted small">Ogni orario è indicato nel suo fuso. "Data verificata" vuol dire che giorno e ora sono stati controllati sulla fonte, non che la cosa sia stata fatta. L'app non invia notifiche: l'avviso arriva dal Calendario, se aggiungi la scadenza da qui.</p>`;
 }
 
 function activityRow(a, attuale) {
@@ -518,14 +607,14 @@ function viewProgramma(sel) {
   const i = a.giorni.indexOf(g);
   const prev = a.giorni[i - 1], next = a.giorni[i + 1];
   const { partenza, destinazione, trasferimento } = M.hotelsForDay(a, g);
-  const docs = (a.documenti || []).filter(d => d.data === g.data);
+  // Documenti del giorno: quelli degli hotel restano nella scheda dell'hotel e in Documenti, qui farebbero solo rumore.
+  const docs = (a.documenti || []).filter(d => d.data === g.data && String(d.tipo || '').trim().toLowerCase() !== 'hotel');
   const att = M.activitiesForDay(a, g.data);
   const usaAttivita = M.dayUsesActivities(a, g.data);
   const n = g.data === t ? M.nextActivity(a, t, M.nowTimeIn(a.fuso_orario)) : null;
   const attuale = n && n.stato === 'adesso' ? n.attivita : null;
   return `
-  <div class="eyebrow">Programma · giorno ${i + 1} di ${a.giorni.length}</div>
-  <h1 style="margin-bottom:14px">${esc(M.formatDateLong(g.data))}</h1>
+  ${subHead(M.formatDateLong(g.data), null)}
   <div class="daystrip">
     ${a.giorni.map(d => {
       const [, , dd] = d.data.split('-');
@@ -534,18 +623,18 @@ function viewProgramma(sel) {
   </div>
   <div class="daynav">
     ${prev ? `<a class="btn" href="#programma/${prev.data}/k" aria-label="Giorno precedente">${icon('left')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
-    <div class="title"><b>${esc(g.zona_destinazione)}</b>${g.data === t ? ' <span class="pill info">Oggi</span>' : ''}</div>
+    <div class="title"><b>${esc(g.zona_destinazione)}</b>${g.data === t ? ' <span class="pill info">Oggi</span>' : ''}<br><span class="sub">Giorno ${i + 1} di ${a.giorni.length}</span></div>
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
   ${usaAttivita
     ? `<div class="card tight acts">${att.map(x => activityRow(x, x === attuale)).join('')}</div>`
     : (g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
-      : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)}
+      : (docs.length || g.spostamenti || g.note || destinazione ? '' : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`))}
+  ${docs.length ? `<h2>Documenti del giorno</h2><div class="card tight" id="prog-docs">${docs.map(docRow).join('')}</div>` : ''}
   ${g.spostamenti ? `<div class="card"><h3>Spostamenti</h3><p class="pre">${nl(g.spostamenti)}</p></div>` : ''}
   ${g.note ? `<div class="card"><h3>Note</h3><p class="pre small">${nl(g.note)}</p></div>` : ''}
-  ${(partenza || destinazione) ? `<h2>Hotel</h2><div class="card tight">${trasferimento ? hotelCard(partenza, 'Check-out', 'grey') + hotelCard(destinazione, 'Check-in') : hotelCard(destinazione || partenza, destinazione ? 'Notte' : 'Check-out')}</div>` : ''}
-  ${docs.length ? `<h2>Documenti del giorno</h2><div class="card tight">${docs.map(docRow).join('')}</div>` : ''}
-  <p class="muted small">Valuta del giorno: ${esc(g.valuta_predefinita || '—')}</p>`;
+  ${destinazione ? `<h2>Hotel</h2><div class="card tight" id="prog-hotel">${hotelCard(destinazione, trasferimento ? 'Check-in' : 'Notte')}</div>` : ''}
+  ${g.valuta_predefinita ? `<p class="muted small">Valuta del giorno: ${esc(g.valuta_predefinita)}</p>` : ''}`;
 }
 
 function docRow(d) {
@@ -1632,9 +1721,22 @@ async function onClick(e) {
       return updateSpesaPreview();
     }
     case 'bag-toggle': {
-      const on = prepTrip().bagagli[el.dataset.id]?.v === true;
-      await setPrep('bagagli', el.dataset.id, !on); return renderKeep();
+      const b = (S.arch.bagagli || []).find(x => x.voce_id === el.dataset.id); if (!b) return;
+      await setPrep('bagagli', b.voce_id, M.voceState(S.arch, b, prepTrip().bagagli).stato !== 'pronta'); return renderKeep();
     }
+    case 'bag-riga': {
+      const r = (S.arch.bagagli_ripartizione || []).find(x => x.riga_id === el.dataset.id); if (!r) return;
+      await setPrep('bagagli', r.riga_id, !M.rowReady(prepTrip().bagagli, r)); return renderKeep();
+    }
+    case 'bag-vista': S.bagVista = el.dataset.v === 'bagaglio' ? 'bagaglio' : 'persona'; return renderKeep();
+    case 'fold-all': { const g = { ...(S.gruppiAperti || {}) }; document.querySelectorAll('#view details.fold[data-group]').forEach(d => { g[d.dataset.group] = el.dataset.open === '1'; }); S.gruppiAperti = g; return renderKeep(); }
+    case 'cal-add': { const x = (S.arch.scadenze || []).find(k => k.scadenza_id === el.dataset.id); if (!x) return; S.calEsito = null;
+      if (!x.ora) { S.calAsk = x.scadenza_id; renderKeep(); document.getElementById('cal-ask')?.scrollIntoView({ block: 'nearest' }); return; }
+      return calExport([x], `scadenza-${x.scadenza_id}.ics`); }
+    case 'cal-confirm': { const x = (S.arch.scadenze || []).find(k => k.scadenza_id === el.dataset.id); if (!x) return;
+      const ora = document.getElementById('cal-ora')?.value || '09:00'; return calExport([x], `scadenza-${x.scadenza_id}.ics`, /^\d{2}:\d{2}$/.test(ora) ? ora : '09:00'); }
+    case 'cal-cancel': S.calAsk = ''; return renderKeep();
+    case 'cal-all': { const l = calUtili(); if (!l.length) return; S.calEsito = null; return calExport(l, `scadenze-${S.arch.id_viaggio}.ics`); }
     case 'task-toggle': {
       const c = (S.arch.preparazione || []).find(x => x.compito_id === el.dataset.id); if (!c) return;
       await setPrep('compiti', c.compito_id, M.taskState(c, prepTrip().compiti) === 'da fare' ? 'fatto' : 'da fare'); return renderKeep();

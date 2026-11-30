@@ -1,4 +1,4 @@
-# Altrove — 0.8.0 (ramo sincronizzazione-0.8.0, non pubblicata)
+# Altrove — 0.9.0 (ramo revisione-0.9.0, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,16 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.9.0, Bagagli in due viste e promemoria
+
+- **Bagagli**: vista per persona (categorie a tendina con contatore) e vista per bagaglio (valigie, trolley, zaini, "Indossato alla partenza", valigia riservata agli acquisti), con quantità ripartite e proprietario accanto a ogni oggetto. Le spunte sono coerenti fra le due viste, con stato parziale; i pezzi non ancora assegnati a un bagaglio impediscono alla voce di risultare pronta. Schema 1.3 (vedi `SCHEMA.md`); con un archivio 1.2 resta la sola vista per persona.
+- **Intestazione fissa** in Preparazione, Bagagli, Cose da fare, Scadenze e Programma: titolo, freccia indietro e X restano visibili scorrendo.
+- **Programma**: niente scheda di check-out, solo l'hotel di arrivo o in cui si resta; Documenti del giorno subito dopo il programma, senza quelli degli hotel; sezioni vuote nascoste.
+- **Scadenze**: promemoria interni distinti dalle scadenze dei fornitori (`natura`); "data verificata" al posto di "verificata".
+- **Cose da fare**: ordinate per scadenza, raggruppate per giorno, scadute e imminenti evidenziate, completate a parte.
+- **Promemoria**: ogni scadenza si può aggiungere al Calendario di iOS con un file `.ics` (identificativo stabile: reimportarlo aggiorna l'evento, non lo duplica; orari come istanti UTC; avviso incluso). Per le scadenze senza orario l'app ne propone uno modificabile. Lo stato "inviata al calendario" resta sul telefono e non equivale a "fatto". Da collaudare su iPhone: l'app non può verificare che l'evento sia stato davvero aggiunto.
+- Nessuna modifica al motore di unione e sincronizzazione.
 
 ## 0.8.0, Sincronizzazione con un tocco
 

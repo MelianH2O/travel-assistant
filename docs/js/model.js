@@ -3,7 +3,8 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3'];
+export const TIPI_CONTENITORE = ['valigia', 'trolley', 'zaino', 'borsa', 'indossato', 'altro'];
 export const VERSIONE_BACKUP = 1;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -285,7 +286,7 @@ export function validateArchive(raw) {
     v.add(x[campo]); }); return v; };
   const numOrNull = (v, dove) => { if (v === '' || v === undefined) return null; const n = Number(v); if (!Number.isFinite(n)) { errori.push(`${dove}: valore numerico non valido.`); return null; } return n; };
 
-  for (const k of ['partecipanti', 'bagagli', 'preparazione', 'scadenze']) {
+  for (const k of ['partecipanti', 'bagagli', 'preparazione', 'scadenze', 'contenitori', 'bagagli_ripartizione']) {
     if (raw[k] !== undefined && raw[k] !== null && !Array.isArray(raw[k])) errori.push(`"${k}" deve essere un elenco.`);
   }
   const partecipanti = elenco('partecipanti', ['partecipante_id', 'nome', 'ordine'], 'Partecipante');
@@ -298,9 +299,44 @@ export function validateArchive(raw) {
   unici(bagagli, 'voce_id', 'Voce bagaglio');
   bagagli.forEach(b => { const d = `Voce bagaglio "${b.voce_id}"`; chi(b.partecipante_id, d, true); if (!b.voce) errori.push(`${d}: manca il testo.`); b.quantita = numOrNull(b.quantita, d); b.ordine = numOrNull(b.ordine, d); });
 
+  // ---- 1.3: contenitori e ripartizione dei bagagli (facoltativi: senza, resta la sola vista per persona) ----
+  const voci = new Map(bagagli.map(b => [b.voce_id, b]));
+  const contenitori = elenco('contenitori', ['contenitore_id', 'nome', 'tipo', 'partecipante_id', 'trasporto', 'riservato_acquisti', 'note', 'ordine'], 'Contenitore');
+  const cids = unici(contenitori, 'contenitore_id', 'Contenitore');
+  contenitori.forEach((c, i) => {
+    const d = `Contenitore "${c.contenitore_id}"`, o = (raw.contenitori || [])[i];
+    if (!c.nome) errori.push(`${d}: manca il nome.`);
+    c.tipo = c.tipo.toLowerCase() || 'altro';
+    if (!TIPI_CONTENITORE.includes(c.tipo)) errori.push(`${d}: tipo "${c.tipo}" non valido (ammessi: ${TIPI_CONTENITORE.join(', ')}).`);
+    c.partecipante_id = c.partecipante_id || 'COMUNE'; chi(c.partecipante_id, d, false);
+    c.trasporto = c.trasporto.toLowerCase();
+    if (c.trasporto && !['stiva', 'cabina', 'indossato'].includes(c.trasporto)) { avvisi.push(`${d}: trasporto "${c.trasporto}" non riconosciuto, ignorato.`); c.trasporto = ''; }
+    c.riservato_acquisti = (isObj(o) && o.riservato_acquisti === true) || ['true', 'si', 'sì', '1'].includes(c.riservato_acquisti.toLowerCase());
+    c.ordine = numOrNull(c.ordine, d);
+  });
+  const bagagli_ripartizione = elenco('bagagli_ripartizione', ['riga_id', 'voce_id', 'contenitore_id', 'quantita', 'note'], 'Ripartizione');
+  unici(bagagli_ripartizione, 'riga_id', 'Riga di ripartizione');
+  { const coppie = new Set(), somma = new Map();
+    bagagli_ripartizione.forEach(r => {
+      const d = `Riga di ripartizione "${r.riga_id}"`;
+      if (voci.has(r.riga_id)) errori.push(`${d}: l'identificativo coincide con una voce dei bagagli. Riga e voce devono avere identificativi diversi.`);
+      if (!voci.has(r.voce_id)) errori.push(`${d}: voce "${r.voce_id}" inesistente.`);
+      if (!cids.has(r.contenitore_id)) errori.push(`${d}: contenitore "${r.contenitore_id}" inesistente.`);
+      const k = r.voce_id + '\u0000' + r.contenitore_id;
+      if (coppie.has(k)) errori.push(`${d}: la voce "${r.voce_id}" compare due volte nel contenitore "${r.contenitore_id}".`);
+      coppie.add(k);
+      r.quantita = numOrNull(r.quantita === '' ? 1 : r.quantita, d);
+      if (r.quantita !== null && (!Number.isInteger(r.quantita) || r.quantita < 1)) errori.push(`${d}: quantita deve essere un numero intero da 1 in su.`);
+      somma.set(r.voce_id, (somma.get(r.voce_id) || 0) + (r.quantita || 0));
+    });
+    for (const [id, n] of somma) { const b = voci.get(id); if (b && n > (b.quantita || 1)) avvisi.push(`Voce bagaglio "${id}": ripartiti ${n} pezzi, ma la voce ne prevede ${b.quantita || 1}.`); }
+  }
+
   const preparazione = elenco('preparazione', ['compito_id', 'titolo', 'descrizione', 'partecipante_id', 'categoria', 'scadenza_id', 'stato_iniziale', 'ordine'], 'Compito');
   unici(preparazione, 'compito_id', 'Compito');
-  const scadenze = elenco('scadenze', ['scadenza_id', 'titolo', 'data', 'ora', 'fuso', 'tipo', 'fonte', 'stato_verifica', 'avvisi_minuti'], 'Scadenza');
+  const scadenze = elenco('scadenze', ['scadenza_id', 'titolo', 'data', 'ora', 'fuso', 'tipo', 'fonte', 'stato_verifica', 'avvisi_minuti', 'natura'], 'Scadenza');
+  // un archivio già normalizzato (arrivato da un altro telefono) ha gli avvisi come elenco: li riporto a testo, altrimenti andrebbero persi
+  scadenze.forEach((x, i) => { const o = (raw.scadenze || [])[i]; if (isObj(o) && Array.isArray(o.avvisi_minuti)) x.avvisi_minuti = o.avvisi_minuti.join(','); });
   const sids = unici(scadenze, 'scadenza_id', 'Scadenza');
   preparazione.forEach(c => {
     const d = `Compito "${c.compito_id}"`;
@@ -323,6 +359,8 @@ export function validateArchive(raw) {
     if (!['verificata', 'da verificare'].includes(x.stato_verifica)) errori.push(`${d}: stato_verifica deve essere "verificata" o "da verificare".`);
     x.avvisi_minuti = x.avvisi_minuti ? x.avvisi_minuti.split(/[,;\s]+/).filter(Boolean).map(Number) : [];
     if (x.avvisi_minuti.some(n => !Number.isInteger(n) || n < 0 || n > 525600)) errori.push(`${d}: avvisi_minuti non validi.`);
+    x.natura = x.natura.toLowerCase();
+    if (x.natura && !['ufficiale', 'interno'].includes(x.natura)) { avvisi.push(`${d}: natura "${x.natura}" non riconosciuta (ammessi: ufficiale, interno), ignorata.`); x.natura = ''; }
   });
   collegamenti.forEach(l => {
     if (l.riferimento_tipo === 'preparazione' && !preparazione.some(c => c.compito_id === l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": compito "${l.riferimento_id}" inesistente.`);
@@ -341,7 +379,7 @@ export function validateArchive(raw) {
     categorie_spesa: lista('categorie_spesa').length ? lista('categorie_spesa') : null,
     metodi_pagamento: lista('metodi_pagamento').length ? lista('metodi_pagamento') : null,
     dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita,
-    partenza, partecipanti, bagagli, preparazione, scadenze,
+    partenza, partecipanti, bagagli, preparazione, scadenze, contenitori, bagagli_ripartizione,
   };
   return { ok: true, errori, avvisi, archivio };
 }
@@ -842,7 +880,68 @@ export function participantsWithCommon(arch) {
 // stato = { voce_id/compito_id: { v: true|'fatto'|..., il: ISO } } del viaggio corrente
 export function luggageProgress(arch, chi, spunte) {
   const l = (arch.bagagli || []).filter(b => b.partecipante_id === chi);
-  return { fatti: l.filter(b => spunte[b.voce_id]?.v === true).length, totale: l.length };
+  const st = l.map(b => voceState(arch, b, spunte).stato);
+  return { fatti: st.filter(x => x === 'pronta').length, parziali: st.filter(x => x === 'parziale').length, totale: l.length };
+}
+
+// ---------- bagagli in due viste (1.3) ----------
+// Le spunte stanno tutte in preparazione_utente[viaggio].bagagli: chiave voce_id (vista per persona) oppure riga_id (vista per bagaglio).
+// Stato di una riga = la spunta più recente fra la sua e quella della voce. Così spuntare la voce segna pronte tutte le sue righe,
+// e una modifica successiva dentro un bagaglio cambia solo quella riga. Nessuna spunta esistente va convertita.
+export function hasContainers(arch) { return (arch.contenitori || []).length > 0; }
+export function rowsOf(arch, voceId) { return (arch.bagagli_ripartizione || []).filter(r => r.voce_id === voceId); }
+export function rowTick(spunte, riga) {
+  const r = spunte[riga.riga_id], v = spunte[riga.voce_id];
+  if (r && v) return istante(v.il) > istante(r.il) ? v : r;
+  return r || v || null;
+}
+export const rowReady = (spunte, riga) => rowTick(spunte, riga)?.v === true;
+// Stato di una voce: 'pronta' | 'parziale' | 'da fare'. I pezzi non ancora assegnati a un contenitore seguono la spunta della voce.
+export function voceState(arch, voce, spunte) {
+  const righe = rowsOf(arch, voce.voce_id), tot = voce.quantita || 1;
+  const propria = spunte[voce.voce_id]?.v === true;
+  if (!righe.length) return { stato: propria ? 'pronta' : 'da fare', pezzi: tot, pezziPronti: propria ? tot : 0, daAssegnare: tot, righe: 0 };
+  const assegnati = righe.reduce((n, r) => n + (r.quantita || 1), 0), resto = Math.max(0, tot - assegnati);
+  const prontiRighe = righe.filter(r => rowReady(spunte, r));
+  const pezziPronti = prontiRighe.reduce((n, r) => n + (r.quantita || 1), 0) + (propria ? resto : 0);
+  const tutto = prontiRighe.length === righe.length && (resto === 0 || propria);
+  return { stato: tutto ? 'pronta' : pezziPronti > 0 ? 'parziale' : 'da fare', pezzi: Math.max(tot, assegnati), pezziPronti, daAssegnare: resto, righe: righe.length };
+}
+export function containerProgress(arch, contenitoreId, spunte) {
+  const l = (arch.bagagli_ripartizione || []).filter(r => r.contenitore_id === contenitoreId);
+  return { fatti: l.filter(r => rowReady(spunte, r)).length, totale: l.length };
+}
+export function luggageTotals(arch, spunte) {
+  const st = (arch.bagagli || []).map(b => voceState(arch, b, spunte).stato);
+  return { fatti: st.filter(x => x === 'pronta').length, parziali: st.filter(x => x === 'parziale').length, totale: st.length };
+}
+
+// ---------- calendario (file .ics) ----------
+// Un evento per scadenza, con identificativo stabile: reimportarlo aggiorna l'evento invece di duplicarlo.
+// Gli orari sono istanti assoluti (UTC): il Calendario li mostra nel fuso del telefono, senza ambiguità.
+const icsTesto = t => String(t || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const icsData = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+function icsPiega(riga) { const out = []; let r = riga; while (r.length > 60) { out.push(r.slice(0, 60)); r = ' ' + r.slice(60); } out.push(r); return out.join('\r\n'); }
+// eventi: [{ uid, titolo, descrizione, inizioMs, durataMin, avvisi: [minuti prima] }]
+export function buildICS(eventi, oraMs) {
+  const righe = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Altrove//Scadenze//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const e of eventi) {
+    righe.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${icsData(oraMs)}`, `DTSTART:${icsData(e.inizioMs)}`, `DTEND:${icsData(e.inizioMs + (e.durataMin || 15) * 60000)}`,
+      `SUMMARY:${icsTesto(e.titolo)}`);
+    if (e.descrizione) righe.push(`DESCRIPTION:${icsTesto(e.descrizione)}`);
+    for (const m of [...new Set(e.avvisi && e.avvisi.length ? e.avvisi : [0])]) righe.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsTesto(e.titolo)}`, `TRIGGER:-PT${Math.max(0, Math.round(m))}M`, 'END:VALARM');
+    righe.push('END:VEVENT');
+  }
+  righe.push('END:VCALENDAR');
+  return righe.map(icsPiega).join('\r\n') + '\r\n';
+}
+export function deadlineEvent(arch, x, compiti, oraScelta) {
+  const ora = x.ora || oraScelta || '09:00';
+  const aperti = (compiti || []).map(c => '- ' + c.titolo);
+  return {
+    uid: `${arch.id_viaggio}.${x.scadenza_id}@altrove`, titolo: x.titolo, inizioMs: zonedToEpoch(x.data, ora, x.fuso), durataMin: 15, avvisi: x.avvisi_minuti || [],
+    descrizione: [`${x.data} ${ora} (${x.fuso})${x.ora ? '' : ' · orario scelto da te: la scadenza non ha un orario'}`, x.natura === 'interno' ? 'Promemoria interno' : x.natura === 'ufficiale' ? 'Scadenza del fornitore' : '', x.fonte ? 'Fonte: ' + x.fonte : '', aperti.length ? 'Da fare:\n' + aperti.join('\n') : ''].filter(Boolean).join('\n'),
+  };
 }
 export function taskState(c, stati) { return (stati[c.compito_id] && stati[c.compito_id].v) || c.stato_iniziale || 'da fare'; }
 export function deadlineMs(x) { return zonedToEpoch(x.data, x.ora || '23:59', x.fuso); }
