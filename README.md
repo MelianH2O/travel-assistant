@@ -1,4 +1,4 @@
-# Altrove — 0.9.0
+# Altrove — 0.9.1 (ramo intestazione-0.9.1, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,10 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.9.1, Intestazione fissa ovunque
+
+L'intestazione compatta (titolo, freccia indietro dove serve, X per la Home) resta visibile scorrendo su tutte le pagine tranne la Home: Hotel e scheda hotel, Soldi, modulo spesa, Altro, Frasario, Comandi Rapidi, Emergenze, Archivio, Impostazioni, Famiglia. Tolti i titoli ripetuti sotto l'intestazione.
 
 ## 0.9.0, Bagagli in due viste e promemoria
 

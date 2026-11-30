@@ -3,7 +3,7 @@ import * as M from './model.js';
 import { icon } from './icons.js';
 import * as Y from './sync.js';
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.9.1';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -369,7 +369,7 @@ function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class=
 function naturaPill(x) { return x.natura === 'interno' ? '<span class="pill neutral">promemoria interno</span>' : x.natura === 'ufficiale' ? '<span class="pill info">scadenza del fornitore</span>' : ''; }
 // Header compatto che resta visibile durante lo scorrimento: indietro, titolo, X per la Home.
 function subHead(titolo, back) {
-  return `<header class="subhead">${back ? `<a class="sh-back" href="${back.href}" aria-label="Indietro: ${esc(back.label)}">${icon('left')}</a>` : '<span class="sh-pad"></span>'}<span class="sh-title">${esc(titolo)}</span><a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a></header>`;
+  return `<header class="subhead">${back ? `<a class="sh-back" href="${esc(back.href)}" aria-label="Indietro: ${esc(back.label)}">${icon('left')}</a>` : '<span class="sh-pad"></span>'}<span class="sh-title">${esc(titolo)}</span><a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a></header>`;
 }
 // Sezione a tendina con contatore sempre visibile. Ricorda se è aperta o chiusa finché l'app resta aperta.
 function fold(key, titolo, conta, html, { aperta = false, tono = '', sotto = '' } = {}) {
@@ -649,8 +649,9 @@ function viewHotelList() {
   const a = S.arch, t = today();
   const { destinazione } = M.hotelsForDay(a, M.dayContext(a, t).giorno);
   return `
-  <div class="eyebrow">${a.hotel.length} soggiorni</div><h1>Hotel</h1>
-  <div class="card tight" style="margin-top:14px">
+  ${subHead('Hotel', null)}
+  <div class="eyebrow">${a.hotel.length} soggiorni</div>
+  <div class="card tight" style="margin-top:10px">
   ${a.hotel.map(h => `<a class="row" href="#hotel/${encodeURIComponent(h.hotel_id)}">
     <span class="badge-ico bg-blue">${icon('bed')}</span>
     <span class="grow"><b>${esc(h.nome)}</b>${destinazione && destinazione.hotel_id === h.hotel_id ? ' <span class="pill info">Stanotte</span>' : ''}<br>
@@ -665,8 +666,7 @@ function viewHotel(id) {
   const notti = h.check_in_data && h.check_out_data ? M.daysBetween(h.check_in_data, h.check_out_data) : null;
   const statoOk = M.addressVerified(h);
   return `
-  <a href="#hotel" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Hotel</a>
-  <div class="eyebrow">${esc(h.citta)}</div>
+  ${subHead(h.citta || 'Hotel', { href: '#hotel', label: 'Hotel' })}
   <h1>${esc(h.nome)}</h1>
   ${h.nome_cinese ? `<p class="zh-big" lang="zh-Hans">${esc(h.nome_cinese)}</p>` : ''}
   <button class="btn primary" data-act="taxi" data-id="${esc(h.hotel_id)}" style="margin:12px 0">${icon('car')} Mostra al tassista</button>
@@ -725,7 +725,7 @@ function seg(cur) {
 }
 
 function viewSoldi(sub) {
-  const head = `<div class="eyebrow c-green">Denaro</div><h1 style="margin-bottom:14px">${sub === 'converti' ? 'Convertitore' : sub === 'spese' ? 'Spese' : 'Riepilogo'}</h1>${seg(sub)}`;
+  const head = `${subHead(sub === 'converti' ? 'Convertitore' : sub === 'spese' ? 'Spese' : 'Riepilogo', null)}${seg(sub)}`;
   if (sub === 'spese') return head + viewSpeseList();
   if (sub === 'riepilogo') return head + viewRiepilogo();
   return head + viewConverti();
@@ -867,11 +867,8 @@ function viewSpesaForm(id, fromActivity) {
   const label = t => `<span class="flabel">${t}</span>`;
   const dettagliAperti = existing && (f.descrizione || f.riferimento_prenotazione || f.note || f.tipo_spesa === 'prenotazione');
   return `
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-    <a href="${esc(S.formBack || '#soldi/spese')}" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} ${S.formBack && S.formBack !== '#soldi/spese' ? 'Indietro' : 'Spese'}</a>
-    ${existing ? `<button class="btn" data-act="delete-spesa" style="width:auto;min-height:40px;color:var(--red)">Elimina</button>` : ''}
-  </div>
-  <h1 class="form-title">${existing ? 'Modifica spesa' : 'Nuova spesa'}${att ? ` <span class="muted small">da ${esc(att.titolo)}</span>` : ''}</h1>
+  ${subHead(existing ? 'Modifica spesa' : 'Nuova spesa', { href: S.formBack || '#soldi/spese', label: S.formBack && S.formBack !== '#soldi/spese' ? 'Indietro' : 'Spese' })}
+  ${att || existing ? `<div class="form-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px"><span class="muted small">${att ? 'da ' + esc(att.titolo) : ''}</span>${existing ? `<button class="btn" data-act="delete-spesa" style="width:auto;min-height:40px;color:var(--red)">Elimina</button>` : ''}</div>` : ''}
   <label class="field amount"><span class="sr">Importo</span><input id="f-importo" data-field="importo_originale" class="amount-input big" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0,00" aria-label="Importo" value="${esc(existing ? Number(f.importo_originale).toFixed(2).replace('.', ',') : '')}"></label>
   <div class="field">${chips('valuta', Object.keys(r))}</div>
   <p class="muted small" id="f-preview" style="margin:-6px 4px 14px"></p>
@@ -960,7 +957,7 @@ async function deleteSpesa(btn) {
 function viewAltro() {
   const row = (href, ic, tone, title, sub) => `<a class="row" href="${href}"><span class="badge-ico bg-${tone}">${icon(ic)}</span><span class="grow"><b>${title}</b>${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>`;
   return `
-  <h1 style="margin-bottom:14px">Altro</h1>
+  ${subHead('Altro', null)}
   <div class="card tight">${row('#emergenze', 'lifebuoy', 'red', 'Assistenza ed emergenze', 'Numeri, consolato, assicurazione, hotel')}
     ${prepVisible() ? row('#preparazione', 'luggage', 'blue', 'Preparazione', 'Bagagli, cose da fare, scadenze') : scadVisible() ? row('#preparazione/scadenze', 'calendar', 'blue', 'Scadenze', 'Termini e orari da ricordare') : ''}</div>
   <h2>Strumenti</h2>
@@ -990,8 +987,7 @@ function viewFrasi() {
   const L = lingue();
   const cats = [...new Set(fr.map(f => f.categoria || 'Varie'))];
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <div class="eyebrow c-violet">Strumenti</div><h1 style="margin-bottom:6px">Frasario</h1>
+  ${subHead('Frasario', { href: '#altro', label: 'Altro' })}
   ${viewTraduttore()}
   ${S.frasiMie.length ? `<h2>Le mie frasi</h2><div class="card tight">${S.frasiMie.map(f => `
     <button class="row" data-act="my-phrase" data-id="${esc(f.id)}"><span class="grow"><b>${esc(f.italiano)}</b><br><span class="zh" style="font-size:20px">${esc(f.traduzione)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}</div>` : ''}
@@ -1108,8 +1104,7 @@ async function deletePhrase(id) {
 function viewStrumenti() {
   const links = M.genericLinks(S.arch);
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <div class="eyebrow c-violet">Strumenti</div><h1 style="margin-bottom:14px">Comandi Rapidi e app</h1>
+  ${subHead('Comandi Rapidi e app', { href: '#altro', label: 'Altro' })}
   ${links.length ? `<div class="card tight">${links.map(l => { const u = M.safeUrl(l.url); return u ? `<a class="row" href="${esc(u)}"><span class="badge-ico bg-violet">${icon(u.startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(l.etichetta)}</b>${l.richiede_rete ? ' <span class="pill neutral">serve la rete</span>' : ''}${l.descrizione ? `<br><span class="sub">${esc(l.descrizione)}</span>` : ''}</span><span class="chev">${icon('right')}</span></a>` : `<div class="row muted">${esc(l.etichetta)}: collegamento non consentito</div>`; }).join('')}</div>`
     : '<div class="empty">Nessun collegamento nell\'archivio.</div>'}
   ${M.ipCheckLink(S.arch) ? '<p class="muted small">"Controllo IP" ha bisogno della rete: il servizio interrogato vede per forza l\'indirizzo IP da cui parte la richiesta. Dice da dove risulti collegata, non dimostra che una VPN sia sicura.</p>' : ''}
@@ -1122,8 +1117,7 @@ function viewEmergenze() {
   const zone = [...new Set(cont.map(c => c.zona || 'Generale'))].sort((x, y) => (y === g.zona_destinazione) - (x === g.zona_destinazione));
   const telLink = t => `<a href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}" class="btn red" style="width:auto;min-height:44px;padding:0 14px">${icon('phone')} ${esc(t)}</a>`;
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <div class="eyebrow c-red">Assistenza</div><h1 style="margin-bottom:14px">Emergenze</h1>
+  ${subHead('Emergenze', { href: '#altro', label: 'Altro' })}
   ${zone.map(z => `<h2>${esc(z)}${z === g.zona_destinazione ? ' · dove sei oggi' : ''}</h2><div class="card tight">${cont.filter(c => (c.zona || 'Generale') === z).map(c => `
     <div class="row" style="flex-wrap:wrap"><span class="grow"><span class="sub">${esc(c.tipo)}</span><br><b>${esc(c.nome)}</b>
       ${c.stato_verifica ? ` <span class="pill ${/^verificat/i.test(c.stato_verifica) ? 'ok' : 'warn'}">${esc(c.stato_verifica)}</span>` : ''}
@@ -1159,8 +1153,7 @@ function viewArchivio() {
   const nSpese = S.spese.filter(s => !s.eliminata).length;
   const pb = S.pendingBackup;
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <h1 style="margin-bottom:14px">Archivio e backup</h1>
+  ${subHead('Archivio e backup', { href: '#altro', label: 'Altro' })}
   ${importResultHTML()}
   <h2>Archivio del viaggio</h2>
   <div class="card"><dl class="kv">
@@ -1218,8 +1211,7 @@ async function requestPersistence() {
 
 function viewImpostazioni() {
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <h1 style="margin-bottom:14px">Impostazioni</h1>
+  ${subHead('Impostazioni', { href: '#altro', label: 'Altro' })}
   <label class="field"><span>Nome di questo telefono (compare sulle spese)</span><input id="set-device" value="${esc(S.settings.dispositivo || '')}" placeholder="es. Telefono 1" autocomplete="off"></label>
   <label class="field"><span>Data simulata (solo per collaudo)</span><input id="set-date" type="date" value="${esc(S.settings.data_simulata || '')}"></label>
   <div class="btn-row"><button class="btn primary" data-act="save-settings">Salva</button><button class="btn" data-act="clear-date">Usa la data reale</button></div>
@@ -1284,8 +1276,7 @@ function viewFamiglia() {
   const ultimo = u => u.tramite ? `Dati fino a ${esc(fa(u.creato_il))}, riferiti tramite ${esc(nomeTel(u.tramite))}: non ricevuti direttamente${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}`
     : `Ultimo pacchetto ricevuto direttamente: creato ${esc(fa(u.creato_il))}${u.dispositivo ? ' · ' + esc(u.dispositivo) : ''}`;
   return `
-  <a href="#altro" class="btn ghost" style="width:auto;padding:0;min-height:36px">${icon('left')} Altro</a>
-  <h1 style="margin-bottom:14px">Famiglia</h1>
+  ${subHead('Famiglia', { href: '#altro', label: 'Altro' })}
   <div class="card"><h3 class="cap">Questo dispositivo</h3>
     <div class="fam-row"><span class="fam-ico">${icon('mobile')}</span><span class="grow"><b>${io ? esc(personName(io)) : 'Chi usa questo telefono?'}</b><br><span class="sub">${esc(S.settings.dispositivo || 'iPhone')}</span></span>${io ? `<span class="fam-ok" aria-label="Identificato">${icon('check')}</span>` : ''}</div>
     ${pp.length ? `<div class="chips" style="margin-top:10px">${pp.map(p => `<button class="chip green" data-act="fam-who" data-id="${esc(p.partecipante_id)}" aria-pressed="${p.partecipante_id === io}">${esc(p.nome)}</button>`).join('')}</div>

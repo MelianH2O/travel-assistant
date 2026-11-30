@@ -38,6 +38,22 @@ const scarica = async (p, sel) => { const [d] = await Promise.all([p.waitForEven
   await p.goto(URL + '#programma/2026-11-30'); await p.waitForTimeout(150);
   check('Intestazione fissa nel Programma: data del giorno, senza titoli ripetuti', (await p.textContent('.subhead .sh-title')).includes('30 novembre') && await p.locator('#view h1').count() === 0 && (await p.textContent('.daynav .title')).includes('Giorno 5 di 13') && await p.locator('#view .eyebrow').count() === 0);
 
+  // 1b. 0.9.1: intestazione fissa su tutte le pagine tranne la Home
+  { const pagine = [['programma', ''], ['hotel', ''], ['hotel/H1', '#hotel'], ['soldi/converti', ''], ['soldi/spese', ''], ['soldi/riepilogo', ''], ['spesa/nuova', '#soldi/spese'], ['altro', ''], ['frasi', '#altro'], ['strumenti', '#altro'], ['emergenze', '#altro'], ['archivio', '#altro'], ['impostazioni', '#altro'], ['famiglia', '#altro'], ['preparazione', '#oggi'], ['preparazione/bagagli', '#preparazione'], ['preparazione/cose', '#preparazione'], ['preparazione/scadenze', '#preparazione']];
+    const idH = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('archivio'); g.onsuccess = () => r(g.result.hotel[0].hotel_id); }; }));
+    const male = [];
+    for (const [h0, back] of pagine) { const h = h0.replace('H1', encodeURIComponent(idH));
+      await p.goto(URL + '#' + h); await p.waitForTimeout(150);
+      const e = await p.evaluate(async back => { const v = document.getElementById('view'), s = v.querySelector('.subhead'); if (!s) return 'manca';
+        const filler = document.createElement('div'); filler.style.height = '1500px'; v.appendChild(filler); v.scrollTop = 500; await new Promise(r => setTimeout(r, 60));
+        const top = Math.round(s.getBoundingClientRect().top - v.getBoundingClientRect().top), b = s.querySelector('.sh-back'), x = s.querySelectorAll('.home-x').length, t = s.querySelector('.sh-title').textContent.trim();
+        const sopra = document.elementFromPoint(195, s.getBoundingClientRect().top + 20), y = v.scrollTop; filler.remove();
+        return (y < 100 && 'non scorre') || (top !== 0 && 'top ' + top) || (!t && 'senza titolo') || (x !== 1 && 'X ' + x) || (document.querySelectorAll('.home-x').length !== 1 && 'due X') || ((b ? b.getAttribute('href') : '') !== back && 'indietro ' + (b && b.getAttribute('href'))) || (!s.contains(sopra) && 'coperta') || ''; }, back);
+      if (e) male.push(h + ': ' + e); }
+    check('Intestazione fissa su tutte le pagine tranne la Home, con titolo, X e freccia dove serve', male.length === 0, male.join(' | '));
+    await p.goto(URL + '#oggi'); await p.waitForSelector('.home-head');
+    check('Home: nessuna intestazione fissa e nessuna X', await p.locator('.subhead').count() === 0 && await p.locator('.home-x').count() === 0); }
+
   // 2. Bagagli per persona: tendine con contatore
   await p.goto(URL + '#preparazione/bagagli/P1'); await p.waitForSelector('.check-row');
   await p.click('[data-act="fold-all"][data-open="0"]'); await p.waitForTimeout(120);

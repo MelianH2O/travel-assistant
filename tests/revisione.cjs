@@ -86,7 +86,7 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   await swipe(p, '.next', -140, 0, 10); await p.waitForTimeout(150);
   check('UX06 dal bordo dello schermo non parte (gesti di sistema)', (await hash(p)) === '#oggi');
   await p.goto(URL + '#spesa/nuova'); await p.waitForSelector('#f-importo'); await p.fill('#f-importo', '12');
-  await swipe(p, '.form-title', -160); await p.waitForTimeout(150);
+  await swipe(p, '.subhead', -160); await p.waitForTimeout(150);
   check('UX06 nel modulo spesa lo swipe è disattivato: nessun dato perso', (await hash(p)) === '#spesa/nuova' && (await p.inputValue('#f-importo')) === '12');
   await p.goto(URL + '#hotel'); await p.click('#view a.row'); await p.click('[data-act="taxi"]'); await p.waitForSelector('#overlay:not([hidden])');
   await swipe(p, '#overlay', -160); await p.waitForTimeout(150);
