@@ -1,4 +1,4 @@
-# Altrove — 0.7.1 (ramo scadenze-in-viaggio, non pubblicata)
+# Altrove — 0.8.0 (ramo sincronizzazione-0.8.0, non pubblicata)
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,16 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.8.0, Sincronizzazione con un tocco
+
+Altro › Famiglia › **Attiva la sincronizzazione** su un telefono, poi **Invita un telefono**: l'invito è un file da passare con AirDrop e da aprire con Ricevi. Da quel momento in Home c'è il tasto **Aggiorna**, che riceve i dati degli altri, li unisce con le stesse regole dello scambio manuale e invia i propri. **Pubblica il viaggio alla famiglia** distribuisce un archivio aggiornato: agli altri compare il tasto "Aggiorna il viaggio".
+
+- Il servizio online è una cassetta postale: riceve solo contenuti cifrati sul telefono (AES-GCM a 256 bit). La chiave sta sui telefoni e nell'invito, mai sul servizio, nei backup o nei pacchetti dello scambio manuale.
+- Niente tempo reale e niente lavoro in background: l'app aggiorna quando si tocca Aggiorna. Senza rete funziona come prima e lo scambio con AirDrop resta identico.
+- Nessuna libreria esterna: `docs/js/sync.js` usa solo `fetch` e WebCrypto. Indirizzo del progetto e chiave pubblicabile sono nel codice: sono pubblici per natura, i dati sono protetti dalle regole di accesso (schema in `servizio/schema.sql`) e dalla cifratura.
+- Con i dati dimostrativi la sincronizzazione non si attiva.
+- Test: `tests/sincronizzazione.cjs` usa un servizio simulato. La prova con il servizio vero va fatta sui telefoni.
 
 ## 0.7.1, Scadenze visibili in viaggio
 

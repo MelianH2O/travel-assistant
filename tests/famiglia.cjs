@@ -45,7 +45,7 @@ const canon = l => JSON.stringify(l.map(o => Object.fromEntries(Object.entries(o
   await A.p.goto(URL + '#famiglia'); await A.p.waitForSelector('.fam-tiles');
   let t = await testo(A.p);
   check('Famiglia: sezioni del riferimento (dispositivo, partecipanti, stato, scambio manuale)', /Questo dispositivo/i.test(t) && /Partecipanti/i.test(t) && /Scambio manuale/i.test(t) && await A.p.locator('.fam-tiles button').count() === 2 && await A.p.locator('.fam-row .avatar').count() === 3);
-  check('Famiglia: non presenta la sincronizzazione automatica come attiva', t.includes('La sincronizzazione automatica non è ancora attiva') && !/Sincronizzato|Sincronizza adesso/.test(t));
+  check('Famiglia: non presenta la sincronizzazione automatica come attiva', t.includes('La sincronizzazione non è attiva su questo telefono') && !/Sincronizzato|Sincronizza adesso/.test(t));
   check('Famiglia: senza identità chiede chi usa il telefono', t.includes('Chi usa questo telefono?'));
   await A.p.click('[data-act="fam-who"][data-id="P1"]'); await A.p.waitForTimeout(200);
   check('Famiglia: identità salvata nelle impostazioni del telefono', (await L.idb(A.p, 'kv', 'impostazioni')).partecipante_id === 'P1' && (await testo(A.p)).includes('Questo telefono') && await A.p.locator('.fam-ok').count() === 1);

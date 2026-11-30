@@ -399,3 +399,7 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .fam-tiles button:active { opacity: .65; }
 .fam-check { display: flex; gap: 10px; align-items: flex-start; font-size: .882rem; color: var(--muted); margin-bottom: 14px; }
 .fam-check input { flex: none; -webkit-appearance: auto; appearance: auto; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 1px 0 0; border: 0; border-radius: 4px; accent-color: var(--org); }
+
+/* 0.8.0: sincronizzazione */
+.quick4 a.busy { opacity: .6; pointer-events: none; }
+.sync-line { margin: -4px 0 12px; text-align: center; }

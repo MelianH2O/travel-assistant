@@ -1,13 +1,14 @@
 import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
+import * as Y from './sync.js';
 
-export const APP_VERSION = '0.7.1';
+export const APP_VERSION = '0.8.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
 
-const S = { prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
+const S = { sync: {}, syncBusy: false, syncEsito: null, prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
 const $view = document.getElementById('view');
 
 // ---------- utilità ----------
@@ -50,6 +51,7 @@ async function init() {
     S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
+    S.sync = (await db.kvGet('sincronizzazione')) || {};
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -320,8 +322,10 @@ function viewOggi() {
     ${q('#soldi/converti', 'swap', 'Converti')}
     ${q('#spesa/nuova', 'plus', 'Spesa')}
     ${q('#frasi', 'translate', 'Traduci')}
-    ${ip ? q(M.safeUrl(ip.url), 'globe', 'IP', ' class="q-ip" aria-label="Controllo IP: apre il Comando Rapido, serve la rete"') : q('#strumenti', 'grid', 'App')}
+    ${syncTrip() ? `<a href="#oggi" data-act="sync-now" class="q-sync${S.syncBusy ? ' busy' : ''}" role="button" aria-label="Aggiorna: invia e riceve i dati della famiglia, serve la rete">${icon('sync')}<span>${S.syncBusy ? 'Aggiorno…' : 'Aggiorna'}</span></a>`
+      : ip ? q(M.safeUrl(ip.url), 'globe', 'IP', ' class="q-ip" aria-label="Controllo IP: apre il Comando Rapido, serve la rete"') : q('#strumenti', 'grid', 'App')}
   </nav>
+  ${syncHomeHTML()}
   ${ctx.fase === 'durante' ? hotelBlock(partenza, destinazione, trasferimento, g) : ''}
   ${statusLine()}`;
 }
@@ -1207,7 +1211,9 @@ function viewFamiglia() {
   <div class="card"><b>${esc(stato[0])}</b><br><span class="sub">${esc(stato[1])}</span>
     ${t.inviato_il ? `<br><span class="sub">Ultimo pacchetto creato: ${esc(fa(t.inviato_il))}. L'app non può sapere se gli altri telefoni lo hanno ricevuto e unito.</span>` : ''}
     ${t.da_inoltrare ? '<p class="small" style="margin:8px 0 0" id="fam-inoltra"><b>Hai unito novità arrivate da un altro telefono.</b> Chi non ha ricevuto quel pacchetto le avrà solo quando gli passi un pacchetto creato da qui.</p>' : ''}
-    <p class="muted small" style="margin:8px 0 0">La sincronizzazione automatica non è ancora attiva: per ora i telefoni si aggiornano solo con lo scambio manuale qui sotto.</p></div>
+    ${syncTrip() ? '' : '<p class="muted small" style="margin:8px 0 0">La sincronizzazione non è attiva su questo telefono: per ora si aggiorna solo con lo scambio manuale più sotto.</p>'}</div>
+  <h2>Sincronizzazione</h2>
+  ${syncCardHTML()}
   <h2>Scambio manuale</h2>
   <div class="fam-tiles">
     <button data-act="fam-share">${icon('upload')}<span>Condividi</span></button>
@@ -1240,6 +1246,7 @@ async function famReceive() {
   S.famPack = null;
   try {
     const raw = await readJSONFile(file);
+    if (raw && raw.tipo === 'invito-famiglia') return syncAcceptInvite(raw);
     const v = M.validateFamilyPackage(raw, { idViaggio: S.arch ? S.arch.id_viaggio : '', ora: nowISO(), deviceId: S.settings.device_id, partecipanti: S.arch ? (S.arch.partecipanti || []).map(x => x.partecipante_id) : null });
     if (!v.ok) S.famEsito = { ok: false, errori: v.errori };
     else {
@@ -1271,6 +1278,173 @@ async function famConfirm(conArchivio) {
   S.famPack = null;
   if (nuovo && S.arch) { location.hash = '#famiglia'; }
   render();
+}
+
+// ---------- Sincronizzazione (0.8.0): un tocco invia e riceve. Il servizio conserva solo dati cifrati su questo telefono. ----------
+// Lo stato (chiave, invito, sessione) resta SOLO su questo telefono: non entra nei backup né nei pacchetti.
+function syncTrip() { return (S.arch && S.sync[S.arch.id_viaggio]) || null; }
+async function syncSave(idViaggio, st) { S.sync = { ...S.sync, [idViaggio]: st }; await db.kvSet('sincronizzazione', S.sync); }
+function syncSrv(idViaggio) { const st = S.sync[idViaggio]; return Y.servizio(st, x => syncSave(idViaggio, x)); }
+function syncEsitoHTML() {
+  const r = S.syncEsito; if (!r) return '';
+  return `<div class="notice ${r.ok ? 'ok' : 'err'}" style="margin-top:10px" id="sync-esito"><b>${esc(r.msg)}</b>${r.avvisi && r.avvisi.length ? `<ul>${r.avvisi.slice(0, 6).map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+function syncArchiveBannerHTML() {
+  const st = syncTrip();
+  if (!st || !st.archivio_nuovo) return '';
+  return `<div class="notice warn" style="margin-top:10px" id="sync-arch"><b>Viaggio aggiornato da un altro telefono</b> (${esc(fa(st.archivio_nuovo.pubblicato_il))}): itinerario, hotel o liste sono cambiati.
+    <div class="stack" style="margin-top:8px"><button class="btn green" data-act="sync-archive">Aggiorna il viaggio</button></div></div>`;
+}
+function syncHomeHTML() {
+  const st = syncTrip(); if (!st) return '';
+  const t = famTrip();
+  const riga = S.syncBusy ? 'Aggiornamento in corso…' : st.ultimo ? `Aggiornato ${fa(st.ultimo)}${t.in_attesa ? ` · ${t.in_attesa} ${t.in_attesa === 1 ? 'modifica' : 'modifiche'} da inviare` : ''}` : 'Mai aggiornato: tocca Aggiorna';
+  return `<p class="muted small sync-line" id="sync-line">${esc(riga)}</p>${S.syncEsito && !S.syncEsito.ok ? syncEsitoHTML() : ''}${syncArchiveBannerHTML()}`;
+}
+function syncCardHTML() {
+  const st = syncTrip();
+  if (!st && S.arch.dimostrativo) return '<div class="card"><b>Non disponibile con i dati dimostrativi</b><br><span class="sub">La sincronizzazione si attiva solo su un viaggio vero. Con la demo puoi provare lo scambio manuale qui sotto.</span></div>';
+  if (!st) return `<div class="card"><b>Non attiva su questo telefono</b><br><span class="sub">Con la sincronizzazione un tocco su Aggiorna invia e riceve spese, bagagli e cose da fare, senza scambiare file. Serve la rete; senza rete l'app funziona come sempre.</span>
+    <div class="stack" style="margin-top:10px"><button class="btn green" data-act="sync-on">Attiva la sincronizzazione</button></div>
+    <p class="muted small" style="margin:8px 0 0">La attiva un solo telefono, poi invita gli altri. Se qualcuno l'ha già attivata, fatti mandare l'invito e aprilo con <b>Ricevi</b>. I dati partono già cifrati: il servizio non può leggerli.</p>
+    ${syncEsitoHTML()}</div>`;
+  return `<div class="card"><b>Attiva</b><br><span class="sub">${esc(S.syncBusy ? 'Aggiornamento in corso…' : st.ultimo ? 'Ultimo aggiornamento: ' + fa(st.ultimo) : 'Mai aggiornato')}</span>
+    <div class="stack" style="margin-top:10px">
+      <button class="btn green" data-act="sync-now"${S.syncBusy ? ' disabled' : ''}>${icon('sync')} Aggiorna ora</button>
+      <button class="btn" data-act="sync-invite">${icon('upload')} Invita un telefono</button>
+      <button class="btn" data-act="sync-publish"${S.syncBusy ? ' disabled' : ''}>${icon('upload')} Pubblica il viaggio alla famiglia</button>
+    </div>
+    <p class="muted small" style="margin:8px 0 0">L'invito contiene la chiave del gruppo: mandalo solo a chi viaggia con te, con AirDrop. "Pubblica il viaggio" serve dopo aver importato un archivio aggiornato: agli altri compare il tasto per riceverlo. L'app non aggiorna da sola: lo fa quando tocchi Aggiorna.</p>
+    ${syncEsitoHTML()}${syncArchiveBannerHTML()}</div>`;
+}
+async function syncActivate() {
+  if (S.syncBusy || syncTrip() || S.arch.dimostrativo) return;
+  const trip = S.arch.id_viaggio;
+  S.syncBusy = true; S.syncEsito = null; renderKeep();
+  const st = { ...Y.nuovoGruppo(), creatore: true, creato: false, membro: false, sessione: null, versione: 0, visti: {}, archivio_visto: 0, archivio_nuovo: null, ultimo: '' };
+  S.sync = { ...S.sync, [trip]: st };
+  try {
+    const srv = syncSrv(trip);
+    await srv.entra();
+    S.sync[trip].archivio_visto = await srv.archivioPubblica(S.arch);
+    await syncSave(trip, S.sync[trip]);
+    S.syncBusy = false;
+    await syncNow(true);
+    if (!S.syncEsito || S.syncEsito.ok) S.syncEsito = { ok: true, msg: 'Sincronizzazione attiva. Ora tocca "Invita un telefono" e manda l\'invito agli altri con AirDrop.' };
+  } catch (e) {
+    const { [trip]: _via, ...resto } = S.sync; S.sync = resto; await db.kvSet('sincronizzazione', S.sync);
+    S.syncEsito = { ok: false, msg: 'Attivazione non riuscita. ' + Y.servizio({}, async () => {}).spiega(e) };
+  }
+  S.syncBusy = false; renderKeep();
+}
+async function syncInvite() {
+  const st = syncTrip(); if (!st) return;
+  const ok = await shareOrDownload(`invito-altrove-${S.arch.id_viaggio}.json`, JSON.stringify(Y.creaInvito(st, S.arch.id_viaggio, S.arch.viaggio)), 'application/json');
+  if (ok) { S.syncEsito = { ok: true, msg: 'Invito creato. Sull\'altro telefono: apri Altrove, Famiglia › Ricevi (oppure "Ricevi dalla famiglia" se l\'app è vuota) e scegli il file.' }; renderKeep(); }
+}
+async function syncAcceptInvite(raw) {
+  const v = Y.validaInvito(raw);
+  if (!v.ok) { S.famEsito = { ok: false, errori: v.errori }; return render(); }
+  const inv = v.invito;
+  if (S.arch && S.arch.id_viaggio !== inv.id_viaggio) { S.famEsito = { ok: false, errori: ['L\'invito riguarda un altro viaggio. Questo telefono ha un viaggio diverso: per cambiarlo usa Altro › Archivio e backup › Importa archivio aggiornato.'] }; return render(); }
+  const gia = S.sync[inv.id_viaggio];
+  if (gia && gia.gruppo === inv.gruppo) { S.famEsito = { ok: true, msg: 'Questo telefono fa già parte di questo gruppo.' }; return render(); }
+  if (gia) { S.famEsito = { ok: false, errori: ['Su questo telefono la sincronizzazione è già attiva con un altro gruppo per lo stesso viaggio. Un viaggio ha un solo gruppo: usate tutti lo stesso invito.'] }; return render(); }
+  S.syncBusy = true; S.famEsito = null; S.syncEsito = null; render();
+  S.sync = { ...S.sync, [inv.id_viaggio]: { gruppo: inv.gruppo, chiave: inv.chiave, ingresso: inv.ingresso, creatore: false, creato: false, membro: false, sessione: null, versione: 0, visti: {}, archivio_visto: 0, archivio_nuovo: null, ultimo: '' } };
+  try {
+    const srv = syncSrv(inv.id_viaggio);
+    await srv.entra();
+    if (!S.arch) {
+      const a = await srv.archivioLeggi();
+      if (!a) throw new Error('Il gruppo non ha ancora pubblicato il viaggio: chi ha attivato la sincronizzazione tocchi "Pubblica il viaggio alla famiglia".');
+      if (!a.archivio || a.archivio.id_viaggio !== inv.id_viaggio) throw new Error('Il viaggio pubblicato non corrisponde all\'invito.');
+      if (!await importArchive(a.archivio, 'Famiglia (sincronizzazione)', a.archivio.viaggio)) throw new Error('Il viaggio ricevuto non è valido: ' + ((S.lastImport && S.lastImport.errori) || []).slice(0, 3).join(' '));
+      S.lastImport = null;
+      S.sync[inv.id_viaggio].archivio_visto = a.versione;
+    }
+    await syncSave(inv.id_viaggio, S.sync[inv.id_viaggio]);
+    S.syncBusy = false;
+    await syncNow(true);
+    if (!S.syncEsito || S.syncEsito.ok) S.famEsito = { ok: true, msg: 'Sincronizzazione attiva su questo telefono. ' + ((S.syncEsito && S.syncEsito.msg) || '') + ' Ora indica chi usa questo telefono qui sopra.' };
+    if (location.hash !== '#famiglia') location.hash = '#famiglia';
+  } catch (e) {
+    const { [inv.id_viaggio]: _via, ...resto } = S.sync; S.sync = resto; await db.kvSet('sincronizzazione', S.sync);
+    S.famEsito = { ok: false, errori: ['Invito non applicato. ' + (e instanceof Y.ErroreRete || e.status ? Y.servizio({}, async () => {}).spiega(e) : e.message)] };
+  }
+  S.syncBusy = false; render();
+}
+async function syncNow(silenzioso = false) {
+  const st0 = syncTrip();
+  if (!st0 || S.syncBusy) return;
+  const trip = S.arch.id_viaggio;
+  S.syncBusy = true; if (!silenzioso) { S.syncEsito = null; renderKeep(); }
+  const srv = syncSrv(trip), avvisi = [];
+  let nuove = 0, ricevuti = 0;
+  try {
+    // 1. ricevo: ogni pacchetto degli altri passa dalle stesse verifiche e dalla stessa unione dello scambio manuale
+    for (const r of await srv.scaricaPacchetti()) {
+      const st = S.sync[trip];
+      if (st.visti[r.utente] === r.aggiornato_il) continue;
+      if (r.errore) { avvisi.push('Un pacchetto non è stato letto: ' + r.errore); continue; }
+      const ora = nowISO();
+      const v = M.validateFamilyPackage(r.pacchetto, { idViaggio: trip, ora, deviceId: S.settings.device_id, partecipanti: (S.arch.partecipanti || []).map(x => x.partecipante_id) });
+      if (!v.ok) { if (!(r.pacchetto && r.pacchetto.mittente && r.pacchetto.mittente.device_id === S.settings.device_id)) avvisi.push('Un pacchetto non è stato unito: ' + v.errori.slice(0, 2).join(' ')); st.visti[r.utente] = r.aggiornato_il; continue; }
+      const diff = M.familyDiff(S.spese, S.prep, v);
+      await db.familyMerge({ spese: v.spese, preparazione_utente: v.preparazione_utente, archivio: null, archivio_meta: null, famiglia: M.familyAfterReceive(S.famiglia, v, ora, S.settings.device_id, false) });
+      S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
+      S.prep = (await db.kvGet('preparazione_utente')) || {};
+      S.spese = await db.speseAll();
+      nuove += diff.totale; ricevuti++;
+      st.visti[r.utente] = r.aggiornato_il;
+    }
+    // 2. invio: il mio pacchetto, che ora contiene anche ciò che ho appena unito
+    const ora = nowISO();
+    const pack = M.buildFamilyPackage({ arch: S.arch, spese: S.spese, prep: S.prep, settings: S.settings, famiglia: S.famiglia, ora, versioneApp: APP_VERSION, conArchivio: false });
+    const st = S.sync[trip];
+    await srv.caricaPacchetto(pack, (st.versione || 0) + 1);
+    st.versione = (st.versione || 0) + 1;
+    await famSave({ ...famTrip(), inviato_il: ora, in_attesa: 0, da_inoltrare: false });
+    // 3. il viaggio: se un altro telefono ne ha pubblicata una versione più nuova, lo segnalo (si applica con un tocco)
+    const a = await srv.archivioStato();
+    if (a && a.mio) { st.archivio_visto = Math.max(st.archivio_visto || 0, a.versione); st.archivio_nuovo = null; }
+    else if (a && a.versione > (st.archivio_visto || 0)) st.archivio_nuovo = { versione: a.versione, pubblicato_il: a.pubblicato_il };
+    else st.archivio_nuovo = null;
+    st.ultimo = nowISO();
+    await syncSave(trip, st);
+    S.syncEsito = { ok: true, avvisi, msg: `Aggiornato. ${nuove ? `${nuove} ${nuove === 1 ? 'novità ricevuta' : 'novità ricevute'}` : 'Nessuna novità dagli altri telefoni'}; i tuoi dati sono stati inviati.${pack.escluse ? ` ${pack.escluse} ${pack.escluse === 1 ? 'voce senza data valida non è stata inviata' : 'voci senza data valida non sono state inviate'}.` : ''}` };
+  } catch (e) {
+    try { await syncSave(trip, S.sync[trip]); } catch { /* lo stato resta quello di prima */ }
+    S.syncEsito = { ok: false, avvisi, msg: 'Aggiornamento non riuscito: i dati su questo telefono sono intatti. ' + (e instanceof Y.ErroreRete || e.status ? srv.spiega(e) : (e.message || e)) };
+  }
+  S.syncBusy = false; if (!silenzioso) renderKeep();
+}
+async function syncPublish() {
+  const st = syncTrip(); if (!st || S.syncBusy) return;
+  const trip = S.arch.id_viaggio;
+  S.syncBusy = true; S.syncEsito = null; renderKeep();
+  try {
+    const srv = syncSrv(trip);
+    const v = await srv.archivioPubblica(S.arch);
+    S.sync[trip].archivio_visto = v; S.sync[trip].archivio_nuovo = null; await syncSave(trip, S.sync[trip]);
+    S.syncEsito = { ok: true, msg: 'Viaggio pubblicato. Gli altri lo ricevono al prossimo Aggiorna, con il tasto "Aggiorna il viaggio".' };
+  } catch (e) { S.syncEsito = { ok: false, msg: 'Pubblicazione non riuscita. ' + (e instanceof Y.ErroreRete || e.status ? Y.servizio({}, async () => {}).spiega(e) : (e.message || e)) }; }
+  S.syncBusy = false; renderKeep();
+}
+async function syncArchiveApply() {
+  const st = syncTrip(); if (!st || S.syncBusy) return;
+  const trip = S.arch.id_viaggio;
+  S.syncBusy = true; S.syncEsito = null; renderKeep();
+  try {
+    const a = await syncSrv(trip).archivioLeggi();
+    if (!a || !a.archivio) throw new Error('Nessun viaggio pubblicato.');
+    if (a.archivio.id_viaggio !== trip) throw new Error('Il viaggio pubblicato ha un identificativo diverso: non lo applico.');
+    if (!await importArchive(a.archivio, 'Famiglia (sincronizzazione)', a.archivio.viaggio)) throw new Error('Il viaggio ricevuto non è valido: ' + ((S.lastImport && S.lastImport.errori) || []).slice(0, 3).join(' '));
+    S.lastImport = null;
+    S.sync[trip].archivio_visto = a.versione; S.sync[trip].archivio_nuovo = null; await syncSave(trip, S.sync[trip]);
+    S.syncEsito = { ok: true, msg: 'Viaggio aggiornato. Spese, spunte e cose da fare sono rimaste al loro posto.' };
+  } catch (e) { S.syncEsito = { ok: false, msg: 'Viaggio non aggiornato. ' + (e instanceof Y.ErroreRete || e.status ? Y.servizio({}, async () => {}).spiega(e) : (e.message || e)) }; }
+  S.syncBusy = false; renderKeep();
 }
 
 // ---------- import / export ----------
@@ -1482,6 +1656,11 @@ async function onClick(e) {
     case 'fam-receive': return famReceive();
     case 'fam-confirm': return famConfirm(el.dataset.arch === '1');
     case 'fam-cancel': S.famPack = null; return render();
+    case 'sync-now': e.preventDefault(); return syncNow();
+    case 'sync-on': return syncActivate();
+    case 'sync-invite': return syncInvite();
+    case 'sync-publish': return syncPublish();
+    case 'sync-archive': return syncArchiveApply();
     case 'restore-backup': return onRestoreBackup();
     case 'restore-confirm': return confirmRestore(el.dataset.arch === '1');
     case 'restore-cancel': S.pendingBackup = null; return render();
