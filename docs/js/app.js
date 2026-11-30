@@ -476,8 +476,9 @@ function viewBagagli(chi) {
   ${conts.map(c => { const l = (a.bagagli_ripartizione || []).filter(r => r.contenitore_id === c.contenitore_id).map(r => ({ r, b: voceDi(r.voce_id) })).filter(x => x.b)
         .sort((x, y) => chiOrd(x.b) - chiOrd(y.b) || (x.b.ordine ?? Infinity) - (y.b.ordine ?? Infinity)).map(x => x.r);
       const q = M.containerProgress(a, c.contenitore_id, sp);
-      const sotto = esc([c.partecipante_id && c.partecipante_id !== 'COMUNE' ? personName(c.partecipante_id) : '', c.trasporto === 'stiva' ? 'in stiva' : c.trasporto === 'cabina' ? 'in cabina' : '', c.riservato_acquisti ? 'riservata agli acquisti' : '', c.note].filter(Boolean).join(' · '));
-      return fold(`cont:${c.contenitore_id}`, c.nome, l.length ? `${q.fatti}/${q.totale}` : (c.riservato_acquisti ? 'vuota' : '0'), l.length ? l.map(rigaCont).join('') : `<div class="row"><span class="grow muted small">${c.riservato_acquisti ? 'Parte vuota: è riservata agli acquisti.' : 'Nessun oggetto assegnato.'}</span></div>`, { sotto, tono: l.length && q.fatti === q.totale ? 'tutto' : '' }); }).join('')}
+      const sotto = esc([c.partecipante_id && c.partecipante_id !== 'COMUNE' ? personName(c.partecipante_id) : '', c.trasporto === 'stiva' ? 'in stiva' : c.trasporto === 'cabina' ? 'in cabina' : '', c.riservato_acquisti ? 'riservata agli acquisti' : ''].filter(Boolean).join(' · '));
+      const nota = c.note ? `<div class="row cont-nota"><span class="grow muted small">${esc(c.note)}</span></div>` : '';
+      return fold(`cont:${c.contenitore_id}`, c.nome, l.length ? `${q.fatti}/${q.totale}` : (c.riservato_acquisti ? 'vuota' : '0'), nota + (l.length ? l.map(rigaCont).join('') : `<div class="row"><span class="grow muted small">${c.riservato_acquisti ? 'Parte vuota: è riservata agli acquisti.' : 'Nessun oggetto assegnato.'}</span></div>`), { sotto, tono: l.length && q.fatti === q.totale ? 'tutto' : '' }); }).join('')}
   ${daAss.length ? fold('cont:_da_assegnare', 'Da assegnare a un bagaglio', String(daAss.length), daAss.map(rigaAss).join(''), { tono: 'avviso' }) : ''}`;
 }
 
@@ -531,7 +532,7 @@ async function calExport(lista, nome, oraScelta) {
   for (const x of lista) nuovo[x.scadenza_id] = { il: ora, ora: x.ora || oraScelta || (mem[x.scadenza_id] && mem[x.scadenza_id].ora) || '09:00' };
   S.cal = { ...S.cal, [S.arch.id_viaggio]: nuovo }; await db.kvSet('calendario', S.cal);
   S.calAsk = '';
-  S.calEsito = { ok: true, msg: lista.length === 1 ? 'File del calendario creato. Aprilo con Calendario e conferma "Aggiungi": l\'avviso arriva anche ad app chiusa.' : `File con ${lista.length} scadenze creato. Aprilo con Calendario e conferma "Aggiungi tutti".` };
+  S.calEsito = { ok: true, msg: lista.length === 1 ? 'File del calendario creato. Aprilo con Calendario e conferma "Aggiungi": l\'avviso arriva anche ad app chiusa.' : `File con ${lista.length} scadenze creato. Aprilo con Calendario e conferma "Aggiungi tutti".${lista.some(x => !x.ora && !(mem[x.scadenza_id] && mem[x.scadenza_id].ora)) ? ' Quelle senza orario sono alle 09:00: per un orario diverso usa il pulsante della singola scadenza.' : ''}` };
   renderKeep();
 }
 
