@@ -1,4 +1,4 @@
-# Altrove — 0.9.1 (ramo intestazione-0.9.1, non pubblicata)
+# Altrove — 0.9.1
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
