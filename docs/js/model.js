@@ -3,9 +3,16 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4'];
 export const TIPI_CONTENITORE = ['valigia', 'trolley', 'zaino', 'borsa', 'indossato', 'altro'];
 export const VERSIONE_BACKUP = 1;
+// 1.4 — Guide del giorno
+export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'altro'];
+export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', altro: '' };
+export const TIPI_MEDIA = ['foto', 'mappa'];
+export const SISTEMI_COORDINATE = ['WGS84', 'GCJ02', 'BD09'];
+const RE_MID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const RE_COORD = /^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RE_VALUTA = /^[A-Z]{3}$/;
@@ -16,7 +23,7 @@ export const FASCE = ['mattina', 'pranzo', 'pomeriggio', 'sera', 'notte', 'giorn
 export const TIPI_ATTIVITA = ['volo', 'treno', 'traghetto', 'trasferimento', 'hotel', 'attrazione', 'ristorante', 'escursione', 'evento', 'libero', 'altro'];
 export const STATI_PRENOTAZIONE = ['confermato', 'pagato', 'da confermare', 'da prenotare', 'facoltativo', 'non necessario'];
 export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'controllo_ip', 'altro'];
-const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno', 'preparazione', 'scadenza', 'bagaglio', 'approfondimento', 'ristorante'];
+const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno', 'preparazione', 'scadenza', 'bagaglio', 'approfondimento', 'ristorante', 'guida'];
 
 const str = v => (v === null || v === undefined || typeof v === 'object') ? '' : String(v).trim();
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -195,7 +202,7 @@ export function validateArchive(raw) {
   });
 
   // Attività strutturate (schema 1.1, facoltative)
-  const attivita = elenco('attivita', ['attivita_id', 'data', 'ora_inizio', 'ora_fine', 'fascia', 'ordine', 'titolo', 'descrizione', 'localita', 'tipo', 'stato_prenotazione', 'documenti', 'nome_locale', 'indirizzo_locale', 'stato_indirizzo'], 'Attività');
+  const attivita = elenco('attivita', ['attivita_id', 'data', 'ora_inizio', 'ora_fine', 'fascia', 'ordine', 'titolo', 'descrizione', 'localita', 'tipo', 'stato_prenotazione', 'documenti', 'nome_locale', 'indirizzo_locale', 'stato_indirizzo', 'immagine', 'guida_id', 'indicazioni', 'info_pratiche', 'avvertenze', 'indirizzo', 'coordinate', 'sistema_coordinate'], 'Attività');
   const aids = new Set();
   attivita.forEach((a, i) => {
     const dove = `Attività ${a.attivita_id || i + 1}`;
@@ -225,6 +232,67 @@ export function validateArchive(raw) {
     if (l.riferimento_tipo === 'attivita' && !aids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": attività "${l.riferimento_id}" inesistente.`);
     if (l.riferimento_tipo === 'hotel' && !hotelIds.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": hotel "${l.riferimento_id}" inesistente.`);
   });
+
+  // 1.4 — Guide del giorno: media (solo la scheda descrittiva: i file stanno nel pacchetto immagini), guide e sezioni. Tutto facoltativo.
+  const elencoIds = v => (Array.isArray(v) ? v.map(str) : str(v).split(/[,;\s]+/)).filter(Boolean);
+  const coord = (o, dove) => {
+    o.coordinate = o.coordinate.replace(/\s+/g, ''); o.sistema_coordinate = o.sistema_coordinate.toUpperCase().replace(/[-_ ]/g, '');
+    if (o.coordinate && !RE_COORD.test(o.coordinate)) { avvisi.push(`${dove}: coordinate "${o.coordinate}" non valide (attese come "lat,lng"), ignorate.`); o.coordinate = ''; }
+    if (o.sistema_coordinate && !SISTEMI_COORDINATE.includes(o.sistema_coordinate)) { avvisi.push(`${dove}: sistema di coordinate "${o.sistema_coordinate}" non riconosciuto (ammessi: ${SISTEMI_COORDINATE.join(', ')}).`); o.sistema_coordinate = ''; }
+    if (o.coordinate && !o.sistema_coordinate) avvisi.push(`${dove}: coordinate senza sistema di riferimento (${SISTEMI_COORDINATE.join(', ')}).`);
+  };
+  for (const k of ['guide', 'guide_sezioni', 'media']) if (raw[k] !== undefined && raw[k] !== null && !Array.isArray(raw[k])) errori.push(`"${k}" deve essere un elenco.`);
+  const media = elenco('media', ['media_id', 'tipo', 'file', 'didascalia', 'testo_alternativo', 'fonte', 'attribuzione'], 'Media');
+  const mids = new Set();
+  media.forEach((m, i) => {
+    const dove = `Media ${m.media_id || i + 1}`;
+    if (!m.media_id) errori.push(`${dove}: manca media_id.`);
+    else if (!RE_MID.test(m.media_id)) errori.push(`${dove}: media_id non valido (lettere, cifre, punto, trattino, trattino basso; al massimo 64 caratteri).`);
+    else if (mids.has(m.media_id)) errori.push(`${dove}: media_id duplicato.`);
+    mids.add(m.media_id);
+    m.tipo = (m.tipo || 'foto').toLowerCase();
+    if (!TIPI_MEDIA.includes(m.tipo)) { avvisi.push(`${dove}: tipo "${m.tipo}" sconosciuto, trattato come "foto".`); m.tipo = 'foto'; }
+    if (!m.file) avvisi.push(`${dove}: manca il nome del file.`);
+    if (!m.fonte && !m.attribuzione) avvisi.push(`${dove}: senza fonte né attribuzione.`);
+  });
+  const guide = elenco('guide', ['guida_id', 'titolo', 'immagine', 'nome_locale', 'indirizzo', 'indirizzo_locale', 'stato_indirizzo', 'coordinate', 'sistema_coordinate', 'fonti', 'verificato_il'], 'Guida');
+  const gids = new Set();
+  guide.forEach((g, i) => {
+    const dove = `Guida ${g.guida_id || i + 1}`;
+    if (!g.guida_id) errori.push(`${dove}: manca guida_id.`);
+    else if (!RE_MID.test(g.guida_id)) errori.push(`${dove}: guida_id non valido.`);
+    else if (gids.has(g.guida_id)) errori.push(`${dove}: guida_id duplicato.`);
+    gids.add(g.guida_id);
+    if (!g.titolo) errori.push(`${dove}: manca il titolo.`);
+    if (g.immagine && !mids.has(g.immagine)) { avvisi.push(`${dove}: immagine "${g.immagine}" inesistente fra i media.`); g.immagine = ''; }
+    if (g.verificato_il && !isValidDate(g.verificato_il)) { avvisi.push(`${dove}: verificato_il "${g.verificato_il}" non è una data valida, ignorata.`); g.verificato_il = ''; }
+    coord(g, dove);
+  });
+  const guide_sezioni = elenco('guide_sezioni', ['sezione_id', 'guida_id', 'ordine', 'tipo', 'titolo', 'testo', 'media'], 'Sezione di guida');
+  const zids = new Set();
+  guide_sezioni.forEach((z, i) => {
+    const dove = `Sezione ${z.sezione_id || i + 1}`;
+    if (!z.sezione_id) errori.push(`${dove}: manca sezione_id.`);
+    else if (!RE_MID.test(z.sezione_id)) errori.push(`${dove}: sezione_id non valido.`);
+    else if (zids.has(z.sezione_id)) errori.push(`${dove}: sezione_id duplicato.`);
+    zids.add(z.sezione_id);
+    if (!gids.has(z.guida_id)) errori.push(`${dove}: guida "${z.guida_id}" inesistente.`);
+    const ord = z.ordine === '' ? null : Number(z.ordine);
+    if (ord !== null && !Number.isFinite(ord)) errori.push(`${dove}: ordine "${z.ordine}" non numerico.`);
+    z.ordine = ord;
+    z.tipo = (z.tipo || 'altro').toLowerCase();
+    if (!TIPI_SEZIONE.includes(z.tipo)) { avvisi.push(`${dove}: tipo "${z.tipo}" sconosciuto, mostrato come sezione generica.`); z.tipo = 'altro'; }
+    const mraw = isObj((raw.guide_sezioni || [])[i]) ? raw.guide_sezioni[i].media : '';
+    z.media = elencoIds(mraw).filter(id => { if (mids.has(id)) return true; avvisi.push(`${dove}: media "${id}" inesistente.`); return false; });
+    if (!z.testo && !z.media.length) avvisi.push(`${dove}: sezione vuota, non verrà mostrata.`);
+  });
+  attivita.forEach(a => {
+    const dove = `Attività ${a.attivita_id}`;
+    if (a.immagine && !mids.has(a.immagine)) { avvisi.push(`${dove}: immagine "${a.immagine}" inesistente fra i media.`); a.immagine = ''; }
+    if (a.guida_id && !gids.has(a.guida_id)) { avvisi.push(`${dove}: guida "${a.guida_id}" inesistente.`); a.guida_id = ''; }
+    coord(a, dove);
+  });
+  collegamenti.forEach(l => { if (l.riferimento_tipo === 'guida' && !gids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": guida "${l.riferimento_id}" inesistente.`); });
 
   // lingue del frasario: i campi devono essere nomi semplici, i codici lingua validi
   let lingue = null;
@@ -378,7 +446,7 @@ export function validateArchive(raw) {
     aggiornato_il: str(raw.aggiornato_il), fuso_orario: fuso, giorni, hotel, documenti, frasi, contatti, cambi, collegamenti,
     categorie_spesa: lista('categorie_spesa').length ? lista('categorie_spesa') : null,
     metodi_pagamento: lista('metodi_pagamento').length ? lista('metodi_pagamento') : null,
-    dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita,
+    dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita, guide, guide_sezioni, media,
     partenza, partecipanti, bagagli, preparazione, scadenze, contenitori, bagagli_ripartizione,
   };
   return { ok: true, errori, avvisi, archivio };
@@ -1163,4 +1231,101 @@ export function protocolBlocks(note) {
 export function phrasesCited(arch, testo) {
   const t = String(testo || '');
   return (arch.frasi || []).filter(f => f.frase_id && new RegExp('(^|[^A-Za-z0-9_])' + String(f.frase_id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9_])').test(t));
+}
+
+// ---------- 1.4: guide del giorno ----------
+export function guideOf(arch, id) { return id ? (arch.guide || []).find(g => g.guida_id === id) || null : null; }
+export function mediaOf(arch, id) { return id ? (arch.media || []).find(m => m.media_id === id) || null : null; }
+// Sezioni di una guida, nell'ordine dei dati: "ordine" se presente, poi ordine di comparsa. Le sezioni vuote non compaiono.
+export function guideSections(arch, guidaId) {
+  return (arch.guide_sezioni || []).map((z, i) => ({ z, i })).filter(x => x.z.guida_id === guidaId && (x.z.testo || (x.z.media || []).length))
+    .sort((x, y) => ((x.z.ordine ?? Infinity) - (y.z.ordine ?? Infinity)) || (x.i - y.i)).map(x => x.z);
+}
+// Tutti i media che l'archivio cita (card, guide, sezioni): sono quelli che il pacchetto immagini deve fornire.
+export function mediaRequired(arch) {
+  const usati = new Set();
+  (arch.attivita || []).forEach(a => a.immagine && usati.add(a.immagine));
+  (arch.guide || []).forEach(g => g.immagine && usati.add(g.immagine));
+  (arch.guide_sezioni || []).forEach(z => (z.media || []).forEach(id => usati.add(id)));
+  return (arch.media || []).filter(m => usati.has(m.media_id));
+}
+// Risorse di un'attività raggruppate per azione rapida. I documenti seguono la regola esistente: sono apribili solo con un collegamento.
+const TIPI_BIGLIETTO = ['biglietto', 'voucher', 'checkin'];
+export function activityActions(arch, a) {
+  const g = guideOf(arch, a.guida_id);
+  const la = linksFor(arch, 'attivita', a.attivita_id), lg = g ? linksFor(arch, 'guida', g.guida_id) : [];
+  const tutti = [...la, ...lg.filter(l => !la.some(x => x.url === l.url))];
+  const docs = (a.documenti || []).map(id => (arch.documenti || []).find(d => d.documento_id === id)).filter(Boolean)
+    .map(d => ({ d, l: linksFor(arch, 'documento', d.documento_id)[0] || null }));
+  const comeBiglietto = x => x.l && (TIPI_BIGLIETTO.includes(x.l.tipo) || /bigliett|voucher|ticket|imbarco/i.test(`${x.d.tipo} ${x.d.titolo}`));
+  const mappeStatiche = g ? guideSections(arch, g.guida_id).filter(z => z.tipo === 'mappa').flatMap(z => z.media) : [];
+  return {
+    guida: g,
+    mappe: tutti.filter(l => l.tipo === 'mappa'), mappeStatiche,
+    biglietti: [...docs.filter(comeBiglietto).map(x => ({ ...x.l, etichetta: x.d.titolo || x.l.etichetta })), ...tutti.filter(l => TIPI_BIGLIETTO.includes(l.tipo))],
+    documenti: docs.filter(x => x.l && !comeBiglietto(x)).map(x => ({ ...x.l, etichetta: x.d.titolo || x.l.etichetta })),
+    nonApribili: docs.filter(x => !x.l).map(x => x.d),
+    siti: tutti.filter(l => l.tipo === 'sito'),
+    altri: tutti.filter(l => !['mappa', 'sito', ...TIPI_BIGLIETTO].includes(l.tipo)),
+    indirizzo: a.indirizzo_locale || a.indirizzo || (g && (g.indirizzo_locale || g.indirizzo)) || '',
+  };
+}
+
+// ---------- 1.4: pacchetto immagini ----------
+// File a parte, creato da tools/pacchetto-immagini.mjs. Non passa dal servizio di sincronizzazione.
+// { tipo:'immagini', app:'travel-assistant', versione_pacchetto:1, id_viaggio, revisione, creato_il, completo,
+//   manifesto:[{ media_id, sha256 }], immagini:[{ media_id, sha256, mime, larghezza, altezza, byte }], dati:{ sha256: base64 } }
+export const VERSIONE_PACCHETTO_IMMAGINI = 1;
+export const MIME_IMMAGINI = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_BYTE_IMMAGINE = 3 * 1024 * 1024;
+const RE_SHA = /^[0-9a-f]{64}$/;
+const RE_REVISIONE = /^\d{8}-\d{6}$/;
+// Controlli di forma, senza toccare nulla. L'integrità dei byte (impronta) si verifica a parte, prima di scrivere.
+export function validateImagePackage(raw, { idViaggio } = {}) {
+  const errori = [];
+  if (!isObj(raw) || raw.tipo !== 'immagini' || raw.app !== 'travel-assistant') return { ok: false, errori: ['Il file non è un pacchetto immagini di Altrove.'] };
+  if (raw.versione_pacchetto !== VERSIONE_PACCHETTO_IMMAGINI) return { ok: false, errori: ['Pacchetto immagini creato per una versione diversa dell\'app: aggiorna Altrove oppure rigenera il pacchetto.'] };
+  if (str(raw.id_viaggio) !== idViaggio) return { ok: false, errori: [`Il pacchetto appartiene a un altro viaggio ("${str(raw.id_viaggio).slice(0, 80)}"): non lo importo.`] };
+  if (!RE_REVISIONE.test(str(raw.revisione))) errori.push('Revisione del pacchetto mancante o non valida.');
+  if (!Array.isArray(raw.immagini) || !isObj(raw.dati)) errori.push('Pacchetto senza elenco delle immagini o senza dati.');
+  if (errori.length) return { ok: false, errori };
+  const visti = new Set(), immagini = [];
+  raw.immagini.forEach((m, i) => {
+    const dove = `Immagine ${isObj(m) && str(m.media_id) || i + 1}`;
+    if (!isObj(m)) { errori.push(`${dove}: non è un oggetto.`); return; }
+    const o = { media_id: str(m.media_id), sha256: str(m.sha256).toLowerCase(), mime: str(m.mime).toLowerCase(), larghezza: Number(m.larghezza) || 0, altezza: Number(m.altezza) || 0, byte: Number(m.byte) || 0 };
+    if (!RE_MID.test(o.media_id)) errori.push(`${dove}: media_id non valido.`);
+    else if (visti.has(o.media_id)) errori.push(`${dove}: compare due volte nel pacchetto.`);
+    visti.add(o.media_id);
+    if (!RE_SHA.test(o.sha256)) errori.push(`${dove}: impronta mancante o non valida.`);
+    else if (typeof raw.dati[o.sha256] !== 'string' || !raw.dati[o.sha256]) errori.push(`${dove}: i dati dell'immagine non sono nel pacchetto (file incompleto).`);
+    else if (!/^[A-Za-z0-9+/]+={0,2}$/.test(raw.dati[o.sha256])) errori.push(`${dove}: dati non leggibili.`);
+    else if (raw.dati[o.sha256].length * 0.75 > MAX_BYTE_IMMAGINE) errori.push(`${dove}: immagine troppo grande (oltre ${MAX_BYTE_IMMAGINE / 1024 / 1024} MB).`);
+    if (!MIME_IMMAGINI.includes(o.mime)) errori.push(`${dove}: formato "${o.mime}" non ammesso (${MIME_IMMAGINI.join(', ')}).`);
+    immagini.push(o);
+  });
+  const manifesto = (Array.isArray(raw.manifesto) ? raw.manifesto : []).filter(isObj).map(m => ({ media_id: str(m.media_id), sha256: str(m.sha256).toLowerCase() })).filter(m => RE_MID.test(m.media_id) && RE_SHA.test(m.sha256));
+  if (raw.completo === true) for (const m of manifesto) if (!visti.has(m.media_id)) errori.push(`Pacchetto dichiarato completo ma senza l'immagine ${m.media_id}.`);
+  if (errori.length) return { ok: false, errori: errori.slice(0, 12) };
+  return { ok: true, errori, pacchetto: { id_viaggio: idViaggio, revisione: str(raw.revisione), creato_il: str(raw.creato_il), completo: raw.completo === true, manifesto, immagini } };
+}
+// Che cosa farebbe l'importazione, immagine per immagine, dato l'indice già presente sul telefono ({ media_id: { sha256, revisione } }).
+// Regola prudente: un'immagine già presente viene sostituita solo da un pacchetto con revisione più recente; mai da uno più vecchio.
+export function imagePackagePlan(pacchetto, indice = {}) {
+  const piano = { nuove: [], sostituite: [], uguali: [], obsolete: [] };
+  for (const m of pacchetto.immagini) {
+    const ho = indice[m.media_id];
+    if (!ho) piano.nuove.push(m);
+    else if (ho.sha256 === m.sha256) piano.uguali.push(m);
+    else if (pacchetto.revisione > (ho.revisione || '')) piano.sostituite.push(m);
+    else piano.obsolete.push(m);
+  }
+  return piano;
+}
+// Stato delle immagini rispetto all'archivio: quante servono, quante ci sono, quali mancano, quali non servono più.
+export function mediaStatus(arch, indice = {}, archPrecedente = null) {
+  const richiesti = mediaRequired(arch);
+  const presenti = richiesti.filter(m => indice[m.media_id]);
+  const tengo = new Set([...richiesti, ...(archPrecedente ? mediaRequired(archPrecedente) : [])].map(m => m.media_id));
+  return { richiesti, presenti, mancanti: richiesti.filter(m => !indice[m.media_id]), inutilizzati: Object.keys(indice).filter(id => !tengo.has(id)) };
 }

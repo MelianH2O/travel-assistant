@@ -1,5 +1,5 @@
 {
-    "versione": "1.3",
+    "versione": "1.4",
     "viaggio": "Viaggio dimostrativo",
     "id_viaggio": "demo",
     "dimostrativo": true,
@@ -491,6 +491,36 @@
             "url": "https://example.org/",
             "richiede_rete": true,
             "descrizione": "Pagina dimostrativa"
+        },
+        {
+            "collegamento_id": "L40",
+            "riferimento_tipo": "guida",
+            "riferimento_id": "G01",
+            "etichetta": "Mappa locale (demo)",
+            "tipo": "mappa",
+            "url": "https://example.org/mappa-locale",
+            "richiede_rete": true,
+            "descrizione": "Servizio cartografico locale, link dimostrativo"
+        },
+        {
+            "collegamento_id": "L41",
+            "riferimento_tipo": "guida",
+            "riferimento_id": "G01",
+            "etichetta": "Sito ufficiale (demo)",
+            "tipo": "sito",
+            "url": "https://example.org/quartiere",
+            "richiede_rete": true,
+            "descrizione": ""
+        },
+        {
+            "collegamento_id": "L42",
+            "riferimento_tipo": "attivita",
+            "riferimento_id": "A13",
+            "etichetta": "Mappa",
+            "tipo": "mappa",
+            "url": "https://maps.apple.com/?q=Fortezza",
+            "richiede_rete": true,
+            "descrizione": ""
         }
     ],
     "traduttore": {
@@ -514,7 +544,15 @@
             "documenti": "DOC1",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A02",
@@ -531,7 +569,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A03",
@@ -548,7 +594,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A04",
@@ -565,7 +619,15 @@
             "documenti": "",
             "nome_locale": "示例老街",
             "indirizzo_locale": "广州市示例区老街5号",
-            "stato_indirizzo": "da verificare"
+            "stato_indirizzo": "da verificare",
+            "immagine": "M01",
+            "guida_id": "G01",
+            "indicazioni": "Metro linea dimostrativa fino a \"Città vecchia\", uscita B, poi 5 minuti a piedi.",
+            "info_pratiche": "Ingresso libero. Le botteghe aprono verso le 10.",
+            "avvertenze": "Pavimentazione irregolare: scarpe comode.",
+            "indirizzo": "5 Old Street, Example District",
+            "coordinate": "23.1291,113.2644",
+            "sistema_coordinate": "GCJ02"
         },
         {
             "attivita_id": "A05",
@@ -582,7 +644,15 @@
             "documenti": "",
             "nome_locale": "示例茶楼",
             "indirizzo_locale": "广州市示例区点心路8号",
-            "stato_indirizzo": "verificato"
+            "stato_indirizzo": "verificato",
+            "immagine": "M02",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "Si ordina segnando i piatti sul foglietto al tavolo.",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A06",
@@ -599,7 +669,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "M03",
+            "guida_id": "",
+            "indicazioni": "A 10 minuti a piedi dal quartiere storico.",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A07",
@@ -616,7 +694,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A08",
@@ -633,7 +719,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A09",
@@ -650,7 +744,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A10",
@@ -667,7 +769,15 @@
             "documenti": "DOC2",
             "nome_locale": "示例东站",
             "indirizzo_locale": "广州市示例区车站路1号",
-            "stato_indirizzo": "verificato"
+            "stato_indirizzo": "verificato",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "Presentarsi 40 minuti prima: controllo documenti all'ingresso della stazione.",
+            "info_pratiche": "",
+            "avvertenze": "Serve il passaporto originale.",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A11",
@@ -684,7 +794,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A12",
@@ -701,7 +819,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A13",
@@ -718,7 +844,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "M04",
+            "guida_id": "G02",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A14",
@@ -735,7 +869,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A15",
@@ -752,7 +894,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A16",
@@ -769,7 +919,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A17",
@@ -786,7 +944,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A18",
@@ -803,7 +969,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "M05",
+            "guida_id": "G03",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A19",
@@ -820,7 +994,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         },
         {
             "attivita_id": "A20",
@@ -837,7 +1019,15 @@
             "documenti": "",
             "nome_locale": "",
             "indirizzo_locale": "",
-            "stato_indirizzo": ""
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         }
     ],
     "partecipanti": [
@@ -1400,6 +1590,231 @@
             "contenitore_id": "Z2",
             "quantita": 1,
             "note": ""
+        }
+    ],
+    "media": [
+        {
+            "media_id": "M01",
+            "tipo": "foto",
+            "file": "quartiere-storico.svg",
+            "didascalia": "Il vicolo principale (illustrazione dimostrativa)",
+            "testo_alternativo": "Vicolo con lanterne rosse",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M02",
+            "tipo": "foto",
+            "file": "dim-sum.svg",
+            "didascalia": "Cestini di dim sum (illustrazione)",
+            "testo_alternativo": "Cestini di bambù con ravioli",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M03",
+            "tipo": "foto",
+            "file": "museo.svg",
+            "didascalia": "La facciata del museo (illustrazione)",
+            "testo_alternativo": "Edificio con colonne",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M04",
+            "tipo": "foto",
+            "file": "fortezza.svg",
+            "didascalia": "Le mura della fortezza (illustrazione)",
+            "testo_alternativo": "Mura di pietra su una collina",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M05",
+            "tipo": "foto",
+            "file": "spiaggia.svg",
+            "didascalia": "La baia (illustrazione)",
+            "testo_alternativo": "Spiaggia con palme",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M06",
+            "tipo": "mappa",
+            "file": "mappa-quartiere.svg",
+            "didascalia": "Percorso a piedi in tre tappe (mappa inventata)",
+            "testo_alternativo": "Mappa schematica con tre tappe numerate",
+            "fonte": "Mappa disegnata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        },
+        {
+            "media_id": "M07",
+            "tipo": "foto",
+            "file": "porta-antica.svg",
+            "didascalia": "La porta antica (illustrazione)",
+            "testo_alternativo": "Arco di pietra",
+            "fonte": "Illustrazione creata per la demo",
+            "attribuzione": "Altrove, dominio pubblico"
+        }
+    ],
+    "guide": [
+        {
+            "guida_id": "G01",
+            "titolo": "Quartiere storico (DEMO)",
+            "immagine": "M01",
+            "nome_locale": "示例老街",
+            "indirizzo": "5 Old Street, Example District",
+            "indirizzo_locale": "广州市示例区老街5号",
+            "stato_indirizzo": "da verificare",
+            "coordinate": "23.1291,113.2644",
+            "sistema_coordinate": "GCJ02",
+            "fonti": "Testi inventati per la demo.",
+            "verificato_il": "2026-11-01"
+        },
+        {
+            "guida_id": "G02",
+            "titolo": "Fortezza e chiese (DEMO)",
+            "immagine": "M04",
+            "nome_locale": "",
+            "indirizzo": "",
+            "indirizzo_locale": "",
+            "stato_indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": "",
+            "fonti": "",
+            "verificato_il": ""
+        },
+        {
+            "guida_id": "G03",
+            "titolo": "Spiaggia e piscina (DEMO)",
+            "immagine": "",
+            "nome_locale": "",
+            "indirizzo": "",
+            "indirizzo_locale": "",
+            "stato_indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": "",
+            "fonti": "",
+            "verificato_il": ""
+        }
+    ],
+    "guide_sezioni": [
+        {
+            "sezione_id": "GS01",
+            "guida_id": "G01",
+            "ordine": 1,
+            "tipo": "descrizione",
+            "titolo": "",
+            "testo": "Un reticolo di vicoli con botteghe, case a portico e piccoli templi. Tutto inventato: serve a mostrare come appare una guida.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS02",
+            "guida_id": "G01",
+            "ordine": 2,
+            "tipo": "perche",
+            "titolo": "",
+            "testo": "È il modo più semplice per capire com'era la città prima dei grattacieli.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS03",
+            "guida_id": "G01",
+            "ordine": 3,
+            "tipo": "cosa_osservare",
+            "titolo": "",
+            "testo": "I portici che riparano dalla pioggia\nLe insegne dipinte a mano\nIl tempietto all'angolo della terza traversa",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS04",
+            "guida_id": "G01",
+            "ordine": 4,
+            "tipo": "storia",
+            "titolo": "",
+            "testo": "Il quartiere nasce come zona di mercanti. Le case a portico compaiono nei primi decenni del Novecento.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS05",
+            "guida_id": "G01",
+            "ordine": 5,
+            "tipo": "curiosita",
+            "titolo": "",
+            "testo": "Le botteghe più vecchie espongono ancora il numero civico in due sistemi diversi.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS06",
+            "guida_id": "G01",
+            "ordine": 6,
+            "tipo": "galleria",
+            "titolo": "",
+            "testo": "",
+            "media": "M01, M07"
+        },
+        {
+            "sezione_id": "GS07",
+            "guida_id": "G01",
+            "ordine": 7,
+            "tipo": "consigli",
+            "titolo": "",
+            "testo": "Andare al mattino: dopo le 11 si riempie.\nContanti per le bancarelle più piccole.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS08",
+            "guida_id": "G01",
+            "ordine": 8,
+            "tipo": "orari",
+            "titolo": "",
+            "testo": "Sempre accessibile. Botteghe 10:00–19:00 (orari dimostrativi).",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS09",
+            "guida_id": "G01",
+            "ordine": 9,
+            "tipo": "come_arrivare",
+            "titolo": "",
+            "testo": "Metro linea dimostrativa, fermata \"Città vecchia\", uscita B. In taxi mostrare l'indirizzo in lingua locale.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS10",
+            "guida_id": "G01",
+            "ordine": 10,
+            "tipo": "mappa",
+            "titolo": "Percorso a piedi",
+            "testo": "1. Porta antica\n2. Vicolo delle lanterne\n3. Tempietto",
+            "media": "M06"
+        },
+        {
+            "sezione_id": "GS11",
+            "guida_id": "G02",
+            "ordine": 1,
+            "tipo": "descrizione",
+            "titolo": "",
+            "testo": "Mura e bastioni sulla collina, con vista sul centro.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS12",
+            "guida_id": "G02",
+            "ordine": 2,
+            "tipo": "altro",
+            "titolo": "Da sapere",
+            "testo": "Salita ripida: 15 minuti a piedi.",
+            "media": ""
+        },
+        {
+            "sezione_id": "GS13",
+            "guida_id": "G03",
+            "ordine": 1,
+            "tipo": "consigli",
+            "titolo": "",
+            "testo": "Ombrelloni gratuiti per gli ospiti. Portare le ciabatte per la sabbia calda.",
+            "media": ""
         }
     ]
 }
