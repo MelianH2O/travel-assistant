@@ -1111,21 +1111,39 @@ function viewStrumenti() {
   <p class="muted small">I collegamenti "shortcuts://" aprono l'app Comandi Rapidi ed eseguono il comando con quel nome esatto. Alla fine resti in Comandi Rapidi: per tornare qui usa lo scorrimento tra le app.</p>`;
 }
 
+// Schermata Emergenze: ogni blocco è una tendina (chiusa all'inizio, ricordata finché l'app resta aperta).
+const emOpen = key => (S.gruppiAperti?.[key] ? ' open' : '');
+const emSummary = (k, titolo, extra = '') => `<summary><span class="grow"><span class="em-k">${k}</span><b>${esc(titolo)}</b></span>${extra}${icon('right')}</summary>`;
 function protocolCard(c, locale) {
   const L = lingue();
   const frasi = M.phrasesCited(S.arch, c.note);
   const u = c.url && M.safeUrl(c.url);
-  return `<section class="proto" data-proto="${esc(c.contatto_id)}">
-    <div class="proto-k">${icon('alert')}<span>${esc(c.tipo)}${locale ? ' · dove sei oggi' : ''}</span></div>
-    <h3>${esc(c.nome)}</h3>
+  const key = 'sos:p:' + c.contatto_id;
+  return `<details class="fold em proto" data-group="${esc(key)}" data-proto="${esc(c.contatto_id)}"${emOpen(key)}>
+    ${emSummary(`${icon('alert')}<span>${esc(c.tipo)}${locale ? ' · dove sei oggi' : ''}</span>`, c.nome)}
+    <div class="em-body">
     ${M.protocolBlocks(c.note).map(b => b.tipo === 'titolo' ? `<p class="proto-t">${esc(b.testo)}</p>`
       : b.tipo === 'passo' ? `<div class="proto-step"><span class="n">${esc(b.etichetta)}</span><p>${esc(b.testo)}</p></div>`
       : `<p>${esc(b.testo)}</p>`).join('')}
     ${frasi.map(f => `<button class="proto-phrase" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><span class="sub">Frase da mostrare · ${esc(f.frase_id)}</span><br><span class="zh"${langAttr(L[0].html)}>${esc(f[L[0].campo] || '')}</span><br><span class="small">${esc(f.italiano)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}
-    ${c.telefono || u ? `<div class="tools-row">${c.telefono ? telLink(c.telefono) : ''}${u ? linkButton({ url: u, etichetta: 'Apri', tipo: 'sito', richiede_rete: !/^(tel|shortcuts):/i.test(u) }) : ''}</div>` : ''}
-  </section>`;
+    ${c.telefono || u ? `<div class="tools-row">${c.telefono ? telLinks(c.telefono) : ''}${u ? linkButton({ url: u, etichetta: 'Apri', tipo: 'sito', richiede_rete: !/^(tel|shortcuts):/i.test(u) }) : ''}</div>` : ''}
+    </div></details>`;
 }
-const telLink = t => `<a href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}" class="btn red" style="width:auto;min-height:44px;padding:0 14px">${icon('phone')} ${esc(t)}</a>`;
+// Più numeri nello stesso campo (separati da virgola, punto e virgola o a capo): un pulsante per numero, mai un unico numero incollato.
+const telLinks = t => String(t).split(/[,;\n]+/).map(x => x.trim()).filter(x => /\d/.test(x)).map(x => `<a href="tel:${esc(x.replace(/[^\d+]/g, ''))}" class="btn red tel">${icon('phone')} ${esc(x)}</a>`).join('');
+const verificato = c => /^verificat/i.test(c.stato_verifica || '');
+function contactCard(c) {
+  const key = 'sos:c:' + (c.contatto_id || c.nome);
+  // un numero di soccorso verificato resta raggiungibile anche a tendina chiusa
+  const urgente = c.telefono && verificato(c) && /emergenz|soccors/i.test(`${c.tipo} ${c.nome}`);
+  return `<details class="fold em em-c" data-group="${esc(key)}"${emOpen(key)}>
+    ${emSummary(esc(c.tipo), c.nome, urgente ? `<span class="em-urg">${telLinks(c.telefono)}</span>` : '')}
+    <div class="em-body">
+      ${c.stato_verifica ? `<p><span class="pill ${verificato(c) ? 'ok' : 'warn'}">${esc(c.stato_verifica)}</span></p>` : ''}
+      ${c.note ? `<p>${esc(c.note)}</p>` : ''}
+      ${c.telefono ? `<div class="tools-row">${telLinks(c.telefono)}</div>` : ''}
+    </div></details>`;
+}
 function viewEmergenze() {
   const a = S.arch, g = M.dayContext(a, today()).giorno;
   // I protocolli (tipo "Protocollo…") vanno in testa e non compaiono fra i contatti: prima quelli validi ovunque, poi quelli della tappa di oggi.
@@ -1133,15 +1151,16 @@ function viewEmergenze() {
   const zone = [...new Set(cont.map(c => c.zona || 'Generale'))].sort((x, y) => (y === g.zona_destinazione) - (x === g.zona_destinazione));
   return `
   ${subHead('Emergenze', { href: '#altro', label: 'Altro' })}
+  ${foldTools()}
   ${generali.map(c => protocolCard(c, false)).join('')}${locali.map(c => protocolCard(c, true)).join('')}
-  ${zone.map(z => `<h2>${esc(z)}${z === g.zona_destinazione ? ' · dove sei oggi' : ''}</h2><div class="card tight">${cont.filter(c => (c.zona || 'Generale') === z).map(c => `
-    <div class="row" style="flex-wrap:wrap"><span class="grow"><span class="sub">${esc(c.tipo)}</span><br><b>${esc(c.nome)}</b>
-      ${c.stato_verifica ? ` <span class="pill ${/^verificat/i.test(c.stato_verifica) ? 'ok' : 'warn'}">${esc(c.stato_verifica)}</span>` : ''}
-      ${c.note ? `<br><span class="sub">${esc(c.note)}</span>` : ''}</span>
-      ${c.telefono ? telLink(c.telefono) : ''}</div>`).join('')}</div>`).join('') || (generali.length || locali.length ? '' : '<div class="empty">Nessun contatto nell\'archivio.</div>')}
+  ${zone.map(z => `<h2>${esc(z)}${z === g.zona_destinazione ? ' · dove sei oggi' : ''}</h2>${cont.filter(c => (c.zona || 'Generale') === z).map(contactCard).join('')}`).join('') || (generali.length || locali.length ? '' : '<div class="empty">Nessun contatto nell\'archivio.</div>')}
   <h2>Hotel</h2>
-  <div class="card tight">${a.hotel.map(h => `<div class="row"><span class="grow"><b>${esc(h.nome)}</b><br><span class="sub">${esc(h.citta)}</span></span>${h.telefono ? telLink(h.telefono) : '<span class="muted small">tel. mancante</span>'}</div>`).join('')}</div>
-  ${altrove.length ? `<details class="more proto-altre"><summary>Protocolli delle altre tappe (${altrove.length})</summary>${altrove.map(c => protocolCard(c, false)).join('')}</details>` : ''}`;
+  <details class="fold em em-h" data-group="sos:hotel"${emOpen('sos:hotel')}>
+    ${emSummary('Strutture del viaggio', 'Contatti degli hotel')}
+    <div class="em-body">${a.hotel.map(h => `<div class="em-hotel"><b>${esc(h.nome)}</b><span class="sub">${esc(h.citta)}</span>${h.telefono ? `<div class="tools-row">${telLinks(h.telefono)}</div>` : '<span class="muted small">tel. mancante</span>'}</div>`).join('')}</div></details>
+  ${altrove.length ? `<details class="fold em proto-altre" data-group="sos:altre"${emOpen('sos:altre')}>
+    ${emSummary(`${icon('alert')}<span>Protocolli</span>`, `Protocolli delle altre tappe (${altrove.length})`)}
+    <div class="em-body">${altrove.map(c => protocolCard(c, false)).join('')}</div></details>` : ''}`;
 }
 
 function importResultHTML() {

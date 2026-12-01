@@ -449,14 +449,31 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .cal-fatto { text-align: center; }
 .daynav .title .sub { font-size: .824rem; color: var(--muted); font-weight: 500; }
 
-/* 0.9.2 — protocolli in testa alla schermata Emergenze */
-.proto { background: var(--sos-soft); border: 1.5px solid var(--sos); border-radius: var(--radius); padding: 14px 16px 16px; margin-bottom: 14px; color: var(--text); }
-.proto-k { display: flex; align-items: center; gap: 6px; color: var(--sos); font-size: .765rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.proto-k .ico { width: 16px; height: 16px; flex: none; }
-.proto h3 { margin: 6px 0 10px; font-size: 1.176rem; line-height: 1.25; }
+/* 0.9.2 — schermata Emergenze: protocolli in testa, ogni blocco è una tendina */
+.fold.em { margin-top: 10px; border-radius: var(--radius); border: 1.5px solid var(--line); background: var(--card); overflow: hidden; }
+.fold.em > summary { border: 0; border-radius: 0; background: transparent; min-height: 64px; padding: 10px 14px 10px 16px; }
+.fold.em > summary .grow { display: flex; flex-direction: column; gap: 2px; }
+.fold.em > summary b { font-size: 1.059rem; line-height: 1.25; }
+.em-k { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .765rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.em-k .ico { width: 16px; height: 16px; flex: none; }
+.fold.em > summary > .ico { color: var(--muted); transform: rotate(90deg); }
+.fold.em[open] > summary > .ico { transform: rotate(-90deg); }
+.em-body { padding: 2px 16px 16px; }
+.em-body > p { margin: 0 0 8px; line-height: 1.45; }
+.em-urg { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.btn.tel { width: auto; min-height: 44px; padding: 0 14px; white-space: nowrap; }
+.em-hotel { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; }
+.em-hotel + .em-hotel { border-top: 1px solid var(--line); }
+.em-hotel b { overflow-wrap: anywhere; }
+.em-hotel .sub { font-size: .824rem; color: var(--muted); }
+.em-hotel .tools-row { margin-top: 8px; }
+.proto.fold.em { background: var(--sos-soft); border-color: var(--sos); color: var(--text); margin-bottom: 0; padding: 0; }
+.proto .em-k { color: var(--sos); font-weight: 700; }
+.proto.fold.em > summary > .ico { color: var(--sos); }
 .proto p { margin: 0 0 8px; font-size: 1rem; line-height: 1.45; }
-.proto > p:not(.proto-t) { padding-left: 12px; border-left: 3px solid var(--sos); }
+.proto .em-body > p:not(.proto-t) { padding-left: 12px; border-left: 3px solid var(--sos); }
 .proto .proto-t { margin: 14px 0 6px; color: var(--sos); font-size: .824rem; font-weight: 700; letter-spacing: .04em; }
+.proto .em-body > .proto-t:first-child { margin-top: 0; }
 .proto-step { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
 .proto-step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--sos-fill); color: var(--on-fill); font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .proto-step p { margin: 2px 0 0; }
@@ -464,4 +481,5 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .proto-phrase .zh { font-size: 1.176rem; }
 .proto-phrase .chev { color: var(--sos); }
 .proto .tools-row { margin-top: 10px; }
-.proto-altre .proto { margin-top: 4px; }
+.proto-altre { border-color: var(--sos); }
+.proto-altre > summary .em-k { color: var(--sos); font-weight: 700; }

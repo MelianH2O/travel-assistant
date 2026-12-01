@@ -125,6 +125,9 @@ Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio 
 - Il testo delle note viene diviso in passi: "1) … 2) …" diventano passi numerati, "TITOLO IN MAIUSCOLO:" diventa un'intestazione, ogni periodo va a capo.
 - Se la nota cita l'identificativo di una frase dell'archivio (per esempio "frase F12"), sotto il protocollo compare il pulsante che la apre a schermo intero, come nel Frasario.
 - Telefono e link sono facoltativi. Nessun identificativo o testo del viaggio è scritto nel codice: tutto arriva dall'archivio. Un archivio senza protocolli si vede come prima.
+- Ogni blocco della schermata è una tendina chiusa all'inizio: protocolli, singoli contatti, hotel, protocolli delle altre tappe. Intestazione tutta toccabile, più tendine aperte insieme, Apri tutto / Chiudi tutto. Lo stato resta finché l'app è aperta.
+- Un numero di soccorso (tipo o nome con "emergenz" o "soccors") con stato "Verificato…" resta chiamabile anche a tendina chiusa.
+- Più numeri nello stesso campo telefono, separati da virgola o punto e virgola, diventano un pulsante ciascuno; negli hotel il nome sta sopra i pulsanti.
 - Test: `tests/sos.cjs`.
 
 ## 0.9.1, Intestazione fissa ovunque

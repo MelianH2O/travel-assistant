@@ -16,6 +16,9 @@ function archivio() {
     { contatto_id: 'PR_GENERALE', zona: 'Tutte le tappe', tipo: 'Protocollo famiglia', nome: 'SE CI PERDIAMO — come ritrovarci', telefono: '', url: '', note: NOTA, stato_verifica: '' },
     { contatto_id: 'PR_MACAO', zona: 'Macao', tipo: 'protocollo', nome: 'Protocollo DEMO di Macao', telefono: '000', url: '', note: 'Testo inventato.', stato_verifica: '' },
   ];
+  a.contatti.push({ contatto_id: 'CV', zona: 'Guangzhou', tipo: 'Emergenze', nome: 'Numero VERIFICATO', telefono: '112', url: '', note: 'Inventato.', stato_verifica: 'Verificato fonte DEMO' });
+  a.contatti.push({ contatto_id: 'CC', zona: 'Guangzhou', tipo: 'Consolato', nome: 'Consolato VERIFICATO', telefono: '+00 5', url: '', note: '', stato_verifica: 'Verificato DEMO' });
+  a.hotel[0].nome = 'Hotel Dimostrativo dal Nome Molto Lungo sul Fiume delle Perle'; a.hotel[0].telefono = '+00-1111, +00-2222';
   a.frasi.push({ frase_id: 'F99', categoria: 'Emergenze', italiano: 'Mi sono perso. Potete aiutarmi?', cinese_semplificato: '我迷路了。', cinese_tradizionale: '我迷路了。' });
   a.frasi.push({ frase_id: 'F9', categoria: 'Emergenze', italiano: 'Frase che non deve comparire', cinese_semplificato: '不', cinese_tradizionale: '不' });
   return a;
@@ -35,12 +38,13 @@ async function apri(b, ora, file, offline = false) {
 }
 const stato = p => p.evaluate(() => {
   const v = document.getElementById('view');
-  const figli = [...v.children].filter(e => e.matches('.proto, h2, details'));
+  const figli = [...v.children].filter(e => e.matches('.proto, h2, details.proto-altre'));
   return {
     ordine: figli.map(e => e.matches('.proto') ? 'P:' + e.dataset.proto : e.matches('details') ? 'ALTRE' : 'H:' + e.textContent.trim()),
+    aperte: v.querySelectorAll('details.em[open]').length, tendine: v.querySelectorAll('details.em').length,
     visibili: [...v.querySelectorAll(':scope > .proto')].map(e => e.dataset.proto),
     altre: [...v.querySelectorAll('details.proto-altre .proto')].map(e => e.dataset.proto),
-    righe: [...v.querySelectorAll('.card .row b')].map(e => e.textContent.trim()),
+    righe: [...v.querySelectorAll('.em-c > summary b, .em-hotel b')].map(e => e.textContent.trim()),
   };
 });
 
@@ -54,11 +58,11 @@ const stato = p => p.evaluate(() => {
   check('Blocchi: testo semplice e testo vuoto', M.protocolBlocks('Solo una riga.').length === 1 && M.protocolBlocks('Prima frase. Seconda frase. terza no.').length === 2 && M.protocolBlocks('').length === 0 && M.protocolBlocks(undefined).length === 0);
   check('Blocchi: "110 in Cina" e sigle brevi non diventano intestazioni', M.protocolBlocks('Polizia: 110. OK: va bene.').every(x => x.tipo === 'testo'));
   const sp = M.splitContacts(a, 'Guangzhou');
-  check('Divisione a Guangzhou: generale, locale, altrove, ordinari', sp.generali.map(c => c.contatto_id).join() === 'PR_GENERALE' && sp.locali.map(c => c.contatto_id).join() === 'PR_LOCALE' && sp.altrove.map(c => c.contatto_id).join() === 'PR_MACAO' && sp.ordinari.length === 4 && !sp.ordinari.some(M.isProtocol));
+  check('Divisione a Guangzhou: generale, locale, altrove, ordinari', sp.generali.map(c => c.contatto_id).join() === 'PR_GENERALE' && sp.locali.map(c => c.contatto_id).join() === 'PR_LOCALE' && sp.altrove.map(c => c.contatto_id).join() === 'PR_MACAO' && sp.ordinari.length === 6 && !sp.ordinari.some(M.isProtocol));
   check('Divisione: senza zona di oggi il generale resta', M.splitContacts(a, '').generali.length === 1 && M.splitContacts(a, 'In viaggio').locali.length === 0);
   check('Divisione: archivio senza contatti o senza protocolli', M.splitContacts({ giorni: [] }, 'X').ordinari.length === 0 && M.splitContacts(JSON.parse(JSON.stringify({ ...a, contatti: a.contatti.filter(c => !M.isProtocol(c)) })), 'Guangzhou').generali.length === 0);
   check('Frasi citate: F99 sì, F9 no', M.phrasesCited(a, NOTA).map(f => f.frase_id).join() === 'F99');
-  check('Validazione: protocolli senza telefono né link accettati senza errori', (() => { const v = M.validateArchive(a); return v.ok && !v.errori.length && v.archivio.contatti.length === 7; })());
+  check('Validazione: protocolli senza telefono né link accettati senza errori', (() => { const v = M.validateArchive(a); return v.ok && !v.errori.length && v.archivio.contatti.length === 9; })());
 
   const f = L.fixtures().write('sos.json', a);
   const b = await chromium.launch();
@@ -79,6 +83,7 @@ const stato = p => p.evaluate(() => {
       check(`${nome}: i protocolli delle altre tappe sono in fondo, richiusi`, s.altre.join() === altre.join() && s.ordine[s.ordine.length - 1] === 'ALTRE' && !(await p.locator('details.proto-altre').getAttribute('open')), s.altre.join());
     }
     check(`${nome}: nessun protocollo fra i contatti ordinari, gli altri contatti ci sono tutti`, !s.righe.some(t => /ritrov|Protocollo DEMO/i.test(t)) && ['Numero DEMO polizia', 'Numero DEMO emergenze', 'Assistenza DEMO 24h', 'Consolato DEMO'].every(n => s.righe.includes(n)), s.righe.join('|'));
+    check(`${nome}: ogni blocco è una tendina, tutte chiuse all'apertura`, s.aperte === 0 && s.tendine === 3 + 6 + 1 + 1, `${s.aperte}/${s.tendine}`);
     check(`${nome}: ogni protocollo compare una volta sola`, new Set([...s.visibili, ...s.altre]).size === 3 && s.visibili.length + s.altre.length === 3);
     if (nome === 'Guangzhou' || nome === 'Macao') check(`${nome}: i contatti della tappa di oggi restano i primi dell'elenco ordinario`, s.ordine.find(x => x.startsWith('H:')) === `H:${nome} · dove sei oggi`, s.ordine.join(' > '));
     await c.close();
@@ -87,6 +92,19 @@ const stato = p => p.evaluate(() => {
   // aspetto e frase, senza rete
   { const { c, p } = await apri(b, '2026-11-28T10:00:00+08:00', f, true);
     const g = p.locator('.proto[data-proto="PR_GENERALE"]');
+    check('Tendina chiusa: il contenuto non si vede, il titolo sì', !(await g.locator('.proto-step').first().isVisible()) && await g.locator('summary b').isVisible());
+    check('Chiusa: il numero di soccorso verificato resta visibile, quello non verificato no', await p.locator('.em-c:has-text("Numero VERIFICATO") > summary a[href="tel:112"]').isVisible() && await p.locator('.em-c:has-text("Numero DEMO polizia") > summary a').count() === 0 && await p.locator('.em-c:has-text("Consolato VERIFICATO") > summary a').count() === 0);
+    check('Intestazione interamente toccabile, alta almeno 44 punti, con chevron', await g.locator('summary').evaluate(e => { const r = e.getBoundingClientRect(), d = e.parentElement.getBoundingClientRect(); return r.height >= 44 && r.width >= d.width - 4 && !!e.querySelector(':scope > svg, :scope > .ico'); }));
+    await g.locator('summary b').click(); await p.locator('.em-c:has-text("Assistenza DEMO") > summary').click(); await p.waitForTimeout(100);
+    check('Più tendine aperte insieme', await p.locator('details.em[open]').count() === 2 && await g.locator('.proto-step').first().isVisible());
+    await p.goto(URL + '#altro'); await p.goto(URL + '#emergenze'); await p.waitForSelector('.subhead');
+    check('Tornando sulla schermata le tendine aperte restano aperte', await p.locator('details.em[open]').count() === 2);
+    await p.click('[data-act="fold-all"][data-open="0"]'); await p.waitForTimeout(100);
+    const chiuse = await p.locator('details.em[open]').count();
+    await p.click('[data-act="fold-all"][data-open="1"]'); await p.waitForTimeout(100);
+    check('Chiudi tutto e Apri tutto', chiuse === 0 && await p.locator('details.em[open]').count() === await p.locator('details.em').count());
+    check('Hotel: due numeri nello stesso campo diventano due pulsanti distinti', await p.locator('.em-hotel a[href="tel:+001111"]').count() === 1 && await p.locator('.em-hotel a[href="tel:+002222"]').count() === 1);
+    check('Hotel: nome e pulsanti non si sovrappongono né sbordano', await p.evaluate(() => [...document.querySelectorAll('.em-hotel')].every(h => { const n = h.querySelector('b').getBoundingClientRect(), box = h.getBoundingClientRect(); return n.width > box.width * .6 && [...h.querySelectorAll('a')].every(a => { const r = a.getBoundingClientRect(); return r.top >= n.bottom && r.right <= box.right + 1; }); })));
     check('Senza rete: tre passi numerati e due intestazioni ben separati', await g.locator('.proto-step').count() === 3 && await g.locator('.proto-t').count() === 2 && (await g.locator('.proto-step .n').allTextContents()).join('') === '123');
     check('Leggibilità: testo dei passi da almeno 16 px, nessuno sbordo orizzontale', await p.evaluate(() => [...document.querySelectorAll('.proto p:not(.proto-t)')].every(e => parseFloat(getComputedStyle(e).fontSize) >= 16) && document.getElementById('view').scrollWidth <= document.getElementById('view').clientWidth + 1));
     check('Frase: un solo pulsante, per la frase citata', await g.locator('.proto-phrase').count() === 1 && (await g.locator('.proto-phrase').textContent()).includes('我迷路了'));
@@ -96,7 +114,6 @@ const stato = p => p.evaluate(() => {
     await p.click('[data-act="close-overlay"]'); await p.waitForTimeout(150);
     check('Frase: chiudendo si torna alla schermata Emergenze', await p.locator('.proto').count() >= 2 && (await p.textContent('.subhead .sh-title')) === 'Emergenze');
     check('Protocollo senza telefono: nessun pulsante di chiamata vuoto', await g.locator('a[href^="tel:"]').count() === 0);
-    await p.locator('details.proto-altre > summary').click(); await p.waitForTimeout(100);
     check('Protocollo con telefono: il pulsante di chiamata c\'è', await p.locator('.proto[data-proto="PR_MACAO"] a[href="tel:000"]').count() === 1);
     for (const scheme of ['light', 'dark']) { await p.emulateMedia({ colorScheme: scheme }); await p.waitForTimeout(100);
       const k = await g.evaluate(e => { const lum = c => { const [r, g2, b2] = c.match(/[\d.]+/g).map(Number).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g2 + .0722 * b2; }; const s = getComputedStyle(e), t = getComputedStyle(e.querySelector('p')); const a = lum(t.color), b3 = lum(s.backgroundColor); return (Math.max(a, b3) + .05) / (Math.min(a, b3) + .05); });
