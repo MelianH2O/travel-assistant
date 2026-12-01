@@ -3,7 +3,7 @@ import * as M from './model.js';
 import { icon } from './icons.js';
 import * as Y from './sync.js';
 
-export const APP_VERSION = '0.9.1';
+export const APP_VERSION = '0.9.2';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -1111,20 +1111,37 @@ function viewStrumenti() {
   <p class="muted small">I collegamenti "shortcuts://" aprono l'app Comandi Rapidi ed eseguono il comando con quel nome esatto. Alla fine resti in Comandi Rapidi: per tornare qui usa lo scorrimento tra le app.</p>`;
 }
 
+function protocolCard(c, locale) {
+  const L = lingue();
+  const frasi = M.phrasesCited(S.arch, c.note);
+  const u = c.url && M.safeUrl(c.url);
+  return `<section class="proto" data-proto="${esc(c.contatto_id)}">
+    <div class="proto-k">${icon('alert')}<span>${esc(c.tipo)}${locale ? ' · dove sei oggi' : ''}</span></div>
+    <h3>${esc(c.nome)}</h3>
+    ${M.protocolBlocks(c.note).map(b => b.tipo === 'titolo' ? `<p class="proto-t">${esc(b.testo)}</p>`
+      : b.tipo === 'passo' ? `<div class="proto-step"><span class="n">${esc(b.etichetta)}</span><p>${esc(b.testo)}</p></div>`
+      : `<p>${esc(b.testo)}</p>`).join('')}
+    ${frasi.map(f => `<button class="proto-phrase" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><span class="sub">Frase da mostrare · ${esc(f.frase_id)}</span><br><span class="zh"${langAttr(L[0].html)}>${esc(f[L[0].campo] || '')}</span><br><span class="small">${esc(f.italiano)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}
+    ${c.telefono || u ? `<div class="tools-row">${c.telefono ? telLink(c.telefono) : ''}${u ? linkButton({ url: u, etichetta: 'Apri', tipo: 'sito', richiede_rete: !/^(tel|shortcuts):/i.test(u) }) : ''}</div>` : ''}
+  </section>`;
+}
+const telLink = t => `<a href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}" class="btn red" style="width:auto;min-height:44px;padding:0 14px">${icon('phone')} ${esc(t)}</a>`;
 function viewEmergenze() {
   const a = S.arch, g = M.dayContext(a, today()).giorno;
-  const cont = a.contatti || [];
+  // I protocolli (tipo "Protocollo…") vanno in testa e non compaiono fra i contatti: prima quelli validi ovunque, poi quelli della tappa di oggi.
+  const { generali, locali, altrove, ordinari: cont } = M.splitContacts(a, g.zona_destinazione);
   const zone = [...new Set(cont.map(c => c.zona || 'Generale'))].sort((x, y) => (y === g.zona_destinazione) - (x === g.zona_destinazione));
-  const telLink = t => `<a href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}" class="btn red" style="width:auto;min-height:44px;padding:0 14px">${icon('phone')} ${esc(t)}</a>`;
   return `
   ${subHead('Emergenze', { href: '#altro', label: 'Altro' })}
+  ${generali.map(c => protocolCard(c, false)).join('')}${locali.map(c => protocolCard(c, true)).join('')}
   ${zone.map(z => `<h2>${esc(z)}${z === g.zona_destinazione ? ' · dove sei oggi' : ''}</h2><div class="card tight">${cont.filter(c => (c.zona || 'Generale') === z).map(c => `
     <div class="row" style="flex-wrap:wrap"><span class="grow"><span class="sub">${esc(c.tipo)}</span><br><b>${esc(c.nome)}</b>
       ${c.stato_verifica ? ` <span class="pill ${/^verificat/i.test(c.stato_verifica) ? 'ok' : 'warn'}">${esc(c.stato_verifica)}</span>` : ''}
       ${c.note ? `<br><span class="sub">${esc(c.note)}</span>` : ''}</span>
-      ${c.telefono ? telLink(c.telefono) : ''}</div>`).join('')}</div>`).join('') || '<div class="empty">Nessun contatto nell\'archivio.</div>'}
+      ${c.telefono ? telLink(c.telefono) : ''}</div>`).join('')}</div>`).join('') || (generali.length || locali.length ? '' : '<div class="empty">Nessun contatto nell\'archivio.</div>')}
   <h2>Hotel</h2>
-  <div class="card tight">${a.hotel.map(h => `<div class="row"><span class="grow"><b>${esc(h.nome)}</b><br><span class="sub">${esc(h.citta)}</span></span>${h.telefono ? telLink(h.telefono) : '<span class="muted small">tel. mancante</span>'}</div>`).join('')}</div>`;
+  <div class="card tight">${a.hotel.map(h => `<div class="row"><span class="grow"><b>${esc(h.nome)}</b><br><span class="sub">${esc(h.citta)}</span></span>${h.telefono ? telLink(h.telefono) : '<span class="muted small">tel. mancante</span>'}</div>`).join('')}</div>
+  ${altrove.length ? `<details class="more proto-altre"><summary>Protocolli delle altre tappe (${altrove.length})</summary>${altrove.map(c => protocolCard(c, false)).join('')}</details>` : ''}`;
 }
 
 function importResultHTML() {

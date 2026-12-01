@@ -1,4 +1,4 @@
-# Altrove — 0.9.1
+# Altrove — 0.9.2
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,15 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.9.2, Protocolli in testa alle Emergenze
+
+- Un contatto il cui `tipo` comincia con "Protocollo" è un insieme di istruzioni, non un recapito: compare in testa alla schermata Emergenze, in un riquadro evidente, e non fra i contatti ordinari.
+- Ordine: prima i protocolli validi ovunque (zona vuota o che non è una tappa del viaggio, per esempio "Tutte le tappe"), poi quelli della tappa di oggi, poi i contatti come prima. I protocolli delle altre tappe sono in fondo, in una tendina chiusa.
+- Il testo delle note viene diviso in passi: "1) … 2) …" diventano passi numerati, "TITOLO IN MAIUSCOLO:" diventa un'intestazione, ogni periodo va a capo.
+- Se la nota cita l'identificativo di una frase dell'archivio (per esempio "frase F12"), sotto il protocollo compare il pulsante che la apre a schermo intero, come nel Frasario.
+- Telefono e link sono facoltativi. Nessun identificativo o testo del viaggio è scritto nel codice: tutto arriva dall'archivio. Un archivio senza protocolli si vede come prima.
+- Test: `tests/sos.cjs`.
 
 ## 0.9.1, Intestazione fissa ovunque
 

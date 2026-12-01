@@ -1123,3 +1123,44 @@ export function familyLastByParticipant(stato, trip) {
   }
   return out;
 }
+
+// ---------- protocolli nella schermata Emergenze (0.9.2) ----------
+// Un contatto il cui tipo comincia con "Protocollo" è un insieme di istruzioni operative, non un recapito:
+// va in testa alla schermata, senza comparire fra i contatti ordinari. Nessun identificativo è scritto nel codice.
+export function isProtocol(c) { return /^\s*protocoll/i.test((c && c.tipo) || ''); }
+// generali: zona vuota o che non è una tappa del viaggio (es. "Tutte le tappe"), sempre per primi;
+// locali: zona uguale a quella di oggi; altrove: protocolli di altre tappe; ordinari: tutti gli altri contatti.
+export function splitContacts(arch, zonaOggi) {
+  const tappe = new Set((arch.giorni || []).map(g => g.zona_destinazione).filter(Boolean));
+  const out = { generali: [], locali: [], altrove: [], ordinari: [] };
+  for (const c of arch.contatti || []) {
+    if (!isProtocol(c)) out.ordinari.push(c);
+    else if (!c.zona || !tappe.has(c.zona)) out.generali.push(c);
+    else if (c.zona === zonaOggi) out.locali.push(c);
+    else out.altrove.push(c);
+  }
+  return out;
+}
+// Divide il testo di un protocollo in blocchi leggibili: { tipo: 'titolo'|'passo'|'testo', etichetta?, testo }.
+// Riconosce i passi numerati "1) …" e le intestazioni in maiuscolo seguite da due punti ("SE CI PERDIAMO: …").
+export function protocolBlocks(note) {
+  const righe = String(note || '')
+    .replace(/([.!?;:])\s+(?=[A-ZÀ-Ý][A-ZÀ-Ý' ]{3,}:)/g, '$1\n')
+    .replace(/\s+(?=\d{1,2}\)\s)/g, '\n')
+    .split(/\n+/).map(r => r.trim()).filter(Boolean);
+  const out = [];
+  for (const r of righe) {
+    let m = r.match(/^(\d{1,2})\)\s+([\s\S]+)$/);
+    if (m) { out.push({ tipo: 'passo', etichetta: m[1], testo: m[2] }); continue; }
+    m = r.match(/^([A-ZÀ-Ý][A-ZÀ-Ý' ]{3,}):\s*([\s\S]*)$/);
+    if (m) { out.push({ tipo: 'titolo', testo: m[1] }); if (m[2]) out.push({ tipo: 'testo', testo: m[2].charAt(0).toUpperCase() + m[2].slice(1) }); continue; }
+    out.push({ tipo: 'testo', testo: r });
+  }
+  // un periodo per riga: le istruzioni senza numeri non restano un blocco unico
+  return out.flatMap(b => b.tipo !== 'testo' ? [b] : b.testo.replace(/([.!?])\s+(?=[A-ZÀ-Ý])/g, '$1\n').split('\n').map(t => ({ tipo: 'testo', testo: t })));
+}
+// Frasi dell'archivio citate per identificativo nel testo (es. "frase P35"): diventano pulsanti nel protocollo.
+export function phrasesCited(arch, testo) {
+  const t = String(testo || '');
+  return (arch.frasi || []).filter(f => f.frase_id && new RegExp('(^|[^A-Za-z0-9_])' + String(f.frase_id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9_])').test(t));
+}

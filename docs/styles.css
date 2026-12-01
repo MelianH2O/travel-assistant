@@ -448,3 +448,20 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .task-cal-box { margin-top: 10px; border-top: 1px solid var(--line); }
 .cal-fatto { text-align: center; }
 .daynav .title .sub { font-size: .824rem; color: var(--muted); font-weight: 500; }
+
+/* 0.9.2 — protocolli in testa alla schermata Emergenze */
+.proto { background: var(--sos-soft); border: 1.5px solid var(--sos); border-radius: var(--radius); padding: 14px 16px 16px; margin-bottom: 14px; color: var(--text); }
+.proto-k { display: flex; align-items: center; gap: 6px; color: var(--sos); font-size: .765rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.proto-k .ico { width: 16px; height: 16px; flex: none; }
+.proto h3 { margin: 6px 0 10px; font-size: 1.176rem; line-height: 1.25; }
+.proto p { margin: 0 0 8px; font-size: 1rem; line-height: 1.45; }
+.proto > p:not(.proto-t) { padding-left: 12px; border-left: 3px solid var(--sos); }
+.proto .proto-t { margin: 14px 0 6px; color: var(--sos); font-size: .824rem; font-weight: 700; letter-spacing: .04em; }
+.proto-step { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.proto-step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--sos-fill); color: var(--on-fill); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.proto-step p { margin: 2px 0 0; }
+.proto-phrase { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--sos); border-radius: 12px; padding: 12px; margin-top: 4px; min-height: 56px; }
+.proto-phrase .zh { font-size: 1.176rem; }
+.proto-phrase .chev { color: var(--sos); }
+.proto .tools-row { margin-top: 10px; }
+.proto-altre .proto { margin-top: 4px; }
