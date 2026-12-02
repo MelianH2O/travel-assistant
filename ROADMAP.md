@@ -140,7 +140,7 @@ Contenuti del foglio e archivi reali restano in ambiente privato. La compatibili
 
 ## Guide del giorno
 
-Stato: **sviluppata nella 0.10.0, non pubblicata**. Schema 1.4 in `SCHEMA.md`.
+Stato: **pubblicata nella 0.10.0 (2 dicembre 2026)**. Schema 1.4 in `SCHEMA.md`.
 
 - Programma a card in tre varianti dal tipo di attività, guida interna, immagini in un pacchetto separato.
 - Fuori dal perimetro: mappa interattiva, entità `luoghi`, nuovi stati di prenotazione, immagini su servizi pubblici.
