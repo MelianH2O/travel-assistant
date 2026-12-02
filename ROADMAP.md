@@ -142,6 +142,8 @@ Contenuti del foglio e archivi reali restano in ambiente privato. La compatibili
 
 Stato: **pubblicata nella 0.10.0 (2 dicembre 2026)**. Schema 1.4 in `SCHEMA.md`.
 
+**Baseline e congelamento (2 dicembre 2026).** La 0.10.0 è la baseline di sviluppo. Da questa data si correggono solo i difetti emersi nel collaudo sui telefoni: prima si riproduce il difetto con la versione dell'app e l'archivio esatti, poi correzione mirata, suite completa, verifica su iPhone. Nessuna modifica a contratto dati, sincronizzazione e regole di unione. L'esportazione dal foglio resta in 1.3 finché i tre telefoni non hanno la 0.10.0 collaudata.
+
 - Programma a card in tre varianti dal tipo di attività, guida interna, immagini in un pacchetto separato.
 - Fuori dal perimetro: mappa interattiva, entità `luoghi`, nuovi stati di prenotazione, immagini su servizi pubblici.
 - Documenti: resta il sistema attuale (schede e collegamenti); l'apertura dei PDF dipende dai file salvati sul telefono.

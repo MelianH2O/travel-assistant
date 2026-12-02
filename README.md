@@ -1,42 +1,67 @@
 # Altrove — 0.10.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
-Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
+Il repository contiene **solo codice e dati dimostrativi**: hotel, indirizzi, telefoni, contatti, tassi, guide e illustrazioni sono inventati.
+
+## Stato
+
+- **0.10.0 pubblicata il 2 dicembre 2026**: è la baseline di sviluppo. Codice dell'app al commit `88e8ca0` di `main`; i commit successivi toccano solo la documentazione.
+- **Sviluppo congelato** da quella data: solo correzioni di difetti emersi nel collaudo sui telefoni. Nessuna modifica a contratto dati, sincronizzazione o regole di unione senza un difetto riprodotto.
+- **Collaudo sui dispositivi reali ancora da completare** (vedi "Che cosa è stato verificato e come").
+- Schema dell'archivio accettato: da `1.0` a `1.4` (`SCHEMA.md`). Decisioni di prodotto: `ROADMAP.md`. Test: `tests/README.md`.
+- Rami: `main` è l'unico ramo vivo. I rami delle versioni precedenti sono già contenuti in `main` e restano solo come storico.
 
 ## Cosa c'è nella cartella
 
 ```
 docs/   (pubblicata da GitHub Pages)
-  index.html, styles.css, manifest.webmanifest, sw.js
+  index.html, styles.css, manifest.webmanifest
+  sw.js          service worker: cache del guscio dell'app, aggiornamento con conferma
   js/app.js      interfaccia e flussi
-  js/model.js    validazione archivio, date nel fuso del viaggio, cambi, riepiloghi, CSV
-  js/db.js       persistenza locale (IndexedDB)
+  js/model.js    validazione dell'archivio, date nel fuso del viaggio, cambi, riepiloghi, regole di unione, CSV
+  js/db.js       persistenza locale (IndexedDB `travel-assistant`, versione 1)
+  js/media.js    immagini e mappe (IndexedDB separato `travel-assistant-media`)
+  js/sync.js     sincronizzazione familiare cifrata (Supabase)
   js/icons.js    icone lineari disegnate in codice
   icons/         icone della schermata Home
-  demo/
-    viaggio-demo.json           archivio dimostrativo (13 giorni dal 26/11 all'8/12/2026)
-    viaggio-demo-v2.json        stesso viaggio, "aggiornato": per il test di import senza perdita spese
-    test-json-rotto.json        JSON sintatticamente non valido
-    test-struttura-errata.json  JSON valido ma con hotel inesistente e data duplicata
+  demo/          archivio dimostrativo 1.4, pacchetto immagini dimostrativo, file per i test di importazione
+servizio/schema.sql              schema e regole di accesso del servizio di sincronizzazione
+tools/pacchetto-immagini.mjs     generatore del pacchetto immagini
+tools/verifica-pubblicazione.mjs controllo anti-dati-reali, eseguito a ogni push
+tests/                           suite automatica (`bash tests/run.sh`)
+SCHEMA.md, ROADMAP.md            contratto dati e decisioni di prodotto
 ```
 
-Nessuna libreria, nessun CDN, nessun font remoto, nessun account, nessuna chiamata a servizi AI.
-L'unica cosa che viaggia in rete è il codice dell'app al primo caricamento (e i controlli di aggiornamento quando c'è rete).
+Nessuna libreria, nessun CDN, nessun font remoto, nessuna chiamata a servizi AI.
+In rete viaggiano solo: il codice dell'app al primo caricamento e agli aggiornamenti, i tassi di cambio quando richiesti, i pacchetti cifrati della sincronizzazione familiare quando è attiva e si tocca "Aggiorna".
 
-## Architettura in una riga
+## Architettura in breve
 
-Google Sheets (fonte di verità) → `viaggio.json` (formato portabile) → importato **a mano** nella PWA → tutto resta sul telefono.
-Le spese vivono solo sul telefono finché non le esporti (backup JSON o CSV con le colonne della scheda SPESE).
+Google Sheets (fonte di verità, privato) → esportatore Apps Script nel foglio → `viaggio.json` (formato portabile, `SCHEMA.md`) → importato nell'app → tutto resta sul telefono.
 
-Il codice pubblicato online è generico e contiene solo la demo. **I dati personali non vengono mai pubblicati**: entrano nel telefono solo tramite il file che importi tu.
+- **Archivio del viaggio**: sola lettura nell'app, sostituito a ogni importazione; l'archivio precedente resta disponibile per tornare indietro.
+- **Dati d'uso** (spese, spunte dei bagagli, cose da fare, identità del telefono): vivono sul telefono, legati agli identificativi permanenti dell'archivio. Un nuovo archivio non li tocca.
+- **Immagini e mappe**: pacchetto a parte, database a parte, mai nei backup né nella sincronizzazione.
+- **Famiglia**: scambio manuale via file/AirDrop (0.7.0) e sincronizzazione con un tocco su Supabase (0.8.0), con pacchetti cifrati sul telefono. Le due strade restano entrambe.
+- **Aggiornamento dell'app**: il service worker scarica la nuova versione e chiede conferma; il database principale non cambia versione, quindi una versione precedente riapre gli stessi dati.
 
 ## Che cosa è stato verificato e come
 
-Collaudo automatico in Chromium con profilo iPhone 13 (non Safari: il test su iPhone resta indispensabile). 22 controlli su 22 superati:
-primo avvio online e messa in cache; riapertura a freddo offline; programma del giorno nel fuso Asia/Shanghai; giorno di trasferimento con check-out e check-in;
-modalità tassista; conversione offline; spesa offline e sua conservazione dopo chiusura; importo non valido rifiutato; import di un archivio aggiornato senza perdita delle spese;
-JSON rotto e JSON con errori strutturali rifiutati lasciando intatto l'archivio; ritorno all'archivio precedente; esportazione backup e CSV;
-ripristino del backup su un "telefono nuovo"; secondo ripristino senza duplicati; nessun errore JavaScript.
+**Superato (automatico).** Suite completa del 2 dicembre 2026 sul codice pubblicato: 13 gruppi, 784 controlli, nessun fallimento. Chromium con profilo iPhone, orologio fisso.
+Copre: modello e validazione degli archivi da 1.0 a 1.4; offline e riapertura; spese, cambi, backup, ripristino; importazioni non valide o malevole; Home; Preparazione; bagagli in due viste; scambio famiglia e regole di unione; sincronizzazione con servizio simulato; Emergenze; card, guide e pacchetti immagini; aggiornamento dalla 0.2.1 e dalla 0.9.1 con dati presenti, aggiornamento interrotto, vecchia finestra aperta, ritorno alla 0.9.1.
+
+**Verificato su iPhone reali nelle versioni precedenti** (conferme di chi usa l'app): funzionamento offline dall'icona, spese, backup, sincronizzazione familiare su due telefoni (0.8.0), bagagli in due viste (0.9.0).
+
+**Ancora da verificare sui dispositivi reali per la 0.10.0:**
+
+- aggiornamento dalla 0.9.1 dei tre telefoni con conservazione di spese, spunte e identità, e sincronizzazione familiare dopo l'aggiornamento su telefoni già collegati al servizio;
+- importazione del pacchetto immagini da File e via AirDrop, spazio occupato, ingrandimento delle mappe in Safari;
+- generatore del pacchetto con le fotografie reali (provato solo con illustrazioni dimostrative);
+- primo archivio reale in schema 1.4;
+- promemoria `.ics` in Calendario (avviso ad app chiusa, doppioni);
+- raggiungibilità del servizio di sincronizzazione dalla Cina.
+
+I test automatici non girano su Safari: il collaudo sul telefono resta necessario.
 
 ## Limiti iOS: verificato, probabile, da collaudare
 
@@ -59,12 +84,7 @@ Google (Fogli, Drive, Apps Script) e spesso GitHub sono bloccati o lenti in Cina
 Conseguenze di progetto: l'app non deve mai aver bisogno della rete dopo l'installazione (è così), l'ultimo export dal foglio va fatto **prima della partenza**,
 e gli aggiornamenti durante il viaggio sono "quando capita" (Macao, VPN, eSIM).
 
-## Due telefoni
-
-Ogni iPhone ha il suo archivio e le sue spese. Le spese hanno un identificativo unico e il nome del telefono:
-Il secondo telefono esporta un backup e lo manda con AirDrop; sul primo si fa "Ripristina da backup" e le spese si **uniscono** senza duplicati. Funziona già in questo MVP.
-
-## Collaudo su iPhone (dopo la pubblicazione)
+## Collaudo di base su iPhone (dati dimostrativi)
 
 1. Apri l'indirizzo in **Safari** → Condividi → **Aggiungi alla schermata Home**.
 2. Apri l'app **dall'icona** → "Carica dati dimostrativi". Aspetta 5 secondi e chiudi l'app dal multitasking.
@@ -82,11 +102,18 @@ Il secondo telefono esporta un backup e lo manda con AirDrop; sul primo si fa "R
 
 Annota per ogni punto: OK / KO / comportamento diverso.
 
-## Piano
+## Limiti noti della 0.10.0
 
-- **Fase 1 (questa):** MVP con demo, collaudo su iPhone.
-- **Fase 2:** Apps Script che genera `viaggio.json` dal foglio (con le validazioni già presenti nell'app), percorso Drive → File → Importa; aggiornamento tassi online con fonte e data; documenti PDF importati nella PWA e consultabili offline (da verificare su iOS) oppure aperti via Comandi Rapidi; foto ricevute.
-- **Fase 3:** sincronizzazione spese verso la scheda SPESE (upsert per `id_spesa`, eliminazioni comprese) oppure, più semplice, CSV da incollare; schema 1.1 con nomi di campo neutri (`nome_locale` invece di `nome_cinese`) per i viaggi futuri.
+- Le immagini non sono nei backup dell'app né nella sincronizzazione: il pacchetto va conservato a parte e reimportato su un telefono nuovo.
+- Attività di tipo hotel e schede degli hotel non sono collegate da un campo: l'app le associa solo quando i dati non lasciano dubbi (`SCHEMA.md`), altrimenti mostra entrambe. Nel giorno di solo arrivo o sola partenza, l'unica attività di tipo hotel è etichettata check-in o check-out.
+- Le coordinate non vengono convertite fra sistemi (WGS84, GCJ02, BD09) e non c'è una mappa interattiva.
+- I documenti PDF non sono dentro l'app: si aprono dai collegamenti o dai file salvati sul telefono.
+- Sincronizzazione solo su richiesta ("Aggiorna"), mai in background; nessuna revoca degli inviti né ruoli.
+- Una versione fino alla 0.9.2 rifiuta un archivio 1.4 e tiene quello che ha.
+
+## Dopo il viaggio
+
+Rimandati per decisione: più viaggi nella stessa app, entità "luoghi", nuovi stati di prenotazione, mappa interattiva, sincronizzazione automatica, immagini nella sincronizzazione, documenti consultabili dentro l'app, campo esplicito che lega un'attività al suo hotel. Dettagli in `ROADMAP.md`.
 
 ## Traduttore (0.2.0)
 
