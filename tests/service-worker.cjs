@@ -23,7 +23,7 @@ async function waitBanner(p) {
   // A: 0.2.1 -> 0.3.0 con dati
   deploy('v021');
   const dir = path.join(T, 'sw1'); fs.rmSync(dir, { recursive: true, force: true });
-  let c = await chromium.launchPersistentContext(dir, { ...dev });
+  let c = await chromium.launchPersistentContext(dir, { ...dev }); await L.fixClock(c);
   let p = c.pages()[0]; const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(URL); await p.click('[data-act="load-demo"]'); await p.waitForSelector('.eyebrow');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(500);
@@ -54,7 +54,7 @@ async function waitBanner(p) {
   check('B dopo il salvataggio l\'aggiornamento parte e la spesa c\'è', (await idb(p, 'spese')).some(s => s.descrizione === 'durante-update'));
   await c.close();
   // offline dopo aggiornamento
-  c = await chromium.launchPersistentContext(dir, { ...dev }); await c.setOffline(true); p = c.pages()[0];
+  c = await chromium.launchPersistentContext(dir, { ...dev }); await L.fixClock(c); await c.setOffline(true); p = c.pages()[0];
   await p.goto(URL + '#soldi/spese'); await p.waitForTimeout(800);
   const t = await p.textContent('#view');
   check('B riapertura offline dopo aggiornamento: spese presenti', t.includes('prima-update') && t.includes('durante-update'));
@@ -62,7 +62,7 @@ async function waitBanner(p) {
   // C: installazione fallita (file mancante), poi recupero
   deploy('v030'); fs.rmSync(path.join(SITE, 'icons/altrove-512.png'));
   const dir2 = path.join(T, 'sw2'); fs.rmSync(dir2, { recursive: true, force: true });
-  c = await chromium.launchPersistentContext(dir2, { ...dev }); p = c.pages()[0]; const errs2 = []; p.on('pageerror', e => errs2.push(e.message));
+  c = await chromium.launchPersistentContext(dir2, { ...dev }); await L.fixClock(c); p = c.pages()[0]; const errs2 = []; p.on('pageerror', e => errs2.push(e.message));
   await p.goto(URL); await p.waitForTimeout(2000);
   const st = await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? { active: !!r.active, installing: !!r.installing, waiting: !!r.waiting } : null; });
   check('C file mancante: service worker NON attivato (niente cache a metà)', !st || !st.active, JSON.stringify(st));
