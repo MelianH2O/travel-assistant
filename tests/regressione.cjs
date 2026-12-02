@@ -48,7 +48,8 @@ async function chooseFile(p, selector, file) {
   await shot(p, '03-tassista');
   await p.click('.overlay .tools [data-act="close-overlay"]');
   await p.goto(URL + '#programma/2026-11-30'); await p.waitForTimeout(300);
-  check('Offline: giorno di trasferimento mostra solo l\'hotel di arrivo (check-in), non il check-out', !(await p.textContent('#prog-hotel')).includes('Check-out') && (await p.textContent('#prog-hotel')).includes('Check-in') && (await p.textContent('#prog-hotel')).includes('Hotel Esempio Porto'));
+  // 0.10.0: nel giorno di trasferimento gli hotel compaiono una volta sola, nelle card di check-out e check-in
+  check('Offline: giorno di trasferimento con check-out e check-in collegati ai due hotel, senza scheda ripetuta in fondo', await p.locator('.acard[data-ruolo="checkout"][data-hotel="D1"]').count() === 1 && await p.locator('.acard[data-ruolo="checkin"][data-hotel="D2"] a[href="#hotel/D2"]').count() >= 1 && (await p.textContent('.acard[data-ruolo="checkin"]')).includes('Hotel Esempio Porto') && await p.locator('#prog-hotel').count() === 0);
   await shot(p, '04-programma-trasferimento');
   await p.goto(URL + '#soldi/converti'); await p.waitForSelector('#conv-amt');
   await p.click('[data-act="conv-from"][data-cur="CNY"]'); await p.fill('#conv-amt', '80');
