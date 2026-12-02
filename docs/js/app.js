@@ -663,13 +663,17 @@ function azioniDi(a, x, { spesa = false, hl = null } = {}) {
     actionButton('biglietti', 'Biglietti', 'ticket', x.biglietti, a.attivita_id, 'doc'),
     actionButton('documenti', 'Documenti', 'file', x.documenti, a.attivita_id, 'doc'),
     actionButton('siti', 'Sito', 'globe', x.siti, a.attivita_id),
-    hl ? `<a class="mini" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}">${icon('bed')}<span>Scheda hotel</span></a>` : '',
+    ...(hl ? M.linksFor(S.arch, 'hotel', hl.hotel.hotel_id).filter(l => !x.tutti.includes(l.url)).map(l => linkButton(l, DOC_HOTEL.includes(l.tipo) ? 'doc' : '')) : []),
+    hl ? `<a class="mini" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}" aria-label="Scheda dell'hotel">${icon('bed')}<span>Hotel</span></a>` : '',
     a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>`
       : hl && hl.hotel.indirizzo_cinese ? `<button class="mini" data-act="taxi" data-id="${esc(hl.hotel.hotel_id)}">${icon('car')}<span>Tassista</span></button>` : '',
     ...x.altri.map(l => linkButton(l)),
     spesa ? spesaLink(a) : '',
   ].filter(Boolean);
 }
+const DOC_HOTEL = ['voucher', 'prenotazione', 'checkin', 'biglietto'];
+// Titolo di un'attività d'albergo che ripete soltanto "check-in/check-out" e il nome dell'hotel: non va scritto due volte.
+const soloNomeHotel = (titolo, h) => !String(titolo || '').toLowerCase().split(String(h.nome || '').toLowerCase()).join(' ').replace(/check[\s-]?(in|out)|hotel|albergo/g, ' ').replace(/[\s\p{P}]+/gu, '');
 const colonne = n => (n <= 4 ? n : n <= 6 ? 3 : 4);
 // hl: l'hotel a cui l'attività si riferisce con certezza (M.hotelLinks), oppure niente.
 function activityCard(a, attuale, hl = null) {
@@ -691,7 +695,6 @@ function activityCard(a, attuale, hl = null) {
   const luogo = a.localita || x.indirizzo && a.indirizzo || '';
   const locale = a.indirizzo_locale || '';
   const righe = [
-    hl && !a.localita && !a.indirizzo_locale && !a.nome_locale ? `<a class="ainfo-r ainfo-hotel" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}">${icon('bed')}<div class="grow"><b>${esc(hl.hotel.nome)}</b>${hl.hotel.nome_cinese ? `<div class="zh">${esc(hl.hotel.nome_cinese)}</div>` : ''}${hl.hotel.citta ? `<div class="sub">${esc(hl.hotel.citta)}</div>` : ''}</div><span class="chev">${icon('right')}</span></a>` : '',
     luogo || locale || a.nome_locale ? `<div class="ainfo-r">${icon('pin')}<div class="grow">${luogo ? `<b>${esc(luogo)}</b>` : ''}${a.nome_locale ? `<div class="zh">${esc(a.nome_locale)}</div>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : a.indirizzo && a.indirizzo !== luogo ? `<div class="sub">${esc(a.indirizzo)}</div>` : ''}${locale && !M.addressVerified(a) ? `<div class="addr-warn">${icon('alert')} Indirizzo da verificare</div>` : ''}</div>${x.indirizzo ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(x.indirizzo)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div>` : '',
     a.indicazioni ? `<div class="ainfo-r">${icon('route')}<p class="grow pre">${nl(a.indicazioni)}</p></div>` : '',
     a.info_pratiche ? `<div class="ainfo-r">${icon('info')}<p class="grow pre">${nl(a.info_pratiche)}</p></div>` : '',
@@ -707,7 +710,9 @@ function activityCard(a, attuale, hl = null) {
       <div class="acard-main">
         ${cat || attuale ? `<div class="acard-cat">${v !== 'log' && !conImg && cat ? icon(ICONA_CARD[a.tipo] || 'calendar') : ''}<span>${esc(cat)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}</div>` : ''}
         ${ora ? `<div class="acard-time">${esc(ora)}</div>` : ''}
-        <h3>${esc(a.titolo)}</h3>
+        ${hl ? `<h3>${esc(hl.hotel.nome)}</h3>
+        ${hl.hotel.nome_cinese || hl.hotel.citta ? `<p class="acard-hotel">${hl.hotel.nome_cinese ? `<span class="zh" lang="zh-Hans">${esc(hl.hotel.nome_cinese)}</span>` : ''}${hl.hotel.nome_cinese && hl.hotel.citta ? ' · ' : ''}${esc(hl.hotel.citta || '')}</p>` : ''}
+        ${soloNomeHotel(a.titolo, hl.hotel) ? '' : `<p class="acard-d acard-tit">${esc(a.titolo)}</p>`}` : `<h3>${esc(a.titolo)}</h3>`}
         ${a.descrizione ? `<p class="acard-d">${esc(a.descrizione)}</p>` : ''}
         ${statoRiga(a.stato_prenotazione)}
       </div>
@@ -785,7 +790,7 @@ function viewGuida(id, attId) {
   ${intro ? `<div class="gintro">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
   ${att && att.avvertenze ? `<p class="gwarn">${icon('alert')}<span class="pre">${nl(att.avvertenze)}</span></p>` : ''}
   ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
-  ${locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<div class="sub">Coordinate: ${esc(coord)}${sist ? ` · sistema ${esc(sist)}` : ' · sistema non indicato'}</div>` : ''}</div>
+  ${locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<details class="gcoord" data-group="${esc(k('_coord'))}"${S.gruppiAperti?.[k('_coord')] ? ' open' : ''}><summary><span>Coordinate</span>${icon('right')}</summary><div class="sub">${esc(coord)}<br>${sist ? `Sistema cartografico: ${esc(sist)}` : 'Sistema cartografico non indicato'}</div></details>` : ''}</div>
     ${locale || latino ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(locale || latino)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div></div>` : ''}
   ${sez.length ? foldTools() : ''}
   ${sez.map(z => gFold(k(z.sezione_id), ICONA_SEZIONE[z.tipo] || 'book', z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere', corpo(z), ` data-tipo="${esc(z.tipo)}"`)).join('')}

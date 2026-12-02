@@ -478,26 +478,39 @@ export function hotelsForDay(arch, giorno) {
 }
 
 // 0.10.0: a quale hotel si riferisce un'attività di tipo "hotel" del giorno, e in che ruolo.
-// Solo quando i dati non lasciano dubbi; i titoli non vengono mai letti.
+// Solo quando i dati non lasciano dubbi; i titoli non vengono mai letti. Nel dubbio non si associa nulla
+// e chi disegna la giornata conserva entrambe le informazioni (card generica + righe degli hotel).
+//  - se nello stesso giorno più hotel hanno il check-in, o più hotel il check-out: nessuna associazione;
+//  - se l'attività porta un nome o un indirizzo locale diverso da quello dell'hotel: nessuna associazione;
 //  - giorno con un solo evento d'albergo (solo arrivo o solo partenza) e una sola attività "hotel": è quella;
 //  - giorno di cambio d'albergo con esattamente due attività "hotel", entrambe con orario e in orari diversi:
-//    la prima è il check-out dell'hotel di partenza, la seconda il check-in di quello di destinazione;
-//  - se l'attività porta un nome o un indirizzo locale diverso da quello dell'hotel, nessuna associazione.
-// In ogni altro caso non si associa nulla e chi disegna la giornata conserva entrambe le informazioni.
+//    la prima è il check-out dell'hotel di partenza, la seconda il check-in di quello di destinazione, ma solo se
+//    fra le due c'è un viaggio (volo, treno o traghetto con orario) oppure entrambe portano il nome o l'indirizzo
+//    locale del proprio hotel: due attività nello stesso albergo (check-out e ritiro bagagli) non vengono scambiate;
+//  - quando il giorno ha viaggi con orario, il check-out deve precederli tutti e il check-in seguirli tutti.
 export function hotelLinks(arch, giorno) {
   const { partenza, destinazione } = hotelsForDay(arch, giorno);
   const diversi = !!(partenza && destinazione && partenza.hotel_id !== destinazione.hotel_id);
   const P = partenza && (!destinazione || diversi) && partenza.check_out_data === giorno.data ? partenza : null;
   const A = destinazione && (!partenza || diversi) && destinazione.check_in_data === giorno.data ? destinazione : null;
-  const H = activitiesForDay(arch, giorno.data).filter(a => a.tipo === 'hotel');
-  const stesso = (x, y) => !x || !y || x.trim() === y.trim();
+  const delGiorno = activitiesForDay(arch, giorno.data);
+  const H = delGiorno.filter(a => a.tipo === 'hotel');
+  const V = delGiorno.filter(a => ['volo', 'treno', 'traghetto'].includes(a.tipo) && a.ora_inizio).map(a => a.ora_inizio).sort();
+  const univoco = (arch.hotel || []).filter(h => h.check_in_data === giorno.data).length <= 1 && (arch.hotel || []).filter(h => h.check_out_data === giorno.data).length <= 1;
+  const uguale = (x, y) => !!str(x) && str(x) === str(y);
+  const stesso = (x, y) => !str(x) || !str(y) || str(x) === str(y);
   const compatibile = (a, h) => stesso(a.nome_locale, h.nome_cinese) && stesso(a.indirizzo_locale, h.indirizzo_cinese);
+  const dichiarato = (a, h) => uguale(a.nome_locale, h.nome_cinese) || uguale(a.indirizzo_locale, h.indirizzo_cinese);
+  const prima = a => !V.length || (!!a.ora_inizio && a.ora_inizio < V[0]);
+  const dopo = a => !V.length || (!!a.ora_inizio && a.ora_inizio > V[V.length - 1]);
   const per = {};
-  if (P && A) {
-    if (H.length === 2 && H[0].ora_inizio && H[1].ora_inizio && H[0].ora_inizio < H[1].ora_inizio && compatibile(H[0], P) && compatibile(H[1], A)) {
+  if (!univoco) { /* più alberghi nello stesso giorno: non si sceglie */ }
+  else if (P && A) {
+    if (H.length === 2 && H[0].ora_inizio && H[1].ora_inizio && H[0].ora_inizio < H[1].ora_inizio && compatibile(H[0], P) && compatibile(H[1], A)
+      && (V.length ? prima(H[0]) && dopo(H[1]) : dichiarato(H[0], P) && dichiarato(H[1], A))) {
       per[H[0].attivita_id] = { hotel: P, ruolo: 'checkout' }; per[H[1].attivita_id] = { hotel: A, ruolo: 'checkin' };
     }
-  } else if ((P || A) && H.length === 1 && compatibile(H[0], P || A)) per[H[0].attivita_id] = { hotel: P || A, ruolo: P ? 'checkout' : 'checkin' };
+  } else if ((P || A) && H.length === 1 && compatibile(H[0], P || A) && (P ? prima(H[0]) : dopo(H[0]))) per[H[0].attivita_id] = { hotel: P || A, ruolo: P ? 'checkout' : 'checkin' };
   const collegati = new Set(Object.values(per).map(x => x.hotel.hotel_id));
   return { per, partenza: P, arrivo: A, notte: destinazione, collegati, incerte: H.some(a => !per[a.attivita_id]) };
 }
@@ -1298,6 +1311,7 @@ export function activityActions(arch, a) {
     nonApribili: docs.filter(x => !x.l).map(x => x.d),
     siti: tutti.filter(l => l.tipo === 'sito'),
     altri: tutti.filter(l => !['mappa', 'sito', ...TIPI_BIGLIETTO].includes(l.tipo)),
+    tutti: tutti.map(l => l.url),
     indirizzo: a.indirizzo_locale || a.indirizzo || (g && (g.indirizzo_locale || g.indirizzo)) || '',
   };
 }

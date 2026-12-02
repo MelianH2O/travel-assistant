@@ -433,6 +433,16 @@
             "descrizione": ""
         },
         {
+            "collegamento_id": "L60",
+            "riferimento_tipo": "hotel",
+            "riferimento_id": "D2",
+            "etichetta": "Voucher",
+            "tipo": "voucher",
+            "url": "https://example.org/",
+            "richiede_rete": true,
+            "descrizione": "Voucher dimostrativo"
+        },
+        {
             "collegamento_id": "L14",
             "riferimento_tipo": "documento",
             "riferimento_id": "DOC2",

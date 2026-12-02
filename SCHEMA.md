@@ -324,6 +324,11 @@ Attività di tipo `hotel` e schede degli hotel: l'archivio non le collega con un
 - giorno con un solo evento d'albergo (solo arrivo o solo partenza) e una sola attività `hotel`;
 - giorno di cambio d'albergo con esattamente due attività `hotel`, entrambe con `ora_inizio` e in orari diversi: la prima è il check-out, la seconda il check-in;
 - mai se `nome_locale` o `indirizzo_locale` dell'attività sono diversi da quelli della scheda.
+- nel giorno di cambio, solo se fra le due attività c'è un viaggio con orario (`volo`, `treno`, `traghetto`) oppure entrambe portano `nome_locale` o `indirizzo_locale` uguale a quello del proprio hotel: due attività nello stesso albergo non vengono scambiate per check-out e check-in;
+- se il giorno ha viaggi con orario, il check-out deve precederli tutti e il check-in seguirli tutti;
+- mai se nello stesso giorno più hotel hanno il check-in, o più hotel il check-out.
+
+Sulla card associata compaiono anche i collegamenti della scheda hotel (`riferimento_tipo: hotel`), per esempio il voucher.
 
 Negli altri casi la giornata mostra sia l'attività sia gli hotel.
 

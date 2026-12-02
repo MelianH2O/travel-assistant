@@ -106,6 +106,19 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
     check('Hotel: nome locale diverso da quello della scheda → nessuna associazione', Object.keys(contrasto.per).length === 0 && contrasto.incerte);
     const arrivo = (() => { const d = demo(); d.attivita.push({ ...d.attivita.find(y => y.attivita_id === 'A21'), attivita_id: 'AX', data: '2026-11-27', ora_inizio: '16:00', titolo: 'Arrivo' }); const v = M.validateArchive(d).archivio; return M.hotelLinks(v, v.giorni.find(x => x.data === '2026-11-27')); })();
     check('Hotel: giorno di solo arrivo con una attività "hotel" → check-in di quell\'hotel', arrivo.per.AX?.ruolo === 'checkin' && arrivo.per.AX.hotel.hotel_id === 'D1');
+    const nessuna = l => Object.keys(l.per).length === 0 && l.incerte;
+    const stessoAlbergo = varia(d => { const x = d.attivita.find(y => y.attivita_id === 'A21'); x.ora_inizio = '10:30'; x.titolo = 'Ritiro bagagli in hotel'; });
+    check('Hotel ambiguo: due attività "hotel" entrambe prima del treno (stesso albergo) → nessuna associazione', nessuna(stessoAlbergo));
+    const senzaViaggio = varia(d => { d.attivita = d.attivita.filter(x => x.attivita_id !== 'A10'); });
+    check('Hotel ambiguo: cambio di albergo senza un viaggio con orario fra le due attività → nessuna associazione', nessuna(senzaViaggio));
+    const dichiarati = varia(d => { d.attivita = d.attivita.filter(x => x.attivita_id !== 'A10'); d.attivita.find(y => y.attivita_id === 'A09').nome_locale = d.hotel[0].nome_cinese; d.attivita.find(y => y.attivita_id === 'A21').nome_locale = d.hotel[1].nome_cinese; });
+    check('Hotel: senza viaggio, ma con il nome locale del proprio hotel su entrambe → associazione', dichiarati.per.A09?.hotel.hotel_id === 'D1' && dichiarati.per.A21?.hotel.hotel_id === 'D2');
+    const dueArrivi = varia(d => { d.hotel.push({ ...d.hotel[1], hotel_id: 'DX', nome: 'Secondo albergo di prova' }); });
+    check('Hotel ambiguo: due alberghi con check-in lo stesso giorno → nessuna associazione', nessuna(dueArrivi));
+    const scambiati = varia(d => { d.attivita.find(y => y.attivita_id === 'A09').ora_inizio = '14:00'; d.attivita.find(y => y.attivita_id === 'A09').ora_fine = ''; d.attivita.find(y => y.attivita_id === 'A21').ora_inizio = '09:00'; });
+    check('Hotel ambiguo: orari che non rispettano il viaggio (attività dopo il treno e prima del treno invertite) → i ruoli seguono gli orari, mai i titoli', scambiati.per.A21?.ruolo === 'checkout' && scambiati.per.A09?.ruolo === 'checkin');
+    const primaDelVolo = (() => { const d = demo(); d.attivita.push({ ...d.attivita.find(y => y.attivita_id === 'A21'), attivita_id: 'AX', data: '2026-11-27', ora_inizio: '09:00' }, { ...d.attivita.find(y => y.attivita_id === 'A10'), attivita_id: 'AV', data: '2026-11-27', ora_inizio: '11:00', tipo: 'volo' }); const v = M.validateArchive(d).archivio; return M.hotelLinks(v, v.giorni.find(x => x.data === '2026-11-27')); })();
+    check('Hotel ambiguo: giorno di arrivo con attività "hotel" prima del volo → nessuna associazione', nessuna(primaDelVolo));
     const soggiorno = M.hotelLinks(A, A.giorni.find(x => x.data === '2026-11-28'));
     check('Hotel: giorno di soggiorno → nessuna associazione, hotel della notte indicato', Object.keys(soggiorno.per).length === 0 && soggiorno.notte?.hotel_id === 'D1' && !soggiorno.partenza && !soggiorno.arrivo);
     check('Tragitto del giorno: solo se le città delle due schede hotel esistono e sono diverse', JSON.stringify(M.dayRoute(A, g30)) === '{"da":"Guangzhou","a":"Macao"}' && M.dayRoute(A, A.giorni.find(x => x.data === '2026-11-28')) === null && (() => { const d = demo(); d.hotel[1].citta = ''; const v = M.validateArchive(d).archivio; return M.dayRoute(v, v.giorni.find(x => x.data === '2026-11-30')) === null; })());
@@ -155,6 +168,12 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await p.click('.aleg[data-att="A11"] > summary'); await p.waitForTimeout(150);
   check('Trasferimento semplice: toccandolo si aprono descrizione e Spesa', await p.locator('.aleg[data-att="A11"][open] a[href="#spesa/nuova/A11"]').isVisible() && (await p.textContent('.aleg[data-att="A11"] .aleg-b')).includes('Passaporti'));
   check('Giorno di cambio hotel: check-out e check-in sono le card dei due hotel, con accesso alla scheda', await p.locator('.acard[data-att="A09"][data-ruolo="checkout"][data-hotel="D1"] a[href="#hotel/D1"]').count() >= 1 && await p.locator('.acard[data-att="A21"][data-ruolo="checkin"][data-hotel="D2"] a[href="#hotel/D2"]').count() >= 1 && (await p.textContent('.acard[data-att="A09"] .acard-cat')).includes('Check-out') && await p.locator('#prog-hotel').count() === 0);
+  { const c = p.locator('.acard[data-att="A21"]');
+    check('Card di check-in: nome dell\'hotel scritto una sola volta, con nome locale e città nello stesso blocco', (await c.textContent()).split('Hotel Esempio Porto').length === 2 && (await c.locator('.acard-hotel').textContent()).includes('Macao') && (await c.locator('.acard-hotel .zh').count()) === 1);
+    check('Card di check-in e check-out: un solo accesso alla scheda hotel', await c.locator('a[href="#hotel/D2"]').count() === 1 && await p.locator('.acard[data-att="A09"] a[href="#hotel/D1"]').count() === 1);
+    check('Card di check-in: il voucher dell\'hotel si apre direttamente dalla card', await c.locator('.acard-acts a.mini.doc[href="https://example.org/"]').count() === 1 && (await c.locator('.acard-acts a.mini.doc').textContent()).includes('Voucher'));
+    check('Card di check-in: Tassista e Spesa conservati', await c.locator('[data-act="taxi"][data-id="D2"]').count() === 1 && await c.locator('.mini.spesa').count() === 1);
+  }
   check('Giorno di cambio hotel: intestazione con origine e destinazione prese dalle schede degli hotel', (await p.textContent('.daynav .title')).replace(/\s+/g, ' ').includes('Guangzhou → Macao'));
   check('Riepiloghi della giornata in tendine chiuse: documenti, spostamenti, note, testo originale', (await p.$$eval('.prog-rie > details', e => e.map(x => x.dataset.group + ':' + x.open))).join() === 'prog:doc:false,prog:spo:false,prog:note:false,prog-testo:false');
   await p.click('details[data-group="prog:doc"] > summary'); await p.waitForTimeout(150);
@@ -184,6 +203,9 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Guida: nome locale, giorno e orario dell\'attività', (await p.textContent('.ghead')).includes('示例老街') && (await p.textContent('.ghead')).includes('09:30'));
   check('Guida: galleria con più immagini, tutte caricate', (await immaginiCaricate(p, '.gmedia.multi')).length >= 2 && (await immaginiCaricate(p, '#view')).every(Boolean));
   check('Guida: indirizzo copiabile sempre visibile, fonti in fondo', await p.locator('.gaddr-box [data-act="copy-addr"]').isVisible() && await p.locator('details.gfonti').count() === 1 && (await p.textContent('#view')).includes('Fonti'));
+  check('Guida: coordinate e sistema cartografico in un dettaglio chiuso, indirizzo e copia sempre visibili', await p.locator('.gaddr-box details.gcoord:not([open])').count() === 1 && !(await p.locator('.gaddr-box details.gcoord > div').isVisible()) && (await p.locator('.gaddr-box details.gcoord > div').textContent()).includes('Sistema cartografico') && await p.locator('.gaddr-box .ainfo-addr').isVisible());
+  await p.locator('.gaddr-box details.gcoord > summary').click(); await p.waitForTimeout(150);
+  check('Guida: il dettaglio delle coordinate si apre', await p.locator('.gaddr-box details.gcoord > div').isVisible());
   check('Guida: niente esce dallo schermo', !(await fuoriSchermo(p)));
   await p.click('.subhead .sh-back'); await p.waitForSelector('.acards'); await p.waitForTimeout(250);
   check('Guida: Indietro torna allo stesso giorno e alla stessa posizione', (await p.evaluate(() => location.hash)) === '#programma/2026-11-28' && Math.abs(await p.evaluate(() => document.getElementById('view').scrollTop) - 260) < 4);

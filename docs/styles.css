@@ -584,8 +584,12 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .prog-rie { margin: 14px 0 12px; }
 #prog-hotel { margin-top: 2px; }
 .rotta-f { color: var(--org); font-weight: 600; }
-.ainfo-hotel { color: inherit; text-decoration: none; align-items: center; }
-.ainfo-hotel .chev { color: var(--muted); display: flex; } .ainfo-hotel .chev .ico { width: 18px; height: 18px; }
+.acard-hotel { margin: 0 0 5px; font-size: .941rem; line-height: 1.35; color: var(--muted); }
+.acard-tit { color: inherit; }
+.gcoord { margin-top: 2px; }
+.gcoord > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--muted); font-size: .882rem; }
+.gcoord > summary::-webkit-details-marker { display: none; }
+.gcoord > summary .ico { width: 16px; height: 16px; transition: transform .15s; } .gcoord[open] > summary .ico { transform: rotate(90deg); }
 
 /* Riquadro immagine: la grafica di riserva sta sotto, l'immagine (se c'è) la copre. */
 .mbox { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--org-soft); color: var(--org); overflow: hidden; }
