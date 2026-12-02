@@ -14,15 +14,17 @@ node tools/verifica-pubblicazione.mjs || exit 1
 echo "== modello"; node tests/modello.mjs || FAIL_M=1
 
 python3 -m http.server "${TA_PORT:-8766}" --directory "$REPO/docs" >/dev/null 2>&1 & S1=$!
-rm -rf "$TA_WORK/v021" "$TA_WORK/v030" "$TA_WORK/site"; mkdir -p "$TA_WORK/site"
+rm -rf "$TA_WORK/v021" "$TA_WORK/v030" "$TA_WORK/site" "$TA_WORK/docs"; mkdir -p "$TA_WORK/site"
 git archive "$BASE_REF" docs | tar -x -C "$TA_WORK" && mv "$TA_WORK/docs" "$TA_WORK/v021"
 cp -r "$REPO/docs" "$TA_WORK/v030"
+# 0.9.1, ultima versione pubblicata: base del test di aggiornamento alla 0.10.0
+rm -rf "$TA_WORK/v091"; git archive "${TA_PUB_REF:-4d2f15c}" docs | tar -x -C "$TA_WORK" && mv "$TA_WORK/docs" "$TA_WORK/v091"
 python3 -m http.server "${TA_SW_PORT:-8767}" --directory "$TA_WORK/site" >/dev/null 2>&1 & S2=$!
 trap 'kill $S1 $S2 2>/dev/null' EXIT
 sleep 1
 
 FAIL=${FAIL_M:-0}
-for t in regressione sicurezza ux preparazione novanta revisione famiglia sincronizzazione sos service-worker; do
+for t in regressione sicurezza ux preparazione novanta revisione famiglia sincronizzazione sos guide service-worker aggiornamento; do
   echo "== $t"
   timeout 300 node "tests/$t.cjs" || FAIL=1
 done

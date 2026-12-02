@@ -299,6 +299,68 @@ Le spunte restano tutte in `preparazione_utente[id_viaggio].bagagli`: la chiave 
 Campo facoltativo: `ufficiale` (termine fissato da un fornitore) o `interno` (promemoria organizzativo). Un valore diverso viene ignorato con un avviso.
 `stato_verifica` riguarda la data e l'ora della scadenza controllate sulla fonte, non lo stato della cosa da fare collegata: l'app scrive "data verificata" / "data da verificare".
 
+## 1.4 — Guide del giorno (implementata nella 0.10.0)
+
+Tutto facoltativo: un archivio 1.4 senza queste parti si comporta come un 1.3.
+
+### Attività: campi nuovi (`APP_ATTIVITA` → `attivita[]`)
+
+| Campo | Contenuto |
+|---|---|
+| `immagine` | `media_id` della foto della card |
+| `guida_id` | guida interna collegata |
+| `indicazioni` | come arrivare, testo breve |
+| `info_pratiche` | da sapere sul posto |
+| `avvertenze` | in evidenza sulla card |
+| `indirizzo` | indirizzo in caratteri latini |
+| `coordinate`, `sistema_coordinate` | `lat, lon` e `WGS84`, `GCJ02` o `BD09` |
+
+La card del Programma ha tre varianti decise da `tipo`, senza campi dedicati: esperienza (`attrazione`, `escursione`, `evento`), compatta (`ristorante`, `libero`, `altro`), logistica (`volo`, `treno`, `traghetto`, `hotel`, `trasferimento`).
+Un `trasferimento` senza indirizzo, documenti, collegamenti, immagine e note diventa una riga compatta fra le attività.
+Senza `immagine` la card non riserva spazio; con un'immagine non ancora importata mostra un segnaposto.
+
+### Guide (`APP_GUIDE` → `guide[]`)
+
+`guida_id` (obbligatorio, unico), `titolo` (obbligatorio), `immagine`, `nome_locale`, `indirizzo`, `indirizzo_locale`, `stato_indirizzo`, `coordinate`, `sistema_coordinate`, `fonti`, `verificato_il`.
+
+### Sezioni (`APP_GUIDE_SEZIONI` → `guide_sezioni[]`)
+
+`sezione_id` (obbligatorio, unico), `guida_id` (obbligatorio, esistente), `ordine` (numero), `tipo`, `titolo`, `testo`, `media` (elenco di `media_id` separati da virgola).
+Tipi: `descrizione`, `perche`, `storia`, `cosa_osservare`, `curiosita`, `cosa_fare`, `consigli`, `orari`, `biglietti`, `come_arrivare`, `mappa`, `galleria`, `altro`.
+Le sezioni compaiono nell'ordine di `ordine`; a parità, nell'ordine delle righe.
+
+### Immagini (`APP_MEDIA` → `media[]`)
+
+`media_id` (obbligatorio, unico, permanente), `tipo` (`foto` o `mappa`), `file`, `didascalia`, `testo_alternativo`, `fonte`, `attribuzione`.
+L'archivio contiene solo l'elenco. I file arrivano con il **pacchetto immagini**.
+
+### Collegamenti
+
+`riferimento_tipo` ammette anche `guida`. Mappe, biglietti, documenti e siti di un'attività si aprono dalla card: una sola risorsa si apre direttamente, più risorse aprono un elenco.
+
+### Errori e avvisi
+
+Errori (archivio rifiutato, quello presente resta): identificativo mancante, duplicato o non valido in `guide`, `guide_sezioni`, `media`; sezione di una guida inesistente; `ordine` non numerico.
+Avvisi: riferimenti a guida, immagine o documento inesistenti; coordinate non valide; tipo sconosciuto; sezione vuota.
+
+## Pacchetto immagini (0.10.0, `versione_pacchetto: 1`)
+
+File separato dall'archivio, creato da `tools/pacchetto-immagini.mjs`, importato da Archivio e backup.
+
+```json
+{ "tipo": "immagini", "app": "travel-assistant", "versione_pacchetto": 1,
+  "id_viaggio": "…", "revisione": "AAAAMMGG-HHMMSS", "creato_il": "…", "completo": true,
+  "manifesto": [{ "media_id": "M01", "sha256": "…" }],
+  "immagini": [{ "media_id": "M01", "sha256": "…", "mime": "image/jpeg", "larghezza": 1280, "altezza": 853, "byte": 142311 }],
+  "dati": { "<sha256>": "<base64>" } }
+```
+
+- Le immagini stanno in un database del telefono a parte (`travel-assistant-media`), con chiavi che cominciano dal viaggio. Il database principale (`travel-assistant`, versione 1) non cambia.
+- Prima di scrivere, l'app verifica viaggio, versione, impronta SHA-256 e contenuto reale di ogni immagine; poi scrive in un'unica transazione. Un pacchetto non valido non modifica nulla.
+- Un'immagine già presente è sostituita solo da una revisione più recente. Nessuna rimozione automatica.
+- Le immagini non entrano nell'archivio, nei backup, nel pacchetto della famiglia né nella sincronizzazione.
+- Nel repository sono ammesse solo le illustrazioni inventate della demo (`tools/demo-immagini/`, `docs/demo/immagini-demo.json`).
+
 ## Backup: dati dell'utente e duplicati
 
 | Dato | Chiave | Regola di unione al ripristino |
@@ -363,3 +425,5 @@ Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `
 - **App 0.9.0**: accetta anche `1.3`. Le versioni fino alla 0.8.0 rifiutano un archivio 1.3: l'esportazione passa a `1.3` solo dopo che tutti i telefoni hanno la 0.9.0. Fino ad allora resta `1.2`, senza `contenitori` e `bagagli_ripartizione`.
 - In un archivio 1.2 la 0.5.0 segnala con un avviso, senza rifiutare: `approfondimenti` e `ristoranti` presenti (mostrati in una versione successiva), `fuso` per attività diverso da quello del viaggio (orari mostrati come scritti).
 - Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.
+- **App 0.10.0**: accetta anche `1.4`. Le versioni fino alla 0.9.2 rifiutano un archivio 1.4 e tengono quello presente: l'esportazione passa a `1.4` solo dopo che tutti i telefoni hanno la 0.10.0. La 0.10.0 legge gli archivi da 1.0 a 1.3 senza differenze rispetto a prima, card del Programma a parte.
+- Ritorno alla versione precedente: il database principale non cambia versione, quindi il codice della 0.9.x riapre gli stessi dati. Verificato in `tests/aggiornamento.cjs` anche con un archivio 1.4 già importato.

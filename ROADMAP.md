@@ -138,6 +138,14 @@ Contenuti del foglio e archivi reali restano in ambiente privato. La compatibili
 - Dopo la pubblicazione controllata: collaudo della 0.6.0 su iPhone reale. La fase E parte solo dopo l'accettazione.
 - Le due esigenze qui sotto sono interventi successivi. Non entrano nella 0.6.0.
 
+## Guide del giorno
+
+Stato: **sviluppata nella 0.10.0, non pubblicata**. Schema 1.4 in `SCHEMA.md`.
+
+- Programma a card in tre varianti dal tipo di attività, guida interna, immagini in un pacchetto separato.
+- Fuori dal perimetro: mappa interattiva, entità `luoghi`, nuovi stati di prenotazione, immagini su servizi pubblici.
+- Documenti: resta il sistema attuale (schede e collegamenti); l'apertura dei PDF dipende dai file salvati sul telefono.
+
 ## Bagagli in due viste
 
 Stato: **pubblicata con la 0.9.0 il 30/11/2026**, con lo schema 1.3 descritto in `SCHEMA.md`.

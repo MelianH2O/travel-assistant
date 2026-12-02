@@ -1,4 +1,4 @@
-# Altrove — 0.9.2
+# Altrove — 0.10.0
 
 Applicazione web installabile (PWA) per iPhone, offline-first, senza dipendenze esterne.
 Questa versione contiene **solo dati dimostrativi**: hotel, indirizzi, telefoni, contatti e tassi sono inventati.
@@ -117,6 +117,18 @@ Lo script non modifica il foglio. Legge i valori come appaiono (date AAAA-MM-GG,
 La sezione `CONFIG` in cima è l'unica parte specifica di ogni viaggio: in questo repository è volutamente generica.
 
 Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio aggiornato › Sfoglia › Google Drive › viaggio.json** (serve l'app Google Drive attiva come posizione in File), oppure scarica prima il file in File.
+
+## 0.10.0, Guide del giorno
+
+- **Programma a card.** Ogni attività è una card in una di tre varianti, scelte dal `tipo`: esperienza (immagine grande e guida), compatta (ristoranti, tempo libero), logistica (voli, treni, hotel: orario e documenti in primo piano). I trasferimenti semplici sono righe compatte fra le card.
+- **Blocco pratico sempre visibile:** luogo, indirizzo locale con copia, come arrivare, da sapere, avvertenze.
+- **Azioni pertinenti:** Mappa, Biglietti, Documenti, Sito, Tassista, Spesa. Una sola risorsa si apre subito, più risorse aprono un elenco. Le mappe statiche si aprono come immagini ingrandibili.
+- **Guida interna** (`#guida/<guida_id>/<attivita_id>`): sezioni nell'ordine dell'archivio, galleria, indirizzo, collegamenti, fonti. Si apre dall'immagine o da "Scopri il luogo e cosa vedere"; Indietro riporta allo stesso giorno e alla stessa posizione.
+- **Immagini in un pacchetto a parte**, importato da Archivio e backup, che mostra quante sono presenti e quali mancano. Stanno in un database separato: quello con archivio, spese e spunte resta alla versione 1.
+- **Schema 1.4**, descritto in `SCHEMA.md`. Gli archivi precedenti continuano a funzionare.
+- **Generatore:** `node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente <cartella> --uscita <cartella>` ridimensiona, comprime, toglie i metadati e scrive pacchetto e resoconto. Le immagini del viaggio non entrano mai nel repository.
+- Sincronizzazione, regole di unione, backup e pacchetto della famiglia non sono stati modificati.
+- Verifiche: `tests/guide.cjs` (card, guida, pacchetti validi e non validi) e `tests/aggiornamento.cjs` (dalla 0.9.1 con dati, aggiornamento interrotto, vecchia finestra aperta, ritorno alla 0.9.1). Su Chromium con profilo iPhone: il collaudo sui telefoni resta necessario.
 
 ## 0.9.2, Protocolli in testa alle Emergenze
 

@@ -158,6 +158,7 @@ function render() {
   hydrateMedia();
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
+  if (tornoAlProgramma) $view.scrollTop = S.progScroll.y;   // la striscia dei giorni non deve spostare la posizione ritrovata
   if (r === 'soldi' && (arg || 'converti') === 'converti') updateConverter();
   if (r === 'spesa') updateSpesaPreview();
   if (r === 'archivio') fillStorageInfo();

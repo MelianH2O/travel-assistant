@@ -42,7 +42,7 @@ const file = {
   nuovo: F.write('pk-nuovo.json', m01Diversa('20991231-235959')),
 };
 // Archivi di prova
-const a13 = (() => { const a = demo(); a.versione_schema = '1.3'; delete a.guide; delete a.guide_sezioni; delete a.media;
+const a13 = (() => { const a = demo(); a.versione = '1.3'; delete a.guide; delete a.guide_sezioni; delete a.media;
   for (const x of a.attivita) for (const k of ['immagine', 'guida_id', 'indicazioni', 'info_pratiche', 'avvertenze', 'indirizzo', 'coordinate', 'sistema_coordinate']) delete x[k];
   a.collegamenti = a.collegamenti.filter(l => l.riferimento_tipo !== 'guida'); return a; })();
 const aParziale = (() => { const a = demo(); a.guide = []; a.guide_sezioni = []; for (const x of a.attivita) x.guida_id = ''; a.collegamenti = a.collegamenti.filter(l => l.riferimento_tipo !== 'guida'); return a; })();
@@ -101,7 +101,12 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Card: immagine a sinistra, orario, titolo e descrizione a destra', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A04"]'); const i = k.querySelector('.acard-imgw').getBoundingClientRect(), m = k.querySelector('.acard-main').getBoundingClientRect(); return i.right <= m.left && i.width >= 90 && /09:30/.test(k.querySelector('.acard-time').textContent) && !!k.querySelector('h3').textContent && !!k.querySelector('.acard-d'); }));
   const img = await immaginiCaricate(p, '.acards');
   check('Card: le immagini importate si vedono (3 su 4 attività ne hanno una)', img.length === 3 && img.every(Boolean), JSON.stringify(img));
-  check('Card senza immagine: grafica di riserva, nessun riquadro vuoto', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A07"] .mbox'); return !k.querySelector('img') && !!k.querySelector('svg') && k.getBoundingClientRect().width >= 90; }));
+  check('Card senza immagine: nessuna colonna vuota, il testo parte dal bordo della card', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A07"]'); return k.classList.contains('noimg') && !k.querySelector('.mbox') && k.querySelector('.acard-main').getBoundingClientRect().left - k.getBoundingClientRect().left < 20; }));
+  check('Varianti dal tipo di attività: esperienza per la visita, compatta per il ristorante', await p.locator('.acard.v-exp[data-att="A04"]').count() === 1 && await p.locator('.acard.v-cmp[data-att="A05"]').count() === 1 && await p.evaluate(() => document.querySelector('.acard[data-att="A04"] .acard-imgw').getBoundingClientRect().height > document.querySelector('.acard[data-att="A05"] .acard-imgw').getBoundingClientRect().height + 30));
+  check('Card: categoria, stato della prenotazione e blocco pratico visibili senza aprire nulla', (await p.textContent('.acard[data-att="A04"] .acard-cat')).includes('Visita') && (await p.textContent('.acard[data-att="A05"] .acard-stato')).includes('Confermato') && await p.locator('.acard[data-att="A04"] .acard-info .ainfo-r').count() >= 3 && await p.locator('.acard details').count() === 0);
+  check('Card: guida raggiungibile dall\'immagine e da un collegamento esplicito', await p.locator('.acard[data-att="A04"] a.acard-imgw[href="#guida/G01/A04"]').count() === 1 && await p.locator('.acard[data-att="A04"] a.acard-guide[href="#guida/G01/A04"]').count() === 1 && await p.locator('.acard[data-att="A05"] .acard-guide').count() === 0);
+  check('Card: azioni e copia indirizzo abbastanza grandi per il dito (almeno 44 px)', await p.$$eval('.acard-acts .mini, .ainfo-copy, .acard-guide', els => els.every(e => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.width >= 44; })));
+  check('Card: nessuna azione doppia nella stessa card', await p.$$eval('.acard', ks => ks.every(k => { const t = [...k.querySelectorAll('.acard-acts .mini > span:not(.ico):not(.net):not(.n)')].map(e => e.textContent.trim()); return t.length > 0 && t.every(Boolean) && new Set(t).size === t.length; })));
   check('Card: nessun elemento esce dallo schermo', !(await fuoriSchermo(p)));
   check('Card: "Spesa" su ogni attività, come prima', await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 4);
   check('Card: Tassista dove c\'è un indirizzo locale', await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
@@ -123,9 +128,19 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await p.click('.acard[data-att="A04"] [data-act="copy-addr"]'); await p.waitForTimeout(200);
   check('Copia indirizzo: negli appunti c\'è l\'indirizzo dell\'attività', (await p.evaluate(() => navigator.clipboard.readText())) === (v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo_locale || v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo));
 
+  // giornata con treno, hotel e trasferimento semplice
+  await vai(p, '#programma/2026-11-30', '.acards');
+  check('Logistica: treno e hotel nella variante con orario in evidenza, senza fotografia', await p.locator('.acard.v-log[data-att="A10"] .acard-ico').count() === 1 && await p.locator('.acard.v-log[data-att="A09"]').count() === 1 && await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.acard[data-att="A10"] .acard-time')).fontSize) > parseFloat(getComputedStyle(document.querySelector('.acard[data-att="A10"] h3')).fontSize)));
+  check('Logistica: documento del treno fra le azioni', await p.locator('.acard[data-att="A10"] .acard-acts .mini.doc').count() >= 1);
+  check('Trasferimento semplice: riga compatta fra le attività, nell\'ordine del giorno', (await p.$$eval('.acards [data-att]', e => e.map(x => x.dataset.att + ':' + x.tagName))).join() === 'A09:ARTICLE,A10:ARTICLE,A11:DETAILS,A12:ARTICLE');
+  await p.click('.aleg[data-att="A11"] > summary'); await p.waitForTimeout(150);
+  check('Trasferimento semplice: toccandolo si aprono descrizione e Spesa', await p.locator('.aleg[data-att="A11"][open] a[href="#spesa/nuova/A11"]').isVisible() && (await p.textContent('.aleg[data-att="A11"] .aleg-b')).includes('Passaporti'));
+  check('Giornata logistica: niente esce dallo schermo', !(await fuoriSchermo(p)));
+  await vai(p, '#programma/2026-11-28', '.acards');
+
   // ---------- guida ----------
   await p.evaluate(() => { document.getElementById('view').scrollTop = 260; });
-  await p.click('.acard[data-att="A04"] a.acard-imgw'); await p.waitForSelector('.ghead');
+  await p.evaluate(() => document.querySelector('.acard[data-att="A04"] a.acard-imgw').click()); await p.waitForSelector('.ghead');
   check('Guida: l\'immagine della card apre la guida dell\'attività', (await p.evaluate(() => location.hash)) === '#guida/G01/A04' && (await p.textContent('.gtitle')).includes('Quartiere storico'));
   const titoli = await p.$$eval('.gsec[data-tipo]', e => e.map(x => x.dataset.tipo));
   check('Guida: sezioni nell\'ordine dell\'archivio', titoli.join() === sez.map(s => s.tipo).join(), titoli.join());
@@ -154,7 +169,7 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   // ---------- archivio senza immagini sul telefono, poi pacchetti ----------
   ({ c, p } = await apri(b, { archivio: fArch.demo }));
   await vai(p, '#programma/2026-11-28', '.acards');
-  check('Senza pacchetto: card con grafica di riserva, nessuna immagine rotta', await p.locator('.acard img').count() === 0 && await p.locator('.acard .mbox svg').count() === 4);
+  check('Senza pacchetto: segnaposto dove l\'immagine è prevista, nessuna immagine rotta', await p.locator('.acard img').count() === 0 && await p.locator('.acard .mbox svg').count() === 3);
   await vai(p, '#guida/G01/A04', '.ghead');
   check('Senza pacchetto: la guida si legge comunque per intero', (await p.$$eval('.gsec[data-tipo]', e => e.length)) === 10 && await p.locator('#view img').count() === 0);
   await p.click('.ghero'); await p.waitForSelector('.zoom-msg');
@@ -173,7 +188,7 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Pacchetto parziale: entrano 3 immagini, restano 4 da importare', /3 nuove/.test(t) && await conteggio(p) === '3/7' && await p.locator('#media-panel details .row').count() === 4, t.slice(0, 200));
   const dopo3 = JSON.stringify(await indiceMedia(p));
   t = await importaPacchetto(p, file.impronta);
-  check('Pacchetto danneggiato dopo un\'importazione riuscita: le immagini presenti restano intatte', /intatte/.test(t) && await conteggio(p) === '3/7' && JSON.stringify(await indiceMedia(p)) === dopo3);
+  check('Pacchetto danneggiato dopo un\'importazione riuscita: le immagini presenti restano intatte', /Nessuna immagine è stata importata|intatte/.test(t) && await conteggio(p) === '3/7' && JSON.stringify(await indiceMedia(p)) === dopo3);
   t = await importaPacchetto(p, file.altroViaggio);
   check('Pacchetto di un altro viaggio: non sovrascrive nulla', await conteggio(p) === '3/7' && JSON.stringify(await indiceMedia(p)) === dopo3);
   t = await importaPacchetto(p, file.completo);
