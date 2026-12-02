@@ -483,3 +483,144 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .proto .tools-row { margin-top: 10px; }
 .proto-altre { border-color: var(--sos); }
 .proto-altre > summary .em-k { color: var(--sos); font-weight: 700; }
+
+/* ---------- 0.10.0: card delle attività, guide del giorno, immagini ---------- */
+.acards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.acard { background: var(--card); border-radius: 22px; border: 1px solid var(--line); padding: 14px; box-shadow: 0 1px 2px rgba(20, 40, 35, .04); }
+.acard.current { border-color: var(--org); box-shadow: 0 0 0 1.5px var(--org); }
+.acard-top { display: flex; gap: 14px; align-items: flex-start; }
+.acard-side { flex: none; width: 34%; max-width: 132px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.acard-imgw { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 16px; overflow: hidden; padding: 0; border: 0; background: none; color: inherit; }
+.acard-esplora { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; font-size: .824rem; font-weight: 600; color: var(--org); text-decoration: none; }
+.acard-esplora .ico { width: 16px; height: 16px; }
+.acard-main { flex: 1; min-width: 0; }
+.acard-cat { display: flex; align-items: center; gap: 6px; font-size: .706rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.acard-cat .ico { width: 15px; height: 15px; }
+.acard-cat .pill { margin-left: auto; letter-spacing: 0; text-transform: none; }
+.acard-time { font-size: 1.059rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.acard-main h3 { margin: 2px 0 5px; font-size: 1.294rem; line-height: 1.18; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.acard-d { margin: 0 0 5px; font-size: .941rem; line-height: 1.4; color: var(--muted); }
+.acard-stato { display: flex; align-items: center; gap: 4px; margin: 0; font-size: .824rem; font-weight: 600; color: var(--muted); }
+.acard-stato .ico { width: 15px; height: 15px; }
+.acard-stato.ok { color: var(--money-text); }
+.acard-stato.warn { color: var(--amber); }
+
+/* Compatta: ristoranti, tempo libero, altro */
+.acard.v-cmp .acard-side { width: 76px; }
+.acard.v-cmp .acard-imgw { aspect-ratio: 1; border-radius: 14px; }
+.acard.v-cmp .acard-main h3 { font-size: 1.118rem; }
+/* Logistica: voli, treni, traghetti, hotel, trasferimenti. Orario in primo piano, fotografia facoltativa e piccola. */
+.acard.v-log { background: var(--card-2); }
+.acard.v-log .acard-top { align-items: flex-start; }
+.acard.v-log .acard-ico { margin-top: 2px; }
+.acard.v-log .acard-side { width: 64px; order: 2; }
+.acard.v-log .acard-imgw { aspect-ratio: 1; border-radius: 14px; }
+.acard.v-log .acard-time { font-size: 1.412rem; letter-spacing: -.01em; }
+.acard.v-log .acard-main h3 { font-size: 1.059rem; font-weight: 600; }
+.acard-ico { flex: none; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--tools-soft); color: var(--tools); }
+.acard-ico .ico { width: 24px; height: 24px; }
+.acard.t-hotel .acard-ico { background: var(--org-soft); color: var(--org); }
+
+/* Blocco pratico: luogo, come arrivare, da sapere, avvertenze. Sempre visibile. */
+.acard-info { margin-top: 12px; border-radius: 16px; background: var(--neutral-soft); padding: 2px 12px; }
+.acard.v-log .acard-info { background: var(--card); }
+.ainfo-r { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; font-size: .882rem; line-height: 1.4; }
+.ainfo-r + .ainfo-r { border-top: 1px solid var(--line); }
+.ainfo-r > .ico { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--muted); }
+.ainfo-r .grow { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ainfo-r b { font-size: .941rem; }
+.ainfo-r .zh { color: var(--muted); font-size: .941rem; }
+.ainfo-r .ainfo-addr { color: var(--text); font-size: 1rem; -webkit-user-select: text; user-select: text; }
+.ainfo-r .sub { color: var(--muted); }
+.ainfo-r .addr-warn { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: .765rem; font-weight: 600; color: var(--amber); background: none; padding: 0; }
+.ainfo-r .addr-warn .ico { width: 14px; height: 14px; }
+.ainfo-copy { flex: none; width: 44px; height: 44px; margin: -8px -8px -8px 0; border: 0; border-radius: 12px; background: none; color: var(--org); display: flex; align-items: center; justify-content: center; }
+.ainfo-copy .ico { width: 20px; height: 20px; }
+.ainfo-r.acard-warn { color: var(--amber); font-weight: 600; margin: 0; padding: 10px 0; background: none; border-radius: 0; }
+.ainfo-r.acard-warn > .ico { color: var(--amber); }
+
+/* Azioni: riquadri uguali con icona sopra l'etichetta */
+.acard-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.acard-acts .mini { position: relative; flex: 1 1 74px; min-width: 0; min-height: 58px; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; border-radius: 14px; border-color: transparent; font-size: .824rem; text-align: center; text-decoration: none; }
+.acard-acts .mini > span:not(.net):not(.n) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acard-acts .mini .ico { width: 21px; height: 21px; }
+.acard-acts .mini .net { font-size: .588rem; border: 0; padding: 0; opacity: .75; margin-top: -3px; letter-spacing: .03em; }
+.acard-acts .mini .n { position: absolute; top: 5px; right: 6px; min-width: 18px; height: 18px; }
+.acard.v-cmp .acard-acts .mini { min-height: 46px; flex-direction: row; gap: 6px; }
+.acard.v-cmp .acard-acts .mini .net, .acard.v-cmp .acard-acts .mini .n { position: static; }
+.acard.v-cmp .acard-acts .mini .net { margin-top: 0; }
+.acard-acts .mini { flex: 1 1 calc(100% / var(--cols, 4) - 8px); }
+.acard-acts .mini.spesa:only-child { flex: 0 0 auto; flex-direction: row; min-height: 44px; padding: 0 18px; gap: 6px; }
+.acard-guide { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 12px -2px -6px; padding: 4px 2px 0; border-top: 1px solid var(--line); color: var(--org); font-weight: 600; font-size: .941rem; text-decoration: none; }
+.acard-guide .ico { width: 19px; height: 19px; flex: none; }
+.acard-guide span { flex: 1; }
+
+/* Trasferimento semplice: riga compatta fra le attività */
+.aleg { margin: -2px 6px; }
+.aleg > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--muted); font-size: .941rem; }
+.aleg > summary::-webkit-details-marker { display: none; }
+.aleg > summary > .ico { width: 18px; height: 18px; flex: none; }
+.aleg-t { flex: 1; min-width: 0; }
+.aleg-t b { color: var(--text); font-variant-numeric: tabular-nums; }
+.aleg .chev .ico { width: 16px; height: 16px; transition: transform .15s; opacity: .6; }
+.aleg[open] .chev .ico { transform: rotate(90deg); }
+.aleg.current > summary { color: var(--org); }
+.aleg-b { margin: 0 0 6px 28px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: .882rem; }
+.aleg-b p { margin: 0 0 6px; }
+.mini .n { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--org); color: var(--card); font-size: .706rem; display: inline-flex; align-items: center; justify-content: center; }
+.mini.doc .n, .mini.strong .n { background: var(--on-fill); color: var(--org); }
+/* Testo originale della giornata: riga discreta, richiudibile */
+details.prog-testo { background: var(--neutral-soft); border-radius: 16px; padding: 0 14px; }
+details.prog-testo > summary { color: var(--text); padding: 13px 0; display: flex; align-items: center; justify-content: space-between; }
+details.prog-testo > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-right: 4px; transition: transform .15s; }
+details.prog-testo[open] > summary::after { transform: rotate(-135deg); }
+details.prog-testo > .card { background: none; border: 0; padding: 0 0 12px; margin: 0; box-shadow: none; }
+
+/* Riquadro immagine: la grafica di riserva sta sotto, l'immagine (se c'è) la copre. */
+.mbox { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--org-soft); color: var(--org); overflow: hidden; }
+.mbox > .ico { width: 38%; height: 38%; max-width: 64px; max-height: 64px; opacity: .75; }
+.mbox > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.mbox.t-ristorante, .mbox.t-evento { background: var(--amber-soft); color: var(--amber); }
+.mbox.t-volo, .mbox.t-treno, .mbox.t-traghetto, .mbox.t-trasferimento { background: var(--tools-soft); color: var(--tools); }
+.mbox.t-hotel, .mbox.t-libero, .mbox.t-altro { background: var(--neutral-soft); color: var(--neutral); }
+.mbox.t-escursione { background: var(--money-soft); color: var(--money-text); }
+.mbox.gmap > img { object-fit: contain; background: #fff; }
+
+/* Elenco compatto delle risorse di un'azione */
+.sheet-bg { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 560px; max-height: 80vh; overflow-y: auto; background: var(--bg); border-radius: 22px 22px 0 0; padding: 14px 14px calc(var(--safe-b) + 14px); }
+.sheet-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px 10px; font-size: 1.059rem; }
+.sheet .card { margin: 0; }
+
+/* Immagine ingrandita: si allarga con due dita (zoom nativo dentro il riquadro che scorre) */
+.overlay.zoom { padding-left: 12px; padding-right: 12px; }
+.zoom-box { flex: 1; min-height: 0; margin-top: 10px; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; display: flex; align-items: center; justify-content: center; }
+.zoom-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.zoom-box.big { display: block; }
+.zoom-box.big img { max-width: none; max-height: none; width: 220%; }
+.zoom-msg { margin: auto; text-align: center; font-size: 1.059rem; }
+.zoom-cap { margin: 10px 4px 0; font-weight: 600; }
+.zoom-src { margin: 4px 4px 0; font-size: .765rem; opacity: .7; }
+
+/* Pagina della guida */
+.ghero { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius); overflow: hidden; padding: 0; border: 0; background: none; margin-bottom: 12px; }
+.ghead { margin: 0 2px 14px; }
+.gtitle { margin: 0 0 2px; font-size: 1.529rem; line-height: 1.2; }
+.gloc { margin: 0 0 4px; font-size: 1.176rem; color: var(--muted); }
+.gsec { margin-bottom: 16px; }
+.gsec > h2 { margin: 0 2px 8px; }
+.gsec[data-tipo="avvertenze"] .gtext { background: var(--amber-soft); border-color: transparent; }
+.gtext { line-height: 1.5; }
+.gtext p { margin: 0 0 8px; } .gtext p:last-child { margin-bottom: 0; }
+.glist { margin: 0; padding-left: 20px; } .glist li + li { margin-top: 6px; }
+.gmedia { margin-top: 10px; }
+.gmedia.multi { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+.gmedia.multi .gfig { flex: 0 0 82%; scroll-snap-align: start; }
+.gfig { margin: 0; }
+.gfig > button { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; padding: 0; border: 1px solid var(--line); background: none; }
+.gfig figcaption { margin: 6px 2px 0; font-size: .824rem; color: var(--muted); }
+.gaddr { font-size: 1.412rem; line-height: 1.35; font-weight: 600; margin: 0 0 6px; }
+
+/* Pannello immagini in Archivio e backup */
+.mcount { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.mcount b { font-size: 1.647rem; font-variant-numeric: tabular-nums; }

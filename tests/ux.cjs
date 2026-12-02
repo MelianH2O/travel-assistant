@@ -51,7 +51,7 @@ const visibile = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRe
   await p.clock.runFor(3600 * 1000); await p.waitForTimeout(300); // 23:31
   check('Dopo l\'ultima fascia: "Nessun altro impegno previsto"', (await card(p)).includes('Nessun altro impegno previsto'));
   await p.goto(URL + '#programma/2026-11-28'); await p.waitForTimeout(200);
-  check('Programma: tutte le attività, comprese le precedenti', await p.locator('.acts .act').count() === 4);
+  check('Programma: tutte le attività, comprese le precedenti', await p.locator('.acards .acard').count() === 4);
   await c.close();
 
   // 2. Prima dell'inizio e ritorno in primo piano

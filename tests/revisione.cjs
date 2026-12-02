@@ -48,7 +48,7 @@ const css = (p, sel, prop) => p.$eval(sel, (e, prop) => getComputedStyle(e)[prop
   check('UX01 identità tecnica invariata: start_url, scope, nessun id nuovo', man.start_url === './#oggi' && man.scope === './' && man.id === undefined);
   check('UX02 icone nuove presenti e dichiarate', man.icons.every(i => fs.existsSync(path.join(REPO, 'docs', i.src))) && (await p.getAttribute('link[rel="apple-touch-icon"]', 'href')) === 'icons/altrove-180.png');
   await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head');
-  check('UX01 database e chiavi invariati', (await p.evaluate(async () => (await indexedDB.databases()).map(d => d.name).join(','))) === 'travel-assistant' && !!(await L.idb(p, 'kv', 'archivio')));
+  check('UX01 database principale e chiavi invariati (versione 1); dalla 0.10.0 le immagini stanno in un database a parte', (await p.evaluate(async () => (await indexedDB.databases()).map(d => d.name + '@' + d.version).sort().join(','))) === 'travel-assistant-media@1,travel-assistant@1' && !!(await L.idb(p, 'kv', 'archivio')));
 
   // UX03: guscio fisso, il documento non scorre, il fondo è raggiungibile
   const guscio = await p.evaluate(() => ({ doc: document.documentElement.scrollHeight <= window.innerHeight, tb: Math.round(document.querySelector('.tabbar').getBoundingClientRect().bottom) === window.innerHeight, pos: getComputedStyle(document.querySelector('.tabbar')).position }));

@@ -1,11 +1,11 @@
 // Service worker: tiene in cache l'intera app per l'uso offline.
 // Non tocca mai IndexedDB: aggiornare l'app non cancella archivio né spese.
-const CACHE = 'ta-shell-v0.9.2';
+const CACHE = 'ta-shell-v0.10.0';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/db.js', './js/model.js', './js/icons.js', './js/sync.js',
+  './js/app.js', './js/db.js', './js/model.js', './js/icons.js', './js/sync.js', './js/media.js',
   './icons/altrove-180.png', './icons/altrove-192.png', './icons/altrove-512.png',
-  './demo/viaggio-demo.json',
+  './demo/viaggio-demo.json', './demo/immagini-demo.json',
 ];
 
 self.addEventListener('install', e => {

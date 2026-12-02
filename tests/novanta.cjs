@@ -120,7 +120,7 @@ const scarica = async (p, sel) => { const [d] = await Promise.all([p.waitForEven
   await p.reload(); await p.waitForSelector('.subhead, .home-head, h1');
   await p.goto(URL + '#programma/2026-11-30'); await p.waitForTimeout(250);
   const prog = await p.evaluate(() => { const v = document.getElementById('view'); const y = s => { const e = v.querySelector(s); return e ? e.getBoundingClientRect().top : null; };
-    return { programma: y('.card.accent-blue, .acts'), docs: y('#prog-docs'), hotel: y('#prog-hotel'), testo: v.textContent, nHotel: v.querySelectorAll('#prog-hotel .hotel, #prog-hotel > *').length }; });
+    return { programma: y('.card.accent-blue, .acards'), docs: y('#prog-docs'), hotel: y('#prog-hotel'), testo: v.textContent, nHotel: v.querySelectorAll('#prog-hotel .hotel, #prog-hotel > *').length }; });
   check('Programma: niente check-out, solo l\'hotel di arrivo con Check-in', !(await p.textContent('#prog-hotel')).includes('Check-out') && await p.locator('#view h2').filter({ hasText: 'Hotel' }).count() === 1 && (await p.textContent('#prog-hotel')).includes('Check-in') && (await p.textContent('#prog-hotel')).includes('Hotel Esempio Porto') && !(await p.textContent('#prog-hotel')).includes('Hotel Esempio Centro'));
   check('Programma: Documenti del giorno subito dopo il programma e prima dell\'hotel', prog.programma !== null && prog.docs !== null && prog.programma < prog.docs && prog.docs < prog.hotel, JSON.stringify([prog.programma, prog.docs, prog.hotel]));
   check('Programma: i documenti degli hotel non compaiono fra quelli del giorno', !(await p.textContent('#prog-docs')).includes('Voucher hotel di prova') && (await p.locator('#prog-docs .row').count()) === 1);

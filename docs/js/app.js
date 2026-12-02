@@ -2,13 +2,14 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { icon } from './icons.js';
 import * as Y from './sync.js';
+import * as G from './media.js';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.10.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
 
-const S = { cal: {}, calAsk: '', bagVista: 'persona', sync: {}, syncBusy: false, syncEsito: null, prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
+const S = { mediaIdx: {}, mediaEsito: null, mediaArmed: false, progScroll: null, cal: {}, calAsk: '', bagVista: 'persona', sync: {}, syncBusy: false, syncEsito: null, prep: {}, famiglia: {}, famPack: null, famEsito: null, famArch: false, arch: null, meta: null, prevMeta: null, settings: {}, spese: [], pendingBackup: null, lastImport: null, deleteArmed: null };
 const $view = document.getElementById('view');
 
 // ---------- utilità ----------
@@ -53,6 +54,7 @@ async function init() {
     S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
     S.sync = (await db.kvGet('sincronizzazione')) || {};
     S.cal = (await db.kvGet('calendario')) || {};
+    await loadMediaIndex();
     if (!S.settings.migrazione_03) {
       // Nella 0.2.x "ultimo_backup" veniva scritto all'avvio dell'esportazione, senza conferma:
       // non è una prova che il file sia stato salvato. Lo declasso e chiedo un nuovo backup.
@@ -130,8 +132,11 @@ function render() {
   let r = route || 'oggi';
   if (r === 'preparazione' && !prepAllowed(arg)) { history.replaceState(null, '', '#oggi'); r = 'oggi'; }
   if (r === 'spesa' && S.lastRoute !== 'spesa') S.formBack = ['oggi', 'programma'].includes(S.lastRoute) ? S.lastHash : '#soldi/spese';
+  // 0.10.0: andando dal Programma a una guida ricordo giorno e posizione, per ritrovarli al ritorno
+  if (S.lastRoute === 'programma' && r === 'guida') S.progScroll = { hash: S.lastHash, y: $view.scrollTop };
+  const tornoAlProgramma = r === 'programma' && S.lastRoute === 'guida' && S.progScroll && S.progScroll.hash === (location.hash || '#oggi');
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
-  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro' };
+  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro', guida: 'programma' };
   document.querySelectorAll('.tabbar a').forEach(a => {
     if (a.dataset.tab === tabOf[r]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -139,6 +144,7 @@ function render() {
     oggi: viewOggi, preparazione: () => viewPreparazione(arg, arg2), programma: () => viewProgramma(arg), hotel: () => arg ? viewHotel(arg) : viewHotelList(),
     soldi: () => viewSoldi(arg || 'converti'), spesa: () => viewSpesaForm(arg, arg2), altro: viewAltro, frasi: viewFrasi,
     strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni, famiglia: viewFamiglia,
+    guida: () => viewGuida(arg, arg2),
   };
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   // 0.6.1: su ogni pagina tranne la Home, una X in alto a destra riporta alla Home.
@@ -147,7 +153,9 @@ function render() {
   const conTestata = corpo.includes('class="subhead"');
   $view.classList.toggle('con-testata', conTestata);
   $view.innerHTML = (conTestata ? '' : homeX) + corpo;
-  if (!arg2 || r === 'spesa') $view.scrollTop = 0;
+  if (tornoAlProgramma) $view.scrollTop = S.progScroll.y;
+  else if (!arg2 || r === 'spesa' || r === 'guida') $view.scrollTop = 0;
+  hydrateMedia();
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (r === 'soldi' && (arg || 'converti') === 'converti') updateConverter();
@@ -601,6 +609,225 @@ function activityRow(a, attuale) {
     </div></div>`;
 }
 
+// ---------- 0.10.0: card delle attività, guide, immagini ----------
+async function loadMediaIndex() {
+  try { S.mediaIdx = S.arch ? await G.indice(S.arch.id_viaggio) : {}; } catch { S.mediaIdx = {}; }
+  // Le immagini che servono all'archivio precedente (quello di "Ripristina archivio precedente") non si propongono mai per la rimozione.
+  try { const prec = S.arch ? await db.kvGet('archivio_precedente') : null; S.mediaPrec = prec && prec.id_viaggio === S.arch.id_viaggio ? prec : null; } catch { S.mediaPrec = null; }
+}
+const ICONA_CARD = { volo: 'plane', treno: 'train', traghetto: 'arrow', trasferimento: 'car', hotel: 'bed', attrazione: 'pin', ristorante: 'fork', escursione: 'map', evento: 'ticket', libero: 'clock', altro: 'calendar' };
+// Riquadro immagine: sotto c'è sempre la grafica di riserva della categoria; l'immagine, se presente sul telefono, la copre.
+function mediaBox(mediaId, tipo, cls = '') {
+  const m = M.mediaOf(S.arch, mediaId);
+  return `<span class="mbox ${cls} t-${esc(tipo || 'altro')}">${icon(ICONA_CARD[tipo] || 'calendar')}${m && S.mediaIdx[mediaId] ? `<img data-media="${esc(mediaId)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}" decoding="async">` : ''}</span>`;
+}
+async function hydrateMedia(root = document) {
+  const trip = S.arch && S.arch.id_viaggio;
+  for (const img of root.querySelectorAll('img[data-media]:not([src])')) {
+    try {
+      const u = await G.url(trip, S.mediaIdx[img.dataset.media]);
+      if (!u) { img.remove(); continue; }
+      img.onerror = () => img.remove();   // file illeggibile: resta la grafica di riserva
+      img.src = u;
+    } catch { img.remove(); }
+  }
+}
+// Un'azione con una sola risorsa la apre direttamente; con più risorse apre un elenco compatto.
+function actionButton(k, etichetta, ico, risorse, id, cls = '') {
+  if (!risorse.length) return '';
+  if (risorse.length === 1) { const r = risorse[0]; return r.media ? `<button class="mini ${cls}" data-act="media-zoom" data-id="${esc(r.media)}">${icon(ico)}<span>${esc(etichetta)}</span></button>` : (() => { const u = M.safeUrl(r.url); return u ? `<a class="mini ${cls}" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon(ico)}<span>${esc(etichetta)}</span>${r.richiede_rete ? '<span class="net" title="Serve la rete">online</span>' : ''}</a>` : ''; })(); }
+  return `<button class="mini ${cls}" data-act="act-sheet" data-k="${k}" data-id="${esc(id)}">${icon(ico)}<span>${esc(etichetta)}</span><span class="n">${risorse.length}</span></button>`;
+}
+const mappeDi = x => [...x.mappe, ...x.mappeStatiche.map(id => ({ media: id, etichetta: (M.mediaOf(S.arch, id) || {}).didascalia || 'Mappa del percorso' }))];
+// Una sola card, tre varianti decise dal tipo di attività già presente nell'archivio (nessun campo nuovo):
+//   esperienza (attrazione, escursione, evento): spazio a immagine e approfondimento;
+//   compatta (ristorante, libero, altro);  logistica (volo, treno, traghetto, hotel, trasferimento): orari e documenti in primo piano.
+const VARIANTE = { attrazione: 'exp', escursione: 'exp', evento: 'exp', volo: 'log', treno: 'log', traghetto: 'log', hotel: 'log', trasferimento: 'log' };
+const CATEGORIA = { volo: 'Volo', treno: 'Treno', traghetto: 'Traghetto', trasferimento: 'Trasferimento', hotel: 'Hotel', attrazione: 'Visita', ristorante: 'Ristorante', escursione: 'Escursione', evento: 'Evento', libero: 'Tempo libero', altro: '' };
+function statoRiga(stato) {
+  if (!stato) return '';
+  const tono = ['confermato', 'pagato'].includes(stato) ? 'ok' : ['da prenotare', 'da confermare'].includes(stato) ? 'warn' : 'neutral';
+  return `<p class="acard-stato ${tono}">${tono === 'ok' ? icon('check') : ''}<span>${esc(stato.charAt(0).toUpperCase() + stato.slice(1))}</span></p>`;
+}
+const spesaLink = a => `<a class="mini spesa" href="#spesa/nuova/${encodeURIComponent(a.attivita_id)}">${icon('plus')}<span>Spesa</span></a>`;
+// Trasferimento semplice (nessun indirizzo, documento, collegamento o nota): una riga compatta fra le attività; toccandola si apre.
+function trasferimentoSemplice(a, x) {
+  return a.tipo === 'trasferimento' && !a.immagine && !x.guida && !a.indirizzo_locale && !x.indirizzo && !a.indicazioni && !a.info_pratiche && !a.avvertenze
+    && ![x.mappe, x.mappeStatiche, x.biglietti, x.documenti, x.nonApribili, x.siti, x.altri].some(l => l.length);
+}
+function activityCard(a, attuale) {
+  const x = M.activityActions(S.arch, a);
+  const ora = M.timeLabel(a);
+  if (trasferimentoSemplice(a, x)) {
+    const k = 'leg:' + a.attivita_id;
+    return `<details class="aleg${attuale ? ' current' : ''}" data-att="${esc(a.attivita_id)}" data-group="${esc(k)}"${S.gruppiAperti?.[k] ? ' open' : ''}>
+      <summary>${icon(ICONA_CARD[a.tipo])}<span class="aleg-t">${ora ? `<b>${esc(ora)}</b> · ` : ''}${esc(a.titolo)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}<span class="chev">${icon('right')}</span></summary>
+      <div class="aleg-b">${a.descrizione ? `<p>${esc(a.descrizione)}</p>` : ''}${a.localita ? `<p class="sub">${esc(a.localita)}</p>` : ''}${statoRiga(a.stato_prenotazione)}<div class="tools-row">${spesaLink(a)}</div></div>
+    </details>`;
+  }
+  const v = VARIANTE[a.tipo] || 'cmp';
+  const guida = x.guida ? `#guida/${encodeURIComponent(x.guida.guida_id)}/${encodeURIComponent(a.attivita_id)}` : '';
+  const mid = a.immagine || (x.guida && x.guida.immagine) || '';
+  const conImg = !!M.mediaOf(S.arch, mid);          // l'archivio prevede un'immagine: se non è ancora sul telefono resta la grafica di riserva
+  const box = conImg ? mediaBox(mid, a.tipo, 'acard-img') : '';
+  const cat = CATEGORIA[a.tipo] || '';
+  const luogo = a.localita || x.indirizzo && a.indirizzo || '';
+  const locale = a.indirizzo_locale || '';
+  const righe = [
+    luogo || locale || a.nome_locale ? `<div class="ainfo-r">${icon('pin')}<div class="grow">${luogo ? `<b>${esc(luogo)}</b>` : ''}${a.nome_locale ? `<div class="zh">${esc(a.nome_locale)}</div>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : a.indirizzo && a.indirizzo !== luogo ? `<div class="sub">${esc(a.indirizzo)}</div>` : ''}${locale && !M.addressVerified(a) ? `<div class="addr-warn">${icon('alert')} Indirizzo da verificare</div>` : ''}</div>${x.indirizzo ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(x.indirizzo)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div>` : '',
+    a.indicazioni ? `<div class="ainfo-r">${icon('route')}<p class="grow pre">${nl(a.indicazioni)}</p></div>` : '',
+    a.info_pratiche ? `<div class="ainfo-r">${icon('info')}<p class="grow pre">${nl(a.info_pratiche)}</p></div>` : '',
+    a.avvertenze ? `<div class="ainfo-r acard-warn">${icon('alert')}<p class="grow pre">${nl(a.avvertenze)}</p></div>` : '',
+    ...x.nonApribili.map(d => `<div class="ainfo-r">${icon('file')}<p class="grow">${esc(d.titolo || d.documento_id)} <span class="muted">(documento non apribile da qui)</span></p></div>`),
+  ].filter(Boolean);
+  const azioni = [
+    actionButton('mappe', 'Mappa', 'pin', mappeDi(x), a.attivita_id),
+    actionButton('biglietti', 'Biglietti', 'ticket', x.biglietti, a.attivita_id, 'doc'),
+    actionButton('documenti', 'Documenti', 'file', x.documenti, a.attivita_id, 'doc'),
+    actionButton('siti', 'Sito', 'globe', x.siti, a.attivita_id),
+    a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : '',
+    ...x.altri.map(l => linkButton(l)),
+    spesaLink(a),
+  ].filter(Boolean);
+  return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}" data-att="${esc(a.attivita_id)}">
+    <div class="acard-top">
+      ${conImg ? `<div class="acard-side">${guida ? `<a class="acard-imgw" href="${guida}" aria-label="Apri la guida: ${esc(x.guida.titolo)}">${box}</a>` : S.mediaIdx[mid] ? `<button class="acard-imgw" data-act="media-zoom" data-id="${esc(mid)}" aria-label="Ingrandisci l'immagine">${box}</button>` : `<span class="acard-imgw">${box}</span>`}
+        ${guida && v === 'exp' ? `<a class="acard-esplora" href="${guida}" aria-hidden="true" tabindex="-1">${icon('book')}<span>Esplora</span></a>` : ''}</div>`
+        : v === 'log' ? `<span class="acard-ico" aria-hidden="true">${icon(ICONA_CARD[a.tipo] || 'calendar')}</span>` : ''}
+      <div class="acard-main">
+        ${cat || attuale ? `<div class="acard-cat">${v !== 'log' && !conImg && cat ? icon(ICONA_CARD[a.tipo] || 'calendar') : ''}<span>${esc(cat)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}</div>` : ''}
+        ${ora ? `<div class="acard-time">${esc(ora)}</div>` : ''}
+        <h3>${esc(a.titolo)}</h3>
+        ${a.descrizione ? `<p class="acard-d">${esc(a.descrizione)}</p>` : ''}
+        ${statoRiga(a.stato_prenotazione)}
+      </div>
+    </div>
+    ${righe.length ? `<div class="acard-info">${righe.join('')}</div>` : ''}
+    <div class="acard-acts" style="--cols:${azioni.length <= 4 ? azioni.length : azioni.length <= 6 ? 3 : 4}">${azioni.join('')}</div>
+    ${guida ? `<a class="acard-guide" href="${guida}">${icon('book')}<span>Scopri il luogo e cosa vedere</span>${icon('right')}</a>` : ''}
+  </article>`;
+}
+function openSheet(titolo, risorse) {
+  closeSheet();
+  const el = document.createElement('div'); el.id = 'sheet'; el.className = 'sheet-bg'; el.dataset.act = 'close-sheet';
+  el.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(titolo)}"><div class="sheet-h"><b>${esc(titolo)}</b><button class="mini" data-act="close-sheet" aria-label="Chiudi">${icon('x')}</button></div>
+    <div class="card tight">${risorse.map(r => r.media
+      ? `<button class="row" data-act="media-zoom" data-id="${esc(r.media)}"><span class="badge-ico bg-blue">${icon('map')}</span><span class="grow"><b>${esc(r.etichetta)}</b><br><span class="sub">immagine salvata nel telefono${S.mediaIdx[r.media] ? '' : ' · non ancora importata'}</span></span><span class="chev">${icon('right')}</span></button>`
+      : (() => { const u = M.safeUrl(r.url); return u ? `<a class="row" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}><span class="badge-ico bg-blue">${icon(r.tipo === 'mappa' ? 'map' : ['biglietto', 'voucher', 'checkin'].includes(r.tipo) ? 'ticket' : u.startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(r.etichetta)}</b><br><span class="sub">${r.richiede_rete ? 'serve la rete' : 'disponibile senza rete'}${r.descrizione ? ' · ' + esc(r.descrizione) : ''}</span></span><span class="chev">${icon('right')}</span></a>` : ''; })()).join('')}</div></div>`;
+  document.body.appendChild(el);
+}
+function closeSheet() { const el = document.getElementById('sheet'); if (el) el.remove(); }
+function openActivitySheet(id, k) {
+  const a = (S.arch.attivita || []).find(x => x.attivita_id === id); if (!a) return;
+  const x = M.activityActions(S.arch, a);
+  const elenchi = { mappe: ['Mappe e percorsi', mappeDi(x)], biglietti: ['Biglietti', x.biglietti], documenti: ['Documenti', x.documenti], siti: ['Siti', x.siti] };
+  if (elenchi[k]) openSheet(elenchi[k][0], elenchi[k][1]);
+}
+async function openMediaZoom(id) {
+  const m = M.mediaOf(S.arch, id); if (!m) return;
+  closeSheet();
+  let u = null; try { u = await G.url(S.arch.id_viaggio, S.mediaIdx[id]); } catch { /* resta il messaggio */ }
+  const o = document.getElementById('overlay');
+  o.className = 'overlay dark-ok zoom';
+  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
+    ${u ? `<div class="zoom-box" data-act="zoom-toggle" title="Tocca per ingrandire o ridurre"><img src="${esc(u)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}"></div>` : `<p class="zoom-msg">Immagine non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`}
+    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
+  o.hidden = false;
+}
+function figura(id) {
+  const m = M.mediaOf(S.arch, id); if (!m) return '';
+  return `<figure class="gfig"><button data-act="media-zoom" data-id="${esc(id)}" aria-label="Ingrandisci${m.didascalia ? ': ' + esc(m.didascalia) : ''}">${mediaBox(id, m.tipo === 'mappa' ? 'escursione' : 'attrazione', m.tipo === 'mappa' ? 'gmap' : 'gfoto')}</button>${m.didascalia ? `<figcaption>${esc(m.didascalia)}</figcaption>` : ''}</figure>`;
+}
+// Testo di una sezione: più righe brevi diventano un elenco, altrimenti paragrafi. Nessuna interpretazione oltre gli a capo.
+function testoSezione(t) {
+  const righe = String(t || '').split('\n').map(r => r.trim()).filter(Boolean);
+  if (righe.length > 1 && righe.every(r => r.length <= 140)) return `<ul class="glist">${righe.map(r => `<li>${esc(r.replace(/^([-•*]|\d{1,2}[.)])\s+/, ''))}</li>`).join('')}</ul>`;
+  return righe.map(r => `<p>${esc(r)}</p>`).join('');
+}
+function viewGuida(id, attId) {
+  const a0 = S.arch, g = M.guideOf(a0, id);
+  const att = attId ? (a0.attivita || []).find(x => x.attivita_id === attId) : null;
+  const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : '#programma'), label: 'Programma' };
+  if (!g) return `${subHead('Guida', back)}<div class="empty">Guida non presente nell'archivio.</div>`;
+  const sez = M.guideSections(a0, g.guida_id);
+  const links = M.linksFor(a0, 'guida', g.guida_id);
+  const x = att ? M.activityActions(a0, att) : null;
+  const tutti = x ? [...x.mappe, ...x.siti, ...x.altri] : links;
+  const docs = x ? [...x.biglietti, ...x.documenti] : [];
+  const locale = g.indirizzo_locale || (att && att.indirizzo_locale) || '', latino = g.indirizzo || (att && att.indirizzo) || '';
+  const coord = g.coordinate || (att && att.coordinate) || '', sist = g.coordinate ? g.sistema_coordinate : (att && att.sistema_coordinate) || '';
+  return `
+  ${subHead('Guida', back)}
+  ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, att ? att.tipo : 'attrazione', 'ghero-img')}</button>` : ''}
+  <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
+    ${att ? `<p class="sub">${esc([M.formatDateShort(att.data), M.timeLabel(att)].filter(Boolean).join(' · '))}</p>` : ''}</div>
+  ${sez.map(z => `<section class="gsec" data-tipo="${esc(z.tipo)}"><h2>${esc(z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere')}</h2>
+    ${z.testo ? `<div class="card gtext">${testoSezione(z.testo)}</div>` : ''}
+    ${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}</section>`).join('')}
+  ${locale || latino || coord ? `<section class="gsec"><h2>Indirizzo</h2><div class="card">
+    ${locale ? `<p class="zh gaddr">${esc(locale)}</p>` : ''}${latino ? `<p>${esc(latino)}</p>` : ''}
+    ${coord ? `<p class="sub">Coordinate: ${esc(coord)}${sist ? ` · sistema ${esc(sist)}` : ' · sistema non indicato'}</p>` : ''}
+    <div class="tools-row">${locale || latino ? `<button class="mini" data-act="copy-addr" data-text="${esc(locale || latino)}">${icon('copy')}<span>Copia indirizzo</span></button>` : ''}
+      ${att && att.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(att.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : ''}
+      ${coord ? `<button class="mini" data-act="copy-addr" data-text="${esc(coord)}">${icon('copy')}<span>Copia coordinate</span></button>` : ''}</div></div></section>` : ''}
+  ${docs.length ? `<section class="gsec"><h2>Documenti</h2><div class="tools-row">${docs.map(l => linkButton(l, 'doc')).join('')}</div></section>` : ''}
+  ${tutti.length ? `<section class="gsec"><h2>Collegamenti</h2><div class="tools-row">${tutti.map(l => linkButton(l)).join('')}</div><p class="muted small">I collegamenti con la scritta "online" richiedono la rete.</p></section>` : ''}
+  ${g.fonti || g.verificato_il ? `<section class="gsec"><h2>Fonti</h2><div class="card small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></section>` : ''}`;
+}
+// Pannello "Immagini e mappe" in Archivio e backup.
+function mediaPanelHTML() {
+  const st = M.mediaStatus(S.arch, S.mediaIdx, S.mediaPrec);
+  if (!st.richiesti.length && !st.inutilizzati.length && !S.mediaEsito) return '';
+  const n = st.presenti.length, t = st.richiesti.length, r = S.mediaEsito;
+  const rev = Object.values(S.mediaIdx).map(v => v.revisione || '').sort().pop();
+  return `<h2>Immagini e mappe</h2>
+  <div class="card" id="media-panel">
+    ${r ? `<div class="notice ${r.ok ? 'ok' : 'err'}"><b>${esc(r.msg)}</b>${r.dettagli && r.dettagli.length ? `<ul>${r.dettagli.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    <div class="mcount"><b>${n} / ${t}</b><span class="sub">risorse disponibili senza rete</span></div>
+    ${progBar(n, t)}
+    <p class="muted small" style="margin:8px 0 12px">${t === 0 ? 'L\'archivio non richiede immagini.' : n === t ? 'Tutte le immagini richieste dall\'archivio sono su questo telefono.' : `${t - n} ${t - n === 1 ? 'immagine ancora da importare' : 'immagini ancora da importare'}.`}${rev ? ` Ultimo pacchetto: revisione ${esc(rev)}.` : ''}</p>
+    <div class="stack">
+      <button class="btn primary" data-act="media-import">${icon('download')} Importa pacchetto immagini</button>
+      ${st.mancanti.length ? `<details class="more" data-group="media-mancanti"${S.gruppiAperti?.['media-mancanti'] ? ' open' : ''}><summary>Visualizza risorse mancanti (${st.mancanti.length})</summary><div class="card tight">${st.mancanti.map(m => `<div class="row"><span class="grow"><b>${esc(m.media_id)}</b> <span class="pill neutral">${esc(m.tipo)}</span><br><span class="sub">${esc([m.file, m.didascalia].filter(Boolean).join(' · '))}</span></span></div>`).join('')}</div></details>` : ''}
+      ${st.inutilizzati.length ? `<button class="btn" data-act="media-clean">${S.mediaArmed ? `Conferma: rimuovi ${st.inutilizzati.length} immagini` : `Rimuovi ${st.inutilizzati.length} ${st.inutilizzati.length === 1 ? 'immagine non più usata' : 'immagini non più usate'}`}</button>` : ''}
+    </div>
+    <p class="muted small" style="margin-top:10px">Le immagini arrivano con un file a parte, da File o AirDrop. Non sono nel backup: conserva il pacchetto. Importare un archivio o un backup non le tocca.</p>
+  </div>`;
+}
+async function onImportMedia() {
+  const file = await pickFile('.json,application/json');
+  if (!file) return;
+  S.mediaArmed = false;
+  try {
+    if (file.size > 80 * 1024 * 1024) throw new Error('File troppo grande (oltre 80 MB): dividi il pacchetto in più parti.');
+    let raw; try { raw = JSON.parse((await file.text()).replace(/^﻿/, '')); } catch { throw new Error('Il file non è leggibile o è incompleto.'); }
+    const v = M.validateImagePackage(raw, { idViaggio: S.arch.id_viaggio });
+    if (!v.ok) { S.mediaEsito = { ok: false, msg: 'Pacchetto non importato: le immagini già presenti sono intatte.', dettagli: v.errori }; return render(); }
+    const es = await G.importa(S.arch.id_viaggio, v.pacchetto, raw.dati, nowISO());
+    await loadMediaIndex();
+    const st = M.mediaStatus(S.arch, S.mediaIdx);
+    const nonUsate = v.pacchetto.immagini.filter(m => !st.richiesti.some(x => x.media_id === m.media_id)).length;
+    const dett = [];
+    if (es.obsolete.length) dett.push(`${es.obsolete.length} immagini del pacchetto sono più vecchie di quelle già presenti e non le hanno sostituite: ${es.obsolete.slice(0, 6).join(', ')}${es.obsolete.length > 6 ? '…' : ''}.`);
+    if (nonUsate) dett.push(`${nonUsate} immagini del pacchetto non sono citate dall'archivio di questo telefono: forse l'archivio va aggiornato.`);
+    if (st.mancanti.length) dett.push(`Mancano ancora ${st.mancanti.length} immagini richieste dall'archivio${v.pacchetto.completo ? ': il pacchetto è stato creato da un archivio diverso da quello di questo telefono' : ' (pacchetto parziale)'}.`);
+    S.mediaEsito = { ok: true, msg: `Pacchetto ${v.pacchetto.revisione}: ${es.nuove} nuove, ${es.sostituite} sostituite, ${es.uguali} già presenti.`, dettagli: dett };
+  } catch (e) { S.mediaEsito = { ok: false, msg: (e.message || String(e)) + (/Nessuna immagine/.test(e.message || '') ? '' : ' Le immagini già presenti sono intatte.') }; }
+  render();
+}
+async function onCleanMedia() {
+  if (!S.mediaArmed) { S.mediaArmed = true; return renderKeep(); }
+  S.mediaArmed = false;
+  try {
+    await loadMediaIndex();
+    const st = M.mediaStatus(S.arch, S.mediaIdx, S.mediaPrec);
+    const n = await G.rimuovi(S.arch.id_viaggio, st.inutilizzati);
+    await loadMediaIndex();
+    S.mediaEsito = { ok: true, msg: n ? `${n} immagini non più usate rimosse.` : 'Nessuna immagine da rimuovere: quelle rimaste servono all\'archivio precedente.' };
+  } catch (e) { S.mediaEsito = { ok: false, msg: 'Rimozione non riuscita: ' + (e.message || e) }; }
+  render();
+}
+
 function viewProgramma(sel) {
   const a = S.arch, t = today();
   const ctx = M.dayContext(a, t);
@@ -628,7 +855,8 @@ function viewProgramma(sel) {
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
   ${usaAttivita
-    ? `<div class="card tight acts">${att.map(x => activityRow(x, x === attuale)).join('')}</div>`
+    ? `<div class="acards">${att.map(x => activityCard(x, x === attuale)).join('')}</div>
+       ${g.programma ? `<details class="more prog-testo" data-group="prog-testo"${S.gruppiAperti?.['prog-testo'] ? ' open' : ''}><summary>Testo originale della giornata</summary><div class="card"><p class="pre small">${nl(g.programma)}</p></div></details>` : ''}`
     : (g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
       : (docs.length || g.spostamenti || g.note || destinazione ? '' : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`))}
   ${docs.length ? `<h2>Documenti del giorno</h2><div class="card tight" id="prog-docs">${docs.map(docRow).join('')}</div>` : ''}
@@ -1194,6 +1422,7 @@ function viewArchivio() {
   <h2>Archivio del viaggio</h2>
   <div class="card"><dl class="kv">
     <dt>Viaggio</dt><dd>${esc(a.viaggio)}${a.dimostrativo ? ' <span class="pill danger">DEMO</span>' : ''}</dd>
+    <dt>Schema</dt><dd>${esc(a.versione || '—')}</dd>
     <dt>Generato</dt><dd>${esc(a.aggiornato_il ? fmtDateTime(a.aggiornato_il) : '—')}</dd>
     <dt>Importato</dt><dd>${esc(fmtDateTime(m.importato_il))}</dd>
     <dt>Origine</dt><dd>${esc(m.origine || '—')}</dd>
@@ -1205,6 +1434,7 @@ function viewArchivio() {
     ${S.prevMeta ? `<button class="btn" data-act="restore-prev">Torna all'archivio precedente</button><p class="muted small">Precedente: ${esc(S.prevMeta.nome || '')} importato ${esc(fmtDateTime(S.prevMeta.importato_il))}</p>` : ''}
   </div></div>
   <p class="muted small">L'import sostituisce solo itinerario, hotel, frasi, contatti e cambi. Le spese registrate restano sempre.</p>
+  ${mediaPanelHTML()}
 
   <h2>Backup completo</h2>
   <div class="card">
@@ -1387,7 +1617,7 @@ async function famConfirm(conArchivio) {
     S.famiglia = M.normalizeFamilyState(await db.kvGet('famiglia'));
     S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.spese = await db.speseAll();
-    if (usaArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
+    if (usaArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); await loadMediaIndex(); }
     const n = p.diff.spunte + p.diff.compiti;
     S.famEsito = { ok: true, msg: `Unito. Spese: ${r.added} ${r.added === 1 ? 'aggiunta' : 'aggiunte'}, ${r.updated} ${r.updated === 1 ? 'aggiornata' : 'aggiornate'}${r.tombe ? `, ${r.tombe} ${r.tombe === 1 ? 'eliminazione registrata' : 'eliminazioni registrate'}` : ''}. Preparazione: ${n} ${n === 1 ? 'voce cambiata' : 'voci cambiate'}.${usaArch ? ' Archivio aggiornato.' : ''}` };
     requestPersistence(); if (usaArch) refreshRates();
@@ -1587,7 +1817,7 @@ async function importArchive(raw, origine, nome) {
   await db.replaceArchive(v.archivio, meta);
   const changedTrip = S.arch && S.arch.id_viaggio !== v.archivio.id_viaggio;
   S.prevMeta = S.arch ? S.meta : S.prevMeta;
-  S.arch = v.archivio; S.meta = meta;
+  S.arch = v.archivio; S.meta = meta; await loadMediaIndex();
   const avvisi = [...v.avvisi];
   if (changedTrip) avvisi.unshift('Viaggio diverso dal precedente: le spese del viaggio precedente restano salvate e nei backup, ma non compaiono qui.');
   S.lastImport = { ok: true, msg: `Archivio importato: ${v.archivio.giorni.length} giorni, ${v.archivio.hotel.length} hotel.`, avvisi };
@@ -1612,6 +1842,12 @@ async function loadDemo() {
     const raw = await res.json();
     await importArchive(raw, 'Dati dimostrativi inclusi nell\'app', 'Demo');
     S.lastImport = null;
+    try { // immagini dimostrative: illustrazioni inventate, incluse nell'app
+      const pr = await (await fetch('./demo/immagini-demo.json')).json();
+      const pv = M.validateImagePackage(pr, { idViaggio: S.arch.id_viaggio });
+      if (pv.ok) await G.importa(S.arch.id_viaggio, pv.pacchetto, pr.dati, nowISO());
+    } catch { /* senza immagini la demo resta utilizzabile */ }
+    await loadMediaIndex();
     location.hash = '#oggi'; render();
   } catch (e) { S.lastImport = { ok: false, errori: ['Dati dimostrativi non disponibili: ' + (e.message || e)] }; render(); }
 }
@@ -1686,7 +1922,7 @@ async function confirmRestore(withArch) {
     S.prep = (await db.kvGet('preparazione_utente')) || {};
     S.cambiOnline = M.normalizeOnlineRates(await db.kvGet('cambi_online'));
     S.spese = await db.speseAll();
-    if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); }
+    if (useArch) { S.prevMeta = S.arch ? S.meta : S.prevMeta; S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); await loadMediaIndex(); }
     S.lastImport = { ok: true, msg: `Backup ripristinato: ${r.added} spese aggiunte, ${r.updated} aggiornate, ${r.kept} già presenti,${r.tombe ? ` ${r.tombe} ${r.tombe === 1 ? 'eliminazione registrata' : 'eliminazioni registrate'},` : ''} ${r.frasiAggiunte} frasi personali.${useArch ? ' Archivio ripristinato.' : ''}`, avvisi: [] };
     requestPersistence(); refreshRates();
   } catch (e) { S.lastImport = { ok: false, errori: ['Ripristino non riuscito, nessun dato modificato: ' + (e.message || e)] }; }
@@ -1704,6 +1940,13 @@ async function onClick(e) {
   const act = el.dataset.act;
   switch (act) {
     case 'load-demo': return loadDemo();
+    case 'act-sheet': return openActivitySheet(el.dataset.id, el.dataset.k);
+    case 'close-sheet': if (e.target === el || el.tagName === 'BUTTON') closeSheet(); return;
+    case 'media-zoom': return openMediaZoom(el.dataset.id);
+    case 'zoom-toggle': el.classList.toggle('big'); return;
+    case 'media-import': return onImportMedia();
+    case 'media-clean': return onCleanMedia();
+    case 'copy-addr': try { await navigator.clipboard.writeText(el.dataset.text); toast('Indirizzo copiato'); } catch { toast('Copia non riuscita: tieni premuto sul testo per copiarlo'); } return;
     case 'import-archive': return onImportArchive();
     case 'taxi': return openTaxi(el.dataset.id);
     case 'taxi-att': return openTaxiActivity(el.dataset.id);
@@ -1796,7 +2039,7 @@ async function onClick(e) {
     case 'restore-cancel': S.pendingBackup = null; return render();
     case 'restore-prev': {
       await db.swapWithPrevious();
-      S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); S.prevMeta = await db.kvGet('archivio_precedente_meta');
+      S.arch = await db.kvGet('archivio'); S.meta = await db.kvGet('archivio_meta'); S.prevMeta = await db.kvGet('archivio_precedente_meta'); await loadMediaIndex();
       S.lastImport = { ok: true, msg: 'Ripristinato l\'archivio precedente.', avvisi: [] }; return render();
     }
     case 'persist': {

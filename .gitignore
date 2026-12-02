@@ -6,3 +6,12 @@ spese-*.csv
 .DS_Store
 .termini-privati
 node_modules/
+# Pacchetti immagini e fotografie: restano privati
+immagini-*.json
+stato-immagini-*.json
+resoconto-immagini-*.md
+*.jpg
+*.jpeg
+*.heic
+*.webp
+!docs/demo/immagini-demo.json

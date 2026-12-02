@@ -33,13 +33,21 @@ for (const f of files(ROOT)) {
 
   if (nelSito && !ESTENSIONI_SITO.has(ext)) problemi.push(`${rel}: tipo di file non previsto nel sito.`);
   if (['.csv', '.xlsx', '.pdf', '.numbers', '.zip'].includes(ext)) problemi.push(`${rel}: export/documento non ammesso nel repository.`);
+  // 0.10.0: nessuna fotografia nel repository. Sono ammesse solo le icone dell'app e le illustrazioni inventate della demo.
+  if (['.jpg', '.jpeg', '.heic', '.heif', '.webp', '.gif', '.tif', '.tiff', '.bmp', '.avif'].includes(ext)) problemi.push(`${rel}: immagine non ammessa nel repository (le immagini del viaggio restano private).`);
+  if (ext === '.png' && !rel.startsWith('docs/icons/')) problemi.push(`${rel}: immagine PNG fuori da docs/icons/.`);
+  if (ext === '.svg' && !rel.startsWith('tools/demo-immagini/')) problemi.push(`${rel}: immagine SVG fuori da tools/demo-immagini/.`);
   if (!TESTO.has(ext)) continue;
-  const txt = readFileSync(f, 'utf8');
+  let txt = readFileSync(f, 'utf8');
 
   if (ext === '.json') {
     let j;
     try { j = JSON.parse(txt); } catch { if (!basename(f).startsWith('test-')) problemi.push(`${rel}: JSON non valido (solo i file "test-*" possono esserlo).`); j = null; }
     if (j && typeof j === 'object') {
+      if (j.tipo === 'immagini' || (j.dati && j.immagini)) {
+        if (rel !== 'docs/demo/immagini-demo.json' || j.id_viaggio !== 'demo') problemi.push(`${rel}: PACCHETTO IMMAGINI non ammesso (solo quello dimostrativo in docs/demo/).`);
+        else txt = JSON.stringify({ ...j, dati: null });   // i dati codificati non sono testo da esaminare
+      }
       if (j.tipo === 'backup' || 'spese' in j || 'frasi_personali' in j) problemi.push(`${rel}: sembra un BACKUP con spese personali.`);
       const isArchivio = Array.isArray(j.giorni) || Array.isArray(j.hotel);
       if (isArchivio && j.dimostrativo !== true) problemi.push(`${rel}: archivio di viaggio senza "dimostrativo": true.`);

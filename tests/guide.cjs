@@ -1,0 +1,229 @@
+// 0.10.0: Guide del giorno. Card del Programma, pagina della guida, pacchetto immagini.
+// Solo dati inventati: archivio e pacchetti di prova derivano dalla demo e sono generati al volo.
+const { chromium } = require('playwright');
+const fs = require('fs'); const path = require('path');
+const L = require('./lib.cjs');
+const { URL } = L;
+const R = L.results(); const check = R.check;
+const dev = { ...L.device(), viewport: { width: 390, height: 844 } };
+const errs = [];
+const F = L.fixtures();
+const demo = () => JSON.parse(fs.readFileSync(L.DEMO + 'viaggio-demo.json', 'utf8'));
+const pacchetto = () => JSON.parse(fs.readFileSync(L.DEMO + 'immagini-demo.json', 'utf8'));
+
+// Pacchetti di prova
+const PK = pacchetto();
+const sha = id => PK.immagini.find(m => m.media_id === id).sha256;
+function parziale(ids, extra = {}) {
+  const p = pacchetto(); p.completo = false;
+  p.immagini = p.immagini.filter(m => ids.includes(m.media_id));
+  p.dati = Object.fromEntries(p.immagini.map(m => [m.sha256, p.dati[m.sha256]]));
+  return Object.assign(p, extra);
+}
+// M01 con il contenuto (valido) di un'altra immagine: serve a provare sostituzione e revisioni
+function m01Diversa(revisione) {
+  const p = parziale(['M02'], { revisione });
+  p.immagini[0].media_id = 'M01';
+  return p;
+}
+const file = {
+  completo: F.write('pk-completo.json', PK),
+  parziale: F.write('pk-parziale.json', parziale(['M01', 'M02', 'M06'])),
+  altroViaggio: F.write('pk-altro.json', { ...pacchetto(), id_viaggio: 'altro-viaggio' }),
+  versione: F.write('pk-versione.json', { ...pacchetto(), versione_pacchetto: 99 }),
+  troncato: F.write('pk-troncato.json', JSON.stringify(PK).slice(0, 5000)),
+  nonPacchetto: F.write('pk-archivio.json', demo()),
+  incompleto: F.write('pk-incompleto.json', (() => { const p = pacchetto(); delete p.dati[sha('M03')]; return p; })()),
+  completoFalso: F.write('pk-completo-falso.json', (() => { const p = parziale(['M01', 'M02']); p.completo = true; return p; })()),
+  impronta: F.write('pk-impronta.json', (() => { const p = pacchetto(); p.dati[sha('M03')] = p.dati[sha('M04')]; return p; })()),
+  finto: F.write('pk-finto.json', (() => { const p = parziale(['M01']); const d = Buffer.from('questo non è un file immagine'); const h = require('crypto').createHash('sha256').update(d).digest('hex');
+    p.immagini[0].sha256 = h; p.manifesto = [{ media_id: 'M01', sha256: h }]; p.dati = { [h]: d.toString('base64') }; return p; })()),
+  vecchio: F.write('pk-vecchio.json', m01Diversa('20200101-000000')),
+  nuovo: F.write('pk-nuovo.json', m01Diversa('20991231-235959')),
+};
+// Archivi di prova
+const a13 = (() => { const a = demo(); a.versione_schema = '1.3'; delete a.guide; delete a.guide_sezioni; delete a.media;
+  for (const x of a.attivita) for (const k of ['immagine', 'guida_id', 'indicazioni', 'info_pratiche', 'avvertenze', 'indirizzo', 'coordinate', 'sistema_coordinate']) delete x[k];
+  a.collegamenti = a.collegamenti.filter(l => l.riferimento_tipo !== 'guida'); return a; })();
+const aParziale = (() => { const a = demo(); a.guide = []; a.guide_sezioni = []; for (const x of a.attivita) x.guida_id = ''; a.collegamenti = a.collegamenti.filter(l => l.riferimento_tipo !== 'guida'); return a; })();
+const aSenzaM07 = (() => { const a = demo(); a.media = a.media.filter(m => m.media_id !== 'M07'); for (const s of a.guide_sezioni) if (Array.isArray(s.media)) s.media = s.media.filter(x => x !== 'M07'); else if (typeof s.media === 'string') s.media = s.media.split(',').map(x => x.trim()).filter(x => x && x !== 'M07').join(','); return a; })();
+const fArch = { demo: F.write('arch-demo.json', demo()), a13: F.write('arch-13.json', a13), parziale: F.write('arch-parziale.json', aParziale), senzaM07: F.write('arch-senza-m07.json', aSenzaM07) };
+
+async function apri(b, { archivio, scheme = 'light' } = {}) {
+  const c = await b.newContext({ ...dev, colorScheme: scheme, permissions: ['clipboard-read', 'clipboard-write'] });
+  await L.fixClock(c);
+  const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
+  await p.goto(URL);
+  if (archivio) { await L.chooseFile(p, '[data-act="import-archive"]', archivio); await p.waitForTimeout(300); }
+  else { await p.click('[data-act="load-demo"]'); await p.waitForSelector('.home-head'); await p.waitForTimeout(400); }
+  return { c, p };
+}
+const vai = async (p, h, sel = '#view') => { await p.goto(URL + h); await p.waitForSelector(sel); await p.waitForTimeout(350); };
+const importaArchivio = async (p, f) => { await vai(p, '#archivio'); await L.chooseFile(p, '[data-act="import-archive"]', f); await p.waitForTimeout(400); };
+const importaPacchetto = async (p, f) => { await vai(p, '#archivio', '#media-panel'); await L.chooseFile(p, '[data-act="media-import"]', f); await p.waitForTimeout(600); return (await p.textContent('#media-panel')).replace(/\s+/g, ' '); };
+const conteggio = async p => (await p.textContent('#media-panel .mcount b')).replace(/\s+/g, '');
+const indiceMedia = p => p.evaluate(() => new Promise(r => { const q = indexedDB.open('travel-assistant-media'); q.onsuccess = () => { const t = q.result.transaction(['indice', 'blob']); const a = t.objectStore('indice').getAll(), k = t.objectStore('blob').getAllKeys(); t.oncomplete = () => r({ indice: Object.fromEntries(a.result.map(x => [x.id_viaggio + '|' + x.media_id, x.sha256])), blob: k.result }); }; }));
+const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img[data-media]', els => els.map(e => e.complete && e.naturalWidth > 0));
+const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1 || [...document.querySelectorAll('#view *')].some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1 && !e.closest('.gmedia.multi, .daystrip, .days, [class*="strip"]'); }));
+
+(async () => {
+  const M = await import('../docs/js/model.js');
+
+  // ---------- modello ----------
+  const v14 = M.validateArchive(demo()), v13 = M.validateArchive(a13), vp = M.validateArchive(aParziale);
+  check('Modello: archivio 1.4 completo valido, con guide, sezioni e immagini', v14.ok && v14.archivio.guide.length === 3 && v14.archivio.guide_sezioni.length === 13 && v14.archivio.media.length === 7);
+  check('Modello: archivio 1.3 senza le nuove strutture valido, elenchi vuoti', v13.ok && v13.archivio.guide.length === 0 && v13.archivio.media.length === 0 && v13.archivio.attivita.every(a => a.guida_id === '' && a.immagine === ''), (v13.errori || []).join('|'));
+  check('Modello: archivio con strutture parziali (immagini senza guide) valido', vp.ok && vp.archivio.guide.length === 0 && vp.archivio.media.length === 7, (vp.errori || []).join('|'));
+  const rotto = demo(); rotto.guide_sezioni[0].guida_id = 'G99'; rotto.media.push({ ...rotto.media[0] });
+  const vr = M.validateArchive(rotto);
+  check('Modello: sezione di una guida inesistente e immagine doppia rifiutate con messaggio', !vr.ok && vr.errori.length >= 2, (vr.errori || []).join('|'));
+  const sez = M.guideSections(v14.archivio, 'G01');
+  const disordine = demo(); disordine.guide_sezioni.reverse();
+  check('Modello: sezioni nell\'ordine indicato dall\'archivio, anche se le righe arrivano mescolate', sez.map(s => s.sezione_id).join() === 'GS01,GS02,GS03,GS04,GS05,GS06,GS07,GS08,GS09,GS10' && M.guideSections(M.validateArchive(disordine).archivio, 'G01').map(s => s.sezione_id).join() === sez.map(s => s.sezione_id).join());
+  const st0 = M.mediaStatus(v14.archivio, {});
+  check('Modello: stato immagini senza pacchetto: 7 richieste, 0 presenti, 7 mancanti', st0.richiesti.length === 7 && st0.presenti.length === 0 && st0.mancanti.length === 7);
+  const ok = M.validateImagePackage(PK, { idViaggio: 'demo' });
+  check('Pacchetto valido riconosciuto', ok.ok && ok.pacchetto.immagini.length === 7 && ok.pacchetto.completo);
+  check('Pacchetto di un altro viaggio rifiutato', !M.validateImagePackage(PK, { idViaggio: 'altro' }).ok);
+  check('Pacchetto di versione sconosciuta rifiutato', !M.validateImagePackage({ ...PK, versione_pacchetto: 99 }, { idViaggio: 'demo' }).ok);
+  check('Pacchetto senza i dati di un\'immagine rifiutato', !M.validateImagePackage(JSON.parse(fs.readFileSync(file.incompleto, 'utf8')), { idViaggio: 'demo' }).ok);
+  check('Pacchetto dichiarato completo ma parziale rifiutato', !M.validateImagePackage(JSON.parse(fs.readFileSync(file.completoFalso, 'utf8')), { idViaggio: 'demo' }).ok);
+  check('Valori che non sono pacchetti non fanno eccezione', [null, [], 'x', 5, {}, { tipo: 'immagini' }].every(x => M.validateImagePackage(x, { idViaggio: 'demo' }).ok === false));
+  const piano = M.imagePackagePlan({ revisione: '20260101-000000', immagini: [{ media_id: 'A', sha256: 'x' }, { media_id: 'B', sha256: 'y' }, { media_id: 'C', sha256: 'z' }, { media_id: 'D', sha256: 'w' }] }, { A: { sha256: 'x', revisione: '20250101-000000' }, B: { sha256: 'q', revisione: '20250101-000000' }, C: { sha256: 'q', revisione: '20270101-000000' } });
+  check('Piano di importazione: uguale, sostituita se più recente, mai da una più vecchia, nuova', piano.uguali[0].media_id === 'A' && piano.sostituite[0].media_id === 'B' && piano.obsolete[0].media_id === 'C' && piano.nuove[0].media_id === 'D');
+
+  const b = await chromium.launch();
+
+  // ---------- demo con immagini: Programma ----------
+  let { c, p } = await apri(b);
+  await vai(p, '#programma/2026-11-28', '.acards');
+  check('Programma: una card per attività, nell\'ordine del giorno', (await p.$$eval('.acard', e => e.map(x => x.dataset.att))).join() === 'A04,A05,A06,A07');
+  check('Card: immagine a sinistra, orario, titolo e descrizione a destra', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A04"]'); const i = k.querySelector('.acard-imgw').getBoundingClientRect(), m = k.querySelector('.acard-main').getBoundingClientRect(); return i.right <= m.left && i.width >= 90 && /09:30/.test(k.querySelector('.acard-time').textContent) && !!k.querySelector('h3').textContent && !!k.querySelector('.acard-d'); }));
+  const img = await immaginiCaricate(p, '.acards');
+  check('Card: le immagini importate si vedono (3 su 4 attività ne hanno una)', img.length === 3 && img.every(Boolean), JSON.stringify(img));
+  check('Card senza immagine: grafica di riserva, nessun riquadro vuoto', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A07"] .mbox'); return !k.querySelector('img') && !!k.querySelector('svg') && k.getBoundingClientRect().width >= 90; }));
+  check('Card: nessun elemento esce dallo schermo', !(await fuoriSchermo(p)));
+  check('Card: "Spesa" su ogni attività, come prima', await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 4);
+  check('Card: Tassista dove c\'è un indirizzo locale', await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
+  check('Card: avvertenza in evidenza', (await p.textContent('.acard[data-att="A04"] .acard-warn')).includes('Pavimentazione'));
+  check('Card: testo originale della giornata ancora raggiungibile', await p.locator('details.prog-testo').count() === 1);
+  // azioni: una risorsa = apertura diretta, più risorse = elenco
+  check('Azione con una sola risorsa: collegamento diretto', await p.locator('.acard[data-att="A04"] .acard-acts a.mini[href^="https://example.org/quartiere"]').count() === 1 && await p.locator('.acard[data-att="A04"] [data-act="act-sheet"][data-k="siti"]').count() === 0);
+  await p.click('.acard[data-att="A04"] [data-act="act-sheet"][data-k="mappe"]'); await p.waitForSelector('#sheet');
+  check('Azione con più risorse: elenco compatto (2 mappe online + 1 mappa salvata)', await p.locator('#sheet .row').count() === 3 && await p.locator('#sheet [data-act="media-zoom"]').count() === 1 && (await p.textContent('#sheet')).includes('serve la rete'));
+  await p.click('#sheet [data-act="media-zoom"]'); await p.waitForSelector('.overlay.zoom img');
+  check('Mappa statica: si apre come immagine ingrandibile, con didascalia', await p.locator('#sheet').count() === 0 && await p.$eval('.overlay.zoom img', e => e.naturalWidth > 0) && !!(await p.textContent('.zoom-cap')));
+  const w1 = await p.$eval('.overlay.zoom img', e => e.getBoundingClientRect().width);
+  await p.click('.zoom-box'); await p.waitForTimeout(150);
+  check('Mappa statica: un tocco la ingrandisce', await p.$eval('.overlay.zoom img', e => e.getBoundingClientRect().width) > w1 * 1.8);
+  await p.click('[data-act="close-overlay"]'); await p.waitForTimeout(150);
+  await p.click('.acard[data-att="A04"] [data-act="act-sheet"][data-k="mappe"]'); await p.waitForSelector('#sheet');
+  await p.mouse.click(195, 60); await p.waitForTimeout(150);
+  check('Elenco: si chiude toccando fuori', await p.locator('#sheet').count() === 0);
+  await p.click('.acard[data-att="A04"] [data-act="copy-addr"]'); await p.waitForTimeout(200);
+  check('Copia indirizzo: negli appunti c\'è l\'indirizzo dell\'attività', (await p.evaluate(() => navigator.clipboard.readText())) === (v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo_locale || v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo));
+
+  // ---------- guida ----------
+  await p.evaluate(() => { document.getElementById('view').scrollTop = 260; });
+  await p.click('.acard[data-att="A04"] a.acard-imgw'); await p.waitForSelector('.ghead');
+  check('Guida: l\'immagine della card apre la guida dell\'attività', (await p.evaluate(() => location.hash)) === '#guida/G01/A04' && (await p.textContent('.gtitle')).includes('Quartiere storico'));
+  const titoli = await p.$$eval('.gsec[data-tipo]', e => e.map(x => x.dataset.tipo));
+  check('Guida: sezioni nell\'ordine dell\'archivio', titoli.join() === sez.map(s => s.tipo).join(), titoli.join());
+  check('Guida: nome locale, giorno e orario dell\'attività', (await p.textContent('.ghead')).includes('示例老街') && (await p.textContent('.ghead')).includes('09:30'));
+  check('Guida: galleria con più immagini, tutte caricate', (await immaginiCaricate(p, '.gmedia.multi')).length >= 2 && (await immaginiCaricate(p, '#view')).every(Boolean));
+  check('Guida: indirizzo, collegamenti e fonti in fondo', await p.locator('.gaddr').count() === 1 && (await p.textContent('#view')).includes('Collegamenti') && (await p.textContent('#view')).includes('Fonti'));
+  check('Guida: niente esce dallo schermo', !(await fuoriSchermo(p)));
+  await p.click('.subhead .sh-back'); await p.waitForSelector('.acards'); await p.waitForTimeout(250);
+  check('Guida: Indietro torna allo stesso giorno e alla stessa posizione', (await p.evaluate(() => location.hash)) === '#programma/2026-11-28' && Math.abs(await p.evaluate(() => document.getElementById('view').scrollTop) - 260) < 4);
+  await vai(p, '#guida/G99/A04');
+  check('Guida inesistente: messaggio, nessun errore', (await p.textContent('#view')).includes('Guida non presente'));
+  await vai(p, '#archivio', '#media-panel');
+  check('Archivio: schema 1.4 e conteggio immagini 7 / 7', (await p.textContent('#view')).includes('1.4') && await conteggio(p) === '7/7' && (await p.textContent('#media-panel')).includes('Tutte le immagini'));
+  // senza rete
+  await c.setOffline(true);
+  await vai(p, '#guida/G01/A04', '.ghead');
+  check('Senza rete: guida e immagini disponibili', (await immaginiCaricate(p, '#view')).every(Boolean) && (await immaginiCaricate(p, '#view')).length >= 3);
+  await c.setOffline(false);
+  // testo ingrandito
+  await vai(p, '#impostazioni');
+  await p.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  await vai(p, '#programma/2026-11-28', '.acards'); await p.evaluate(() => { document.documentElement.style.fontSize = '130%'; }); await p.waitForTimeout(150);
+  check('Card con testo ingrandito: niente esce dallo schermo', !(await fuoriSchermo(p)));
+  await c.close();
+
+  // ---------- archivio senza immagini sul telefono, poi pacchetti ----------
+  ({ c, p } = await apri(b, { archivio: fArch.demo }));
+  await vai(p, '#programma/2026-11-28', '.acards');
+  check('Senza pacchetto: card con grafica di riserva, nessuna immagine rotta', await p.locator('.acard img').count() === 0 && await p.locator('.acard .mbox svg').count() === 4);
+  await vai(p, '#guida/G01/A04', '.ghead');
+  check('Senza pacchetto: la guida si legge comunque per intero', (await p.$$eval('.gsec[data-tipo]', e => e.length)) === 10 && await p.locator('#view img').count() === 0);
+  await p.click('.ghero'); await p.waitForSelector('.zoom-msg');
+  check('Senza pacchetto: toccando l\'immagine si spiega come importarla', (await p.textContent('.zoom-msg')).includes('non ancora importata'));
+  await p.click('[data-act="close-overlay"]');
+  await vai(p, '#archivio', '#media-panel');
+  check('Archivio: 0 / 7 ed elenco delle risorse mancanti', await conteggio(p) === '0/7' && (await p.textContent('#media-panel')).includes('7 immagini ancora da importare') && await p.locator('#media-panel details .row').count() === 7);
+
+  const vuoto = JSON.stringify(await indiceMedia(p));
+  for (const [nome, f, atteso] of [['file troncato', file.troncato, /non è leggibile|incompleto/], ['file che non è un pacchetto', file.nonPacchetto, /non è un pacchetto/], ['altro viaggio', file.altroViaggio, /altro viaggio/], ['versione sconosciuta', file.versione, /versione diversa/],
+    ['dati mancanti', file.incompleto, /incompleto/], ['completo solo di nome', file.completoFalso, /dichiarato completo/], ['impronta che non corrisponde', file.impronta, /impronta/], ['contenuto che non è un\'immagine', file.finto, /non è un'immagine/]]) {
+    const t = await importaPacchetto(p, f);
+    check(`Pacchetto rifiutato (${nome}): messaggio chiaro e nessuna immagine scritta`, atteso.test(t) && await conteggio(p) === '0/7' && JSON.stringify(await indiceMedia(p)) === vuoto, t.slice(0, 160));
+  }
+  let t = await importaPacchetto(p, file.parziale);
+  check('Pacchetto parziale: entrano 3 immagini, restano 4 da importare', /3 nuove/.test(t) && await conteggio(p) === '3/7' && await p.locator('#media-panel details .row').count() === 4, t.slice(0, 200));
+  const dopo3 = JSON.stringify(await indiceMedia(p));
+  t = await importaPacchetto(p, file.impronta);
+  check('Pacchetto danneggiato dopo un\'importazione riuscita: le immagini presenti restano intatte', /intatte/.test(t) && await conteggio(p) === '3/7' && JSON.stringify(await indiceMedia(p)) === dopo3);
+  t = await importaPacchetto(p, file.altroViaggio);
+  check('Pacchetto di un altro viaggio: non sovrascrive nulla', await conteggio(p) === '3/7' && JSON.stringify(await indiceMedia(p)) === dopo3);
+  t = await importaPacchetto(p, file.completo);
+  check('Aggiornamento incrementale: entrano solo le 4 mancanti, le altre non si duplicano', /4 nuove, 0 sostituite, 3 già presenti/.test(t) && await conteggio(p) === '7/7' && (await indiceMedia(p)).blob.length === 7, t.slice(0, 200));
+  t = await importaPacchetto(p, file.completo);
+  check('Stesso pacchetto due volte: nessun doppione', /0 nuove, 0 sostituite, 7 già presenti/.test(t) && (await indiceMedia(p)).blob.length === 7);
+  t = await importaPacchetto(p, file.vecchio);
+  check('Pacchetto più vecchio con un\'immagine diversa: non sostituisce quella presente e lo dice', /più vecchie/.test(t) && (await indiceMedia(p)).indice['demo|M01'] === sha('M01'), t.slice(0, 220));
+  t = await importaPacchetto(p, file.nuovo);
+  let im = await indiceMedia(p);
+  check('Pacchetto più recente: sostituisce l\'immagine, senza lasciare dati orfani', /1 sostituite/.test(t) && im.indice['demo|M01'] === sha('M02') && im.blob.length === 6 && await conteggio(p) === '7/7', t.slice(0, 200) + ' blob=' + im.blob.length);
+  await vai(p, '#programma/2026-11-28', '.acards');
+  check('Dopo l\'importazione: le card mostrano le immagini', (await immaginiCaricate(p, '.acards')).filter(Boolean).length === 3);
+  // riapertura: le immagini restano
+  await p.reload(); await p.waitForSelector('.acards'); await p.waitForTimeout(500);
+  check('Riapertura dell\'app: immagini ancora presenti', (await immaginiCaricate(p, '.acards')).filter(Boolean).length === 3);
+  // importare di nuovo l'archivio non tocca le immagini
+  await importaArchivio(p, fArch.demo); await vai(p, '#archivio', '#media-panel');
+  check('Nuova importazione dell\'archivio: immagini intatte', await conteggio(p) === '7/7' && (await indiceMedia(p)).blob.length === 6);
+  // archivio che non usa più un'immagine: rimozione solo su richiesta, e mai se serve all'archivio precedente
+  await importaArchivio(p, fArch.senzaM07); await vai(p, '#archivio', '#media-panel');
+  check('Immagine non più citata ma usata dall\'archivio precedente: non si propone di rimuoverla', await conteggio(p) === '6/6' && await p.locator('[data-act="media-clean"]').count() === 0 && !!(await indiceMedia(p)).indice['demo|M07']);
+  await importaArchivio(p, fArch.senzaM07); await vai(p, '#archivio', '#media-panel');
+  check('Immagine non più usata: la rimozione è proposta, non automatica', await p.locator('[data-act="media-clean"]').count() === 1 && !!(await indiceMedia(p)).indice['demo|M07']);
+  await p.click('[data-act="media-clean"]'); await p.waitForTimeout(250);
+  check('Rimozione: il primo tocco chiede conferma', (await p.textContent('[data-act="media-clean"]')).includes('Conferma') && !!(await indiceMedia(p)).indice['demo|M07']);
+  await p.click('[data-act="media-clean"]'); await p.waitForTimeout(400);
+  im = await indiceMedia(p);
+  check('Rimozione confermata: tolta solo l\'immagine non usata', !im.indice['demo|M07'] && Object.keys(im.indice).length === 6 && await conteggio(p) === '6/6');
+  // un altro viaggio non vede le immagini di questo, e non le cancella
+  await importaArchivio(p, (() => { const a = demo(); a.id_viaggio = 'altro-viaggio'; a.dimostrativo = false; return F.write('arch-altro14.json', a); })());
+  await vai(p, '#archivio', '#media-panel');
+  check('Altro viaggio: non usa le immagini del primo (0 / 7) e non le elimina', await conteggio(p) === '0/7' && Object.keys((await indiceMedia(p)).indice).length === 6);
+  await c.close();
+
+  // ---------- archivi senza o con parte delle nuove strutture ----------
+  ({ c, p } = await apri(b, { archivio: fArch.a13 }));
+  await vai(p, '#programma/2026-11-28', '.acards');
+  check('Archivio 1.3: card senza guida né immagini, azioni di sempre', await p.locator('.acard').count() === 4 && await p.locator('.acard a[href^="#guida/"]').count() === 0 && await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 4 && await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
+  await vai(p, '#archivio');
+  check('Archivio 1.3: nessun pannello immagini', await p.locator('#media-panel').count() === 0 && (await p.textContent('#view')).includes('1.3'));
+  await c.close();
+  ({ c, p } = await apri(b, { archivio: fArch.parziale, scheme: 'dark' }));
+  await vai(p, '#programma/2026-11-28', '.acards');
+  check('Strutture parziali (immagini senza guide): card con immagine ingrandibile e nessun pulsante Guida', await p.locator('.acard a[href^="#guida/"]').count() === 0 && await p.locator('.acard[data-att="A04"] .mbox').count() === 1);
+  check('Tema scuro: testo delle card leggibile', await p.evaluate(() => { const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+    const k = document.querySelector('.acard'), h = k.querySelector('h3'); const a = lum(getComputedStyle(h).color), z = lum(getComputedStyle(k).backgroundColor); return (Math.max(a, z) + .05) / (Math.min(a, z) + .05) >= 4.5; }));
+  await c.close();
+
+  check('Nessun errore JavaScript', errs.length === 0, errs.join(' | '));
+  await b.close();
+  process.exit(R.print() ? 1 : 0);
+})().catch(e => { R.print(); console.error(e); process.exit(1); });
