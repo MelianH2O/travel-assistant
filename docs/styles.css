@@ -569,12 +569,23 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .aleg-b p { margin: 0 0 6px; }
 .mini .n { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--org); color: var(--card); font-size: .706rem; display: inline-flex; align-items: center; justify-content: center; }
 .mini.doc .n, .mini.strong .n { background: var(--on-fill); color: var(--org); }
-/* Testo originale della giornata: riga discreta, richiudibile */
-details.prog-testo { background: var(--neutral-soft); border-radius: 16px; padding: 0 14px; }
-details.prog-testo > summary { color: var(--text); padding: 13px 0; display: flex; align-items: center; justify-content: space-between; }
-details.prog-testo > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-right: 4px; transition: transform .15s; }
-details.prog-testo[open] > summary::after { transform: rotate(-135deg); }
-details.prog-testo > .card { background: none; border: 0; padding: 0 0 12px; margin: 0; box-shadow: none; }
+/* Tendine della guida e riepiloghi della giornata: stessa meccanica delle Emergenze */
+.fold.gfold { margin-top: 10px; border-radius: 18px; background: var(--neutral-soft); overflow: hidden; }
+.fold.gfold > summary { border: 0; border-radius: 0; background: transparent; min-height: 58px; padding: 8px 14px 8px 16px; gap: 12px; }
+.fold.gfold > summary b { font-size: 1.059rem; line-height: 1.25; }
+.fold.gfold > summary > .ico { color: var(--muted); transform: rotate(90deg); }
+.fold.gfold[open] > summary > .ico { transform: rotate(-90deg); }
+.gfold-i { flex: none; display: flex; color: var(--org); }
+.gfold-i .ico { width: 22px; height: 22px; }
+.gfold-b { padding: 2px 16px 16px; line-height: 1.5; }
+.gfold-b > .pre, .gfold-b > p { margin: 0; }
+.gfold-b .card { margin: 0; }
+.gfold-b .gmedia:first-child { margin-top: 0; }
+.prog-rie { margin: 14px 0 12px; }
+#prog-hotel { margin-top: 2px; }
+.rotta-f { color: var(--org); font-weight: 600; }
+.ainfo-hotel { color: inherit; text-decoration: none; align-items: center; }
+.ainfo-hotel .chev { color: var(--muted); display: flex; } .ainfo-hotel .chev .ico { width: 18px; height: 18px; }
 
 /* Riquadro immagine: la grafica di riserva sta sotto, l'immagine (se c'è) la copre. */
 .mbox { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--org-soft); color: var(--org); overflow: hidden; }
@@ -607,9 +618,21 @@ details.prog-testo > .card { background: none; border: 0; padding: 0 0 12px; mar
 .ghead { margin: 0 2px 14px; }
 .gtitle { margin: 0 0 2px; font-size: 1.529rem; line-height: 1.2; }
 .gloc { margin: 0 0 4px; font-size: 1.176rem; color: var(--muted); }
-.gsec { margin-bottom: 16px; }
-.gsec > h2 { margin: 0 2px 8px; }
-.gsec[data-tipo="avvertenze"] .gtext { background: var(--amber-soft); border-color: transparent; }
+.gwhen { margin: 4px 0 0; font-size: 1.059rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gintro { margin: 0 2px 4px; font-size: 1.059rem; line-height: 1.5; }
+.gintro p { margin: 0 0 8px; }
+.gwarn { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-weight: 600; font-size: .941rem; }
+.gwarn .ico { width: 19px; height: 19px; flex: none; margin-top: 1px; }
+.gacts .mini { background: var(--neutral-soft); color: var(--text); }
+.gacts .mini .ico { color: var(--org); }
+.gacts .mini.doc { background: var(--org-fill); color: var(--on-fill); } .gacts .mini.doc .ico { color: inherit; }
+.gaddr-box { margin-bottom: 4px; }
+.gfonti { margin: 14px 2px 8px; }
+.gfonti > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--muted); font-size: .941rem; }
+.gfonti > summary::-webkit-details-marker { display: none; }
+.gfonti > summary span { flex: 1; }
+.gfonti > summary .ico { width: 18px; height: 18px; flex: none; }
+.gfonti > summary .ico:last-child { transition: transform .15s; } .gfonti[open] > summary .ico:last-child { transform: rotate(90deg); }
 .gtext { line-height: 1.5; }
 .gtext p { margin: 0 0 8px; } .gtext p:last-child { margin-bottom: 0; }
 .glist { margin: 0; padding-left: 20px; } .glist li + li { margin-top: 6px; }

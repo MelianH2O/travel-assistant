@@ -1028,6 +1028,31 @@
             "indirizzo": "",
             "coordinate": "",
             "sistema_coordinate": ""
+        },
+        {
+            "attivita_id": "A21",
+            "data": "2026-11-30",
+            "ora_inizio": "13:30",
+            "ora_fine": "",
+            "fascia": "",
+            "ordine": "",
+            "titolo": "Check-in Hotel Esempio Porto",
+            "descrizione": "Camera disponibile dalle 14: si possono lasciare i bagagli.",
+            "localita": "",
+            "tipo": "hotel",
+            "stato_prenotazione": "confermato",
+            "documenti": "",
+            "nome_locale": "",
+            "indirizzo_locale": "",
+            "stato_indirizzo": "",
+            "immagine": "",
+            "guida_id": "",
+            "indicazioni": "",
+            "info_pratiche": "",
+            "avvertenze": "",
+            "indirizzo": "",
+            "coordinate": "",
+            "sistema_coordinate": ""
         }
     ],
     "partecipanti": [

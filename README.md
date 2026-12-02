@@ -124,6 +124,9 @@ Sull'iPhone: app **Viaggio › Altro › Archivio e backup › Importa archivio 
 - **Blocco pratico sempre visibile:** luogo, indirizzo locale con copia, come arrivare, da sapere, avvertenze.
 - **Azioni pertinenti:** Mappa, Biglietti, Documenti, Sito, Tassista, Spesa. Una sola risorsa si apre subito, più risorse aprono un elenco. Le mappe statiche si aprono come immagini ingrandibili.
 - **Guida interna** (`#guida/<guida_id>/<attivita_id>`): sezioni nell'ordine dell'archivio, galleria, indirizzo, collegamenti, fonti. Si apre dall'immagine o da "Scopri il luogo e cosa vedere"; Indietro riporta allo stesso giorno e alla stessa posizione.
+- **Guida a tendine:** immagine, titolo, nome locale, orario, introduzione, avvertenze, azioni e indirizzo restano sempre visibili; le altre sezioni si aprono una per una, con Apri tutto e Chiudi tutto.
+- **Hotel una volta sola nella giornata:** se una card di check-in o check-out si riferisce con certezza a un hotel, porta lei alla scheda e la riga in fondo non si ripete. La regola non legge i titoli (vedi `hotelLinks` in `docs/js/model.js`); nei casi dubbi restano sia la card sia le righe degli hotel.
+- **Riepiloghi a tendina** in fondo ai giorni con attività: documenti, spostamenti, note, testo originale. Nei giorni di cambio città l'intestazione mostra origine e destinazione, prese dalle schede degli hotel.
 - **Immagini in un pacchetto a parte**, importato da Archivio e backup, che mostra quante sono presenti e quali mancano. Stanno in un database separato: quello con archivio, spese e spunte resta alla versione 1.
 - **Schema 1.4**, descritto in `SCHEMA.md`. Gli archivi precedenti continuano a funzionare.
 - **Generatore:** `node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente <cartella> --uscita <cartella>` ridimensiona, comprime, toglie i metadati e scrive pacchetto e resoconto. Le immagini del viaggio non entrano mai nel repository.

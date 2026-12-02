@@ -477,6 +477,37 @@ export function hotelsForDay(arch, giorno) {
   return { partenza, destinazione, trasferimento: !!(partenza && destinazione && partenza.hotel_id !== destinazione.hotel_id) };
 }
 
+// 0.10.0: a quale hotel si riferisce un'attività di tipo "hotel" del giorno, e in che ruolo.
+// Solo quando i dati non lasciano dubbi; i titoli non vengono mai letti.
+//  - giorno con un solo evento d'albergo (solo arrivo o solo partenza) e una sola attività "hotel": è quella;
+//  - giorno di cambio d'albergo con esattamente due attività "hotel", entrambe con orario e in orari diversi:
+//    la prima è il check-out dell'hotel di partenza, la seconda il check-in di quello di destinazione;
+//  - se l'attività porta un nome o un indirizzo locale diverso da quello dell'hotel, nessuna associazione.
+// In ogni altro caso non si associa nulla e chi disegna la giornata conserva entrambe le informazioni.
+export function hotelLinks(arch, giorno) {
+  const { partenza, destinazione } = hotelsForDay(arch, giorno);
+  const diversi = !!(partenza && destinazione && partenza.hotel_id !== destinazione.hotel_id);
+  const P = partenza && (!destinazione || diversi) && partenza.check_out_data === giorno.data ? partenza : null;
+  const A = destinazione && (!partenza || diversi) && destinazione.check_in_data === giorno.data ? destinazione : null;
+  const H = activitiesForDay(arch, giorno.data).filter(a => a.tipo === 'hotel');
+  const stesso = (x, y) => !x || !y || x.trim() === y.trim();
+  const compatibile = (a, h) => stesso(a.nome_locale, h.nome_cinese) && stesso(a.indirizzo_locale, h.indirizzo_cinese);
+  const per = {};
+  if (P && A) {
+    if (H.length === 2 && H[0].ora_inizio && H[1].ora_inizio && H[0].ora_inizio < H[1].ora_inizio && compatibile(H[0], P) && compatibile(H[1], A)) {
+      per[H[0].attivita_id] = { hotel: P, ruolo: 'checkout' }; per[H[1].attivita_id] = { hotel: A, ruolo: 'checkin' };
+    }
+  } else if ((P || A) && H.length === 1 && compatibile(H[0], P || A)) per[H[0].attivita_id] = { hotel: P || A, ruolo: P ? 'checkout' : 'checkin' };
+  const collegati = new Set(Object.values(per).map(x => x.hotel.hotel_id));
+  return { per, partenza: P, arrivo: A, notte: destinazione, collegati, incerte: H.some(a => !per[a.attivita_id]) };
+}
+// Giornata di spostamento fra due città, solo se entrambe sono scritte nelle schede dei due hotel e sono diverse.
+export function dayRoute(arch, giorno) {
+  const { partenza, destinazione, trasferimento } = hotelsForDay(arch, giorno);
+  const da = trasferimento ? str(partenza.citta) : '', aa = trasferimento ? str(destinazione.citta) : '';
+  return da && aa && da.toLowerCase() !== aa.toLowerCase() ? { da, a: aa } : null;
+}
+
 // Stato dell'indirizzo: valori espliciti, nessuna ricerca di parole nel testo.
 // Solo "verificato" (maiuscole, accenti e spazi esterni ignorati) conta come verificato;
 // qualsiasi altro valore ("da verificare", "non ancora verificato", vuoto, …) NON lo è.

@@ -656,7 +656,23 @@ function trasferimentoSemplice(a, x) {
   return a.tipo === 'trasferimento' && !a.immagine && !x.guida && !a.indirizzo_locale && !x.indirizzo && !a.indicazioni && !a.info_pratiche && !a.avvertenze
     && ![x.mappe, x.mappeStatiche, x.biglietti, x.documenti, x.nonApribili, x.siti, x.altri].some(l => l.length);
 }
-function activityCard(a, attuale) {
+// Azioni operative di un'attività: le stesse nella card e in testa alla guida. Solo quelle che hanno qualcosa da aprire.
+function azioniDi(a, x, { spesa = false, hl = null } = {}) {
+  return [
+    actionButton('mappe', 'Mappa', 'pin', mappeDi(x), a.attivita_id),
+    actionButton('biglietti', 'Biglietti', 'ticket', x.biglietti, a.attivita_id, 'doc'),
+    actionButton('documenti', 'Documenti', 'file', x.documenti, a.attivita_id, 'doc'),
+    actionButton('siti', 'Sito', 'globe', x.siti, a.attivita_id),
+    hl ? `<a class="mini" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}">${icon('bed')}<span>Scheda hotel</span></a>` : '',
+    a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>`
+      : hl && hl.hotel.indirizzo_cinese ? `<button class="mini" data-act="taxi" data-id="${esc(hl.hotel.hotel_id)}">${icon('car')}<span>Tassista</span></button>` : '',
+    ...x.altri.map(l => linkButton(l)),
+    spesa ? spesaLink(a) : '',
+  ].filter(Boolean);
+}
+const colonne = n => (n <= 4 ? n : n <= 6 ? 3 : 4);
+// hl: l'hotel a cui l'attività si riferisce con certezza (M.hotelLinks), oppure niente.
+function activityCard(a, attuale, hl = null) {
   const x = M.activityActions(S.arch, a);
   const ora = M.timeLabel(a);
   if (trasferimentoSemplice(a, x)) {
@@ -671,30 +687,23 @@ function activityCard(a, attuale) {
   const mid = a.immagine || (x.guida && x.guida.immagine) || '';
   const conImg = !!M.mediaOf(S.arch, mid);          // l'archivio prevede un'immagine: se non è ancora sul telefono resta la grafica di riserva
   const box = conImg ? mediaBox(mid, a.tipo, 'acard-img') : '';
-  const cat = CATEGORIA[a.tipo] || '';
+  const cat = hl ? (hl.ruolo === 'checkout' ? 'Check-out · hotel di partenza' : 'Check-in · hotel di questa notte') : CATEGORIA[a.tipo] || '';
   const luogo = a.localita || x.indirizzo && a.indirizzo || '';
   const locale = a.indirizzo_locale || '';
   const righe = [
+    hl && !a.localita && !a.indirizzo_locale && !a.nome_locale ? `<a class="ainfo-r ainfo-hotel" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}">${icon('bed')}<div class="grow"><b>${esc(hl.hotel.nome)}</b>${hl.hotel.nome_cinese ? `<div class="zh">${esc(hl.hotel.nome_cinese)}</div>` : ''}${hl.hotel.citta ? `<div class="sub">${esc(hl.hotel.citta)}</div>` : ''}</div><span class="chev">${icon('right')}</span></a>` : '',
     luogo || locale || a.nome_locale ? `<div class="ainfo-r">${icon('pin')}<div class="grow">${luogo ? `<b>${esc(luogo)}</b>` : ''}${a.nome_locale ? `<div class="zh">${esc(a.nome_locale)}</div>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : a.indirizzo && a.indirizzo !== luogo ? `<div class="sub">${esc(a.indirizzo)}</div>` : ''}${locale && !M.addressVerified(a) ? `<div class="addr-warn">${icon('alert')} Indirizzo da verificare</div>` : ''}</div>${x.indirizzo ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(x.indirizzo)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div>` : '',
     a.indicazioni ? `<div class="ainfo-r">${icon('route')}<p class="grow pre">${nl(a.indicazioni)}</p></div>` : '',
     a.info_pratiche ? `<div class="ainfo-r">${icon('info')}<p class="grow pre">${nl(a.info_pratiche)}</p></div>` : '',
     a.avvertenze ? `<div class="ainfo-r acard-warn">${icon('alert')}<p class="grow pre">${nl(a.avvertenze)}</p></div>` : '',
     ...x.nonApribili.map(d => `<div class="ainfo-r">${icon('file')}<p class="grow">${esc(d.titolo || d.documento_id)} <span class="muted">(documento non apribile da qui)</span></p></div>`),
   ].filter(Boolean);
-  const azioni = [
-    actionButton('mappe', 'Mappa', 'pin', mappeDi(x), a.attivita_id),
-    actionButton('biglietti', 'Biglietti', 'ticket', x.biglietti, a.attivita_id, 'doc'),
-    actionButton('documenti', 'Documenti', 'file', x.documenti, a.attivita_id, 'doc'),
-    actionButton('siti', 'Sito', 'globe', x.siti, a.attivita_id),
-    a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : '',
-    ...x.altri.map(l => linkButton(l)),
-    spesaLink(a),
-  ].filter(Boolean);
-  return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}" data-att="${esc(a.attivita_id)}">
+  const azioni = azioniDi(a, x, { spesa: true, hl });
+  return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}" data-att="${esc(a.attivita_id)}"${hl ? ` data-hotel="${esc(hl.hotel.hotel_id)}" data-ruolo="${hl.ruolo}"` : ''}>
     <div class="acard-top">
       ${conImg ? `<div class="acard-side">${guida ? `<a class="acard-imgw" href="${guida}" aria-label="Apri la guida: ${esc(x.guida.titolo)}">${box}</a>` : S.mediaIdx[mid] ? `<button class="acard-imgw" data-act="media-zoom" data-id="${esc(mid)}" aria-label="Ingrandisci l'immagine">${box}</button>` : `<span class="acard-imgw">${box}</span>`}
         ${guida && v === 'exp' ? `<a class="acard-esplora" href="${guida}" aria-hidden="true" tabindex="-1">${icon('book')}<span>Esplora</span></a>` : ''}</div>`
-        : v === 'log' ? `<span class="acard-ico" aria-hidden="true">${icon(ICONA_CARD[a.tipo] || 'calendar')}</span>` : ''}
+        : v === 'log' ? `<span class="acard-ico" aria-hidden="true">${icon(hl && hl.ruolo === 'checkout' ? 'logout' : ICONA_CARD[a.tipo] || 'calendar')}</span>` : ''}
       <div class="acard-main">
         ${cat || attuale ? `<div class="acard-cat">${v !== 'log' && !conImg && cat ? icon(ICONA_CARD[a.tipo] || 'calendar') : ''}<span>${esc(cat)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}</div>` : ''}
         ${ora ? `<div class="acard-time">${esc(ora)}</div>` : ''}
@@ -704,7 +713,7 @@ function activityCard(a, attuale) {
       </div>
     </div>
     ${righe.length ? `<div class="acard-info">${righe.join('')}</div>` : ''}
-    <div class="acard-acts" style="--cols:${azioni.length <= 4 ? azioni.length : azioni.length <= 6 ? 3 : 4}">${azioni.join('')}</div>
+    <div class="acard-acts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>
     ${guida ? `<a class="acard-guide" href="${guida}">${icon('book')}<span>Scopri il luogo e cosa vedere</span>${icon('right')}</a>` : ''}
   </article>`;
 }
@@ -745,35 +754,43 @@ function testoSezione(t) {
   if (righe.length > 1 && righe.every(r => r.length <= 140)) return `<ul class="glist">${righe.map(r => `<li>${esc(r.replace(/^([-•*]|\d{1,2}[.)])\s+/, ''))}</li>`).join('')}</ul>`;
   return righe.map(r => `<p>${esc(r)}</p>`).join('');
 }
+const ICONA_SEZIONE = { descrizione: 'pin', perche: 'heart', storia: 'landmark', cosa_osservare: 'eye', curiosita: 'bulb', cosa_fare: 'check', consigli: 'info', orari: 'clock', biglietti: 'ticket', come_arrivare: 'route', mappa: 'map', galleria: 'image', altro: 'book' };
+// Tendina della guida: stessa meccanica delle Emergenze (chiusa all'apertura, intestazione tutta cliccabile, più tendine aperte insieme).
+function gFold(key, ico, titolo, html, extra = '') {
+  return `<details class="fold gfold" data-group="${esc(key)}"${extra}${S.gruppiAperti?.[key] ? ' open' : ''}><summary><span class="gfold-i">${icon(ico)}</span><span class="grow"><b>${esc(titolo)}</b></span>${icon('right')}</summary><div class="gfold-b">${html}</div></details>`;
+}
 function viewGuida(id, attId) {
   const a0 = S.arch, g = M.guideOf(a0, id);
   const att = attId ? (a0.attivita || []).find(x => x.attivita_id === attId) : null;
   const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : '#programma'), label: 'Programma' };
   if (!g) return `${subHead('Guida', back)}<div class="empty">Guida non presente nell'archivio.</div>`;
-  const sez = M.guideSections(a0, g.guida_id);
-  const links = M.linksFor(a0, 'guida', g.guida_id);
+  const tutte = M.guideSections(a0, g.guida_id);
+  // Sempre visibile: la prima "descrizione" con testo fa da introduzione. Tutto il resto va in tendine, nell'ordine dell'archivio.
+  const intro = tutte.find(z => z.tipo === 'descrizione' && z.testo) || null;
+  const sez = tutte.filter(z => z !== intro);
   const x = att ? M.activityActions(a0, att) : null;
-  const tutti = x ? [...x.mappe, ...x.siti, ...x.altri] : links;
-  const docs = x ? [...x.biglietti, ...x.documenti] : [];
+  const lg = M.linksFor(a0, 'guida', g.guida_id);
+  // Senza attività di riferimento le azioni vengono dai collegamenti della guida.
+  const azioni = att ? azioniDi(att, x)
+    : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa').map(l => linkButton(l))].filter(Boolean);
   const locale = g.indirizzo_locale || (att && att.indirizzo_locale) || '', latino = g.indirizzo || (att && att.indirizzo) || '';
   const coord = g.coordinate || (att && att.coordinate) || '', sist = g.coordinate ? g.sistema_coordinate : (att && att.sistema_coordinate) || '';
+  const k = z => `guida:${g.guida_id}:${z}`;
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}`;
   return `
   ${subHead('Guida', back)}
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, att ? att.tipo : 'attrazione', 'ghero-img')}</button>` : ''}
   <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
-    ${att ? `<p class="sub">${esc([M.formatDateShort(att.data), M.timeLabel(att)].filter(Boolean).join(' · '))}</p>` : ''}</div>
-  ${sez.map(z => `<section class="gsec" data-tipo="${esc(z.tipo)}"><h2>${esc(z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere')}</h2>
-    ${z.testo ? `<div class="card gtext">${testoSezione(z.testo)}</div>` : ''}
-    ${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}</section>`).join('')}
-  ${locale || latino || coord ? `<section class="gsec"><h2>Indirizzo</h2><div class="card">
-    ${locale ? `<p class="zh gaddr">${esc(locale)}</p>` : ''}${latino ? `<p>${esc(latino)}</p>` : ''}
-    ${coord ? `<p class="sub">Coordinate: ${esc(coord)}${sist ? ` · sistema ${esc(sist)}` : ' · sistema non indicato'}</p>` : ''}
-    <div class="tools-row">${locale || latino ? `<button class="mini" data-act="copy-addr" data-text="${esc(locale || latino)}">${icon('copy')}<span>Copia indirizzo</span></button>` : ''}
-      ${att && att.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(att.attivita_id)}">${icon('car')}<span>Tassista</span></button>` : ''}
-      ${coord ? `<button class="mini" data-act="copy-addr" data-text="${esc(coord)}">${icon('copy')}<span>Copia coordinate</span></button>` : ''}</div></div></section>` : ''}
-  ${docs.length ? `<section class="gsec"><h2>Documenti</h2><div class="tools-row">${docs.map(l => linkButton(l, 'doc')).join('')}</div></section>` : ''}
-  ${tutti.length ? `<section class="gsec"><h2>Collegamenti</h2><div class="tools-row">${tutti.map(l => linkButton(l)).join('')}</div><p class="muted small">I collegamenti con la scritta "online" richiedono la rete.</p></section>` : ''}
-  ${g.fonti || g.verificato_il ? `<section class="gsec"><h2>Fonti</h2><div class="card small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></section>` : ''}`;
+    ${att ? `<p class="gwhen">${esc([M.formatDateShort(att.data), M.timeLabel(att)].filter(Boolean).join(' · '))}</p>` : ''}</div>
+  ${intro ? `<div class="gintro">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
+  ${att && att.avvertenze ? `<p class="gwarn">${icon('alert')}<span class="pre">${nl(att.avvertenze)}</span></p>` : ''}
+  ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
+  ${locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<div class="sub">Coordinate: ${esc(coord)}${sist ? ` · sistema ${esc(sist)}` : ' · sistema non indicato'}</div>` : ''}</div>
+    ${locale || latino ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(locale || latino)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div></div>` : ''}
+  ${sez.length ? foldTools() : ''}
+  ${sez.map(z => gFold(k(z.sezione_id), ICONA_SEZIONE[z.tipo] || 'book', z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere', corpo(z), ` data-tipo="${esc(z.tipo)}"`)).join('')}
+  ${x && x.nonApribili.length ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Documento non apribile da qui: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}
+  ${g.fonti || g.verificato_il ? `<details class="gfonti" data-group="${esc(k('_fonti'))}"${S.gruppiAperti?.[k('_fonti')] ? ' open' : ''}><summary>${icon('book')}<span>Fonti e verifica delle informazioni</span>${icon('right')}</summary><div class="small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></details>` : ''}`;
 }
 // Pannello "Immagini e mappe" in Archivio e backup.
 function mediaPanelHTML() {
@@ -842,6 +859,14 @@ function viewProgramma(sel) {
   const usaAttivita = M.dayUsesActivities(a, g.data);
   const n = g.data === t ? M.nextActivity(a, t, M.nowTimeIn(a.fuso_orario)) : null;
   const attuale = n && n.stato === 'adesso' ? n.attivita : null;
+  // 0.10.0: nei giorni con attività l'hotel compare una volta sola. Se una card di check-in o check-out si riferisce
+  // con certezza a un hotel, è lei l'accesso alla scheda; altrimenti resta la riga dell'hotel, come prima.
+  const hl = M.hotelLinks(a, g);
+  const hotelRighe = [
+    hl.partenza && !hl.collegati.has(hl.partenza.hotel_id) && hl.incerte ? hotelCard(hl.partenza, 'Check-out · hotel di partenza') : '',
+    destinazione && !hl.collegati.has(destinazione.hotel_id) ? hotelCard(destinazione, hl.arrivo ? 'Check-in · hotel di questa notte' : 'Hotel di questa notte') : '',
+  ].filter(Boolean);
+  const rotta = M.dayRoute(a, g);
   return `
   ${subHead(M.formatDateLong(g.data), null)}
   <div class="daystrip">
@@ -852,19 +877,30 @@ function viewProgramma(sel) {
   </div>
   <div class="daynav">
     ${prev ? `<a class="btn" href="#programma/${prev.data}/k" aria-label="Giorno precedente">${icon('left')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
-    <div class="title"><b>${esc(g.zona_destinazione)}</b>${g.data === t ? ' <span class="pill info">Oggi</span>' : ''}<br><span class="sub">Giorno ${i + 1} di ${a.giorni.length}</span></div>
+    <div class="title"><b>${rotta ? `${esc(rotta.da)} <span class="rotta-f" aria-label="verso">→</span> ${esc(rotta.a)}` : esc(g.zona_destinazione)}</b>${g.data === t ? ' <span class="pill info">Oggi</span>' : ''}<br><span class="sub">${rotta ? 'Trasferimento · ' : ''}Giorno ${i + 1} di ${a.giorni.length}</span></div>
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
-  ${usaAttivita
-    ? `<div class="acards">${att.map(x => activityCard(x, x === attuale)).join('')}</div>
-       ${g.programma ? `<details class="more prog-testo" data-group="prog-testo"${S.gruppiAperti?.['prog-testo'] ? ' open' : ''}><summary>Testo originale della giornata</summary><div class="card"><p class="pre small">${nl(g.programma)}</p></div></details>` : ''}`
-    : (g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
-      : (docs.length || g.spostamenti || g.note || destinazione ? '' : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`))}
+  ${usaAttivita ? `
+    <div class="acards">${att.map(x => activityCard(x, x === attuale, hl.per[x.attivita_id] || null)).join('')}</div>
+    ${hotelRighe.length ? `<div class="card tight" id="prog-hotel">${hotelRighe.join('')}</div>` : ''}
+    <div class="prog-rie">
+      ${docs.length ? pFold('prog:doc', 'copy', 'Documenti del giorno', `<div class="card tight" id="prog-docs">${docs.map(docRow).join('')}</div>`, docs.length) : ''}
+      ${g.spostamenti ? pFold('prog:spo', 'route', 'Riepilogo degli spostamenti', `<p class="pre">${nl(g.spostamenti)}</p>`) : ''}
+      ${g.note ? pFold('prog:note', 'note', 'Note della giornata', `<p class="pre">${nl(g.note)}</p>`) : ''}
+      ${g.programma ? pFold('prog-testo', 'book', 'Testo originale della giornata', `<p class="pre small">${nl(g.programma)}</p>`, '', 'prog-testo') : ''}
+    </div>` : `
+  ${g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
+      : (docs.length || g.spostamenti || g.note || destinazione ? '' : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)}
   ${docs.length ? `<h2>Documenti del giorno</h2><div class="card tight" id="prog-docs">${docs.map(docRow).join('')}</div>` : ''}
   ${g.spostamenti ? `<div class="card"><h3>Spostamenti</h3><p class="pre">${nl(g.spostamenti)}</p></div>` : ''}
   ${g.note ? `<div class="card"><h3>Note</h3><p class="pre small">${nl(g.note)}</p></div>` : ''}
-  ${destinazione ? `<h2>Hotel</h2><div class="card tight" id="prog-hotel">${hotelCard(destinazione, trasferimento ? 'Check-in' : 'Notte')}</div>` : ''}
+  ${destinazione ? `<h2>Hotel</h2><div class="card tight" id="prog-hotel">${hotelCard(destinazione, trasferimento ? 'Check-in' : 'Notte')}</div>` : ''}`}
   ${g.valuta_predefinita ? `<p class="muted small">Valuta del giorno: ${esc(g.valuta_predefinita)}</p>` : ''}`;
+}
+
+// Riepilogo a tendina in fondo alla giornata.
+function pFold(key, ico, titolo, html, conta = '', cls = '') {
+  return `<details class="fold gfold pfold ${cls}" data-group="${esc(key)}"${S.gruppiAperti?.[key] ? ' open' : ''}><summary><span class="gfold-i">${icon(ico)}</span><span class="grow"><b>${esc(titolo)}</b></span>${conta !== '' ? `<span class="cnt">${conta}</span>` : ''}${icon('right')}</summary><div class="gfold-b">${html}</div></details>`;
 }
 
 function docRow(d) {

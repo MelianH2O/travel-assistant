@@ -319,6 +319,14 @@ La card del Programma ha tre varianti decise da `tipo`, senza campi dedicati: es
 Un `trasferimento` senza indirizzo, documenti, collegamenti, immagine e note diventa una riga compatta fra le attività.
 Senza `immagine` la card non riserva spazio; con un'immagine non ancora importata mostra un segnaposto.
 
+Attività di tipo `hotel` e schede degli hotel: l'archivio non le collega con un campo. L'app le associa solo quando i dati non lasciano dubbi, senza leggere i titoli:
+
+- giorno con un solo evento d'albergo (solo arrivo o solo partenza) e una sola attività `hotel`;
+- giorno di cambio d'albergo con esattamente due attività `hotel`, entrambe con `ora_inizio` e in orari diversi: la prima è il check-out, la seconda il check-in;
+- mai se `nome_locale` o `indirizzo_locale` dell'attività sono diversi da quelli della scheda.
+
+Negli altri casi la giornata mostra sia l'attività sia gli hotel.
+
 ### Guide (`APP_GUIDE` → `guide[]`)
 
 `guida_id` (obbligatorio, unico), `titolo` (obbligatorio), `immagine`, `nome_locale`, `indirizzo`, `indirizzo_locale`, `stato_indirizzo`, `coordinate`, `sistema_coordinate`, `fonti`, `verificato_il`.
@@ -328,6 +336,7 @@ Senza `immagine` la card non riserva spazio; con un'immagine non ancora importat
 `sezione_id` (obbligatorio, unico), `guida_id` (obbligatorio, esistente), `ordine` (numero), `tipo`, `titolo`, `testo`, `media` (elenco di `media_id` separati da virgola).
 Tipi: `descrizione`, `perche`, `storia`, `cosa_osservare`, `curiosita`, `cosa_fare`, `consigli`, `orari`, `biglietti`, `come_arrivare`, `mappa`, `galleria`, `altro`.
 Le sezioni compaiono nell'ordine di `ordine`; a parità, nell'ordine delle righe.
+La prima sezione `descrizione` con testo è l'introduzione sempre visibile della guida; le altre sono tendine chiuse all'apertura.
 
 ### Immagini (`APP_MEDIA` → `media[]`)
 

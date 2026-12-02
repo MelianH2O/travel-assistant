@@ -92,6 +92,25 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   const piano = M.imagePackagePlan({ revisione: '20260101-000000', immagini: [{ media_id: 'A', sha256: 'x' }, { media_id: 'B', sha256: 'y' }, { media_id: 'C', sha256: 'z' }, { media_id: 'D', sha256: 'w' }] }, { A: { sha256: 'x', revisione: '20250101-000000' }, B: { sha256: 'q', revisione: '20250101-000000' }, C: { sha256: 'q', revisione: '20270101-000000' } });
   check('Piano di importazione: uguale, sostituita se più recente, mai da una più vecchia, nuova', piano.uguali[0].media_id === 'A' && piano.sostituite[0].media_id === 'B' && piano.obsolete[0].media_id === 'C' && piano.nuove[0].media_id === 'D');
 
+  { const A = M.validateArchive(demo()).archivio, g30 = A.giorni.find(x => x.data === '2026-11-30');
+    const l = M.hotelLinks(A, g30);
+    check('Hotel: due attività "hotel" con orario nel giorno di cambio → check-out di partenza e check-in di arrivo', l.per.A09?.ruolo === 'checkout' && l.per.A09.hotel.hotel_id === 'D1' && l.per.A21?.ruolo === 'checkin' && l.per.A21.hotel.hotel_id === 'D2' && !l.incerte);
+    const varia = f => { const d = demo(); f(d); const v = M.validateArchive(d).archivio; return M.hotelLinks(v, v.giorni.find(x => x.data === '2026-11-30')); };
+    const una = varia(d => { d.attivita = d.attivita.filter(x => x.attivita_id !== 'A21'); });
+    check('Hotel: una sola attività "hotel" nel giorno di cambio → nessuna associazione (resta incerta)', Object.keys(una.per).length === 0 && una.incerte);
+    const senzaOra = varia(d => { const x = d.attivita.find(y => y.attivita_id === 'A21'); x.ora_inizio = ''; x.fascia = 'pomeriggio'; });
+    check('Hotel: una delle due senza orario → nessuna associazione', Object.keys(senzaOra.per).length === 0 && senzaOra.incerte);
+    const titoli = varia(d => { d.attivita = d.attivita.filter(x => x.attivita_id !== 'A21'); d.attivita.find(y => y.attivita_id === 'A09').titolo = 'Check-in Hotel Esempio Porto'; });
+    check('Hotel: i titoli non vengono letti (un titolo "Check-in …" da solo non associa nulla)', Object.keys(titoli.per).length === 0);
+    const contrasto = varia(d => { d.attivita.find(y => y.attivita_id === 'A21').nome_locale = '别的酒店'; });
+    check('Hotel: nome locale diverso da quello della scheda → nessuna associazione', Object.keys(contrasto.per).length === 0 && contrasto.incerte);
+    const arrivo = (() => { const d = demo(); d.attivita.push({ ...d.attivita.find(y => y.attivita_id === 'A21'), attivita_id: 'AX', data: '2026-11-27', ora_inizio: '16:00', titolo: 'Arrivo' }); const v = M.validateArchive(d).archivio; return M.hotelLinks(v, v.giorni.find(x => x.data === '2026-11-27')); })();
+    check('Hotel: giorno di solo arrivo con una attività "hotel" → check-in di quell\'hotel', arrivo.per.AX?.ruolo === 'checkin' && arrivo.per.AX.hotel.hotel_id === 'D1');
+    const soggiorno = M.hotelLinks(A, A.giorni.find(x => x.data === '2026-11-28'));
+    check('Hotel: giorno di soggiorno → nessuna associazione, hotel della notte indicato', Object.keys(soggiorno.per).length === 0 && soggiorno.notte?.hotel_id === 'D1' && !soggiorno.partenza && !soggiorno.arrivo);
+    check('Tragitto del giorno: solo se le città delle due schede hotel esistono e sono diverse', JSON.stringify(M.dayRoute(A, g30)) === '{"da":"Guangzhou","a":"Macao"}' && M.dayRoute(A, A.giorni.find(x => x.data === '2026-11-28')) === null && (() => { const d = demo(); d.hotel[1].citta = ''; const v = M.validateArchive(d).archivio; return M.dayRoute(v, v.giorni.find(x => x.data === '2026-11-30')) === null; })());
+  }
+
   const b = await chromium.launch();
 
   // ---------- demo con immagini: Programma ----------
@@ -132,21 +151,39 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await vai(p, '#programma/2026-11-30', '.acards');
   check('Logistica: treno e hotel nella variante con orario in evidenza, senza fotografia', await p.locator('.acard.v-log[data-att="A10"] .acard-ico').count() === 1 && await p.locator('.acard.v-log[data-att="A09"]').count() === 1 && await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.acard[data-att="A10"] .acard-time')).fontSize) > parseFloat(getComputedStyle(document.querySelector('.acard[data-att="A10"] h3')).fontSize)));
   check('Logistica: documento del treno fra le azioni', await p.locator('.acard[data-att="A10"] .acard-acts .mini.doc').count() >= 1);
-  check('Trasferimento semplice: riga compatta fra le attività, nell\'ordine del giorno', (await p.$$eval('.acards [data-att]', e => e.map(x => x.dataset.att + ':' + x.tagName))).join() === 'A09:ARTICLE,A10:ARTICLE,A11:DETAILS,A12:ARTICLE');
+  check('Trasferimento semplice: riga compatta fra le attività, nell\'ordine del giorno', (await p.$$eval('.acards [data-att]', e => e.map(x => x.dataset.att + ':' + x.tagName))).join() === 'A09:ARTICLE,A10:ARTICLE,A11:DETAILS,A21:ARTICLE,A12:ARTICLE');
   await p.click('.aleg[data-att="A11"] > summary'); await p.waitForTimeout(150);
   check('Trasferimento semplice: toccandolo si aprono descrizione e Spesa', await p.locator('.aleg[data-att="A11"][open] a[href="#spesa/nuova/A11"]').isVisible() && (await p.textContent('.aleg[data-att="A11"] .aleg-b')).includes('Passaporti'));
+  check('Giorno di cambio hotel: check-out e check-in sono le card dei due hotel, con accesso alla scheda', await p.locator('.acard[data-att="A09"][data-ruolo="checkout"][data-hotel="D1"] a[href="#hotel/D1"]').count() >= 1 && await p.locator('.acard[data-att="A21"][data-ruolo="checkin"][data-hotel="D2"] a[href="#hotel/D2"]').count() >= 1 && (await p.textContent('.acard[data-att="A09"] .acard-cat')).includes('Check-out') && await p.locator('#prog-hotel').count() === 0);
+  check('Giorno di cambio hotel: intestazione con origine e destinazione prese dalle schede degli hotel', (await p.textContent('.daynav .title')).replace(/\s+/g, ' ').includes('Guangzhou → Macao'));
+  check('Riepiloghi della giornata in tendine chiuse: documenti, spostamenti, note, testo originale', (await p.$$eval('.prog-rie > details', e => e.map(x => x.dataset.group + ':' + x.open))).join() === 'prog:doc:false,prog:spo:false,prog:note:false,prog-testo:false');
+  await p.click('details[data-group="prog:doc"] > summary'); await p.waitForTimeout(150);
+  check('Documenti del giorno: nella tendina e, in più, accesso diretto dalla card del treno', await p.locator('#prog-docs .row').first().isVisible() && await p.locator('.acard[data-att="A10"] .acard-acts .mini.doc').count() >= 1);
+  check('Avvertenze e note operative restano visibili nella card, fuori dalle tendine', await p.locator('.acard[data-att="A10"] .acard-warn').isVisible() && await p.locator('.acard[data-att="A10"] .acard-info .ainfo-r').count() >= 2);
   check('Giornata logistica: niente esce dallo schermo', !(await fuoriSchermo(p)));
   await vai(p, '#programma/2026-11-28', '.acards');
+  check('Giorno di soggiorno: resta la riga "Hotel di questa notte", una volta sola', await p.locator('#prog-hotel .row').count() === 1 && (await p.textContent('#prog-hotel')).includes('Hotel di questa notte') && !(await p.textContent('.daynav .title')).includes('→'));
 
   // ---------- guida ----------
   await p.evaluate(() => { document.getElementById('view').scrollTop = 260; });
   await p.evaluate(() => document.querySelector('.acard[data-att="A04"] a.acard-imgw').click()); await p.waitForSelector('.ghead');
   check('Guida: l\'immagine della card apre la guida dell\'attività', (await p.evaluate(() => location.hash)) === '#guida/G01/A04' && (await p.textContent('.gtitle')).includes('Quartiere storico'));
-  const titoli = await p.$$eval('.gsec[data-tipo]', e => e.map(x => x.dataset.tipo));
-  check('Guida: sezioni nell\'ordine dell\'archivio', titoli.join() === sez.map(s => s.tipo).join(), titoli.join());
+  const titoli = await p.$$eval('.gfold[data-tipo]', e => e.map(x => x.dataset.tipo));
+  check('Guida: la prima descrizione fa da introduzione sempre visibile, le altre sezioni sono tendine nell\'ordine dell\'archivio', titoli.join() === sez.slice(1).map(s => s.tipo).join() && (await p.textContent('.gintro')).includes('reticolo di vicoli'), titoli.join());
+  check('Guida: tendine chiuse all\'apertura, con icona e titolo', await p.locator('.gfold[open]').count() === 0 && await p.$$eval('.gfold > summary', e => e.every(x => x.querySelector('.gfold-i svg') && x.querySelector('b').textContent.trim() && x.getBoundingClientRect().height >= 44)));
+  check('Guida: sempre visibili immagine, titolo, nome locale, orario, avvertenza e azioni', await p.locator('.ghero').isVisible() && await p.locator('.gwarn').isVisible() && (await p.textContent('.gwarn')).includes('Pavimentazione') && await p.locator('.gacts [data-act="act-sheet"][data-k="mappe"]').isVisible() && await p.locator('.gacts [data-act="taxi-att"]').isVisible() && await p.locator('.gacts a[href^="#spesa"]').count() === 0);
+  await p.click('.gfold[data-tipo="perche"] > summary b'); await p.click('.gfold[data-tipo="curiosita"] > summary'); await p.waitForTimeout(150);
+  check('Guida: intestazione tutta cliccabile, più tendine aperte insieme', await p.locator('.gfold[open]').count() === 2 && await p.locator('.gfold[data-tipo="perche"] .gtext').isVisible());
+  await p.click('[data-act="fold-all"][data-open="1"]'); await p.waitForTimeout(200);
+  check('Guida: Apri tutto apre ogni sezione, con testi, immagini e didascalie', await p.locator('.gfold:not([open])').count() === 0 && await p.locator('.gfold[data-tipo="galleria"] figure').count() === 2 && await p.locator('.gfold[data-tipo="galleria"] figcaption').first().isVisible() && await p.locator('.gfold[data-tipo="mappa"] .gmap').count() === 1);
+  const testoGuida = (await p.textContent('#view')).replace(/\s+/g, ' ');
+  check('Guida: nessun contenuto perso (ogni testo di ogni sezione è nella pagina)', sez.every(z => String(z.testo || '').split('\n').map(r => r.trim().replace(/^([-•*]|\d{1,2}[.)])\s+/, '')).filter(Boolean).every(r => testoGuida.includes(r.replace(/\s+/g, ' ')))));
+  await p.click('[data-act="fold-all"][data-open="0"]'); await p.waitForTimeout(200);
+  check('Guida: Chiudi tutto richiude ogni sezione', await p.locator('.gfold[open]').count() === 0);
+  await p.click('[data-act="fold-all"][data-open="1"]'); await p.waitForTimeout(200);
   check('Guida: nome locale, giorno e orario dell\'attività', (await p.textContent('.ghead')).includes('示例老街') && (await p.textContent('.ghead')).includes('09:30'));
   check('Guida: galleria con più immagini, tutte caricate', (await immaginiCaricate(p, '.gmedia.multi')).length >= 2 && (await immaginiCaricate(p, '#view')).every(Boolean));
-  check('Guida: indirizzo, collegamenti e fonti in fondo', await p.locator('.gaddr').count() === 1 && (await p.textContent('#view')).includes('Collegamenti') && (await p.textContent('#view')).includes('Fonti'));
+  check('Guida: indirizzo copiabile sempre visibile, fonti in fondo', await p.locator('.gaddr-box [data-act="copy-addr"]').isVisible() && await p.locator('details.gfonti').count() === 1 && (await p.textContent('#view')).includes('Fonti'));
   check('Guida: niente esce dallo schermo', !(await fuoriSchermo(p)));
   await p.click('.subhead .sh-back'); await p.waitForSelector('.acards'); await p.waitForTimeout(250);
   check('Guida: Indietro torna allo stesso giorno e alla stessa posizione', (await p.evaluate(() => location.hash)) === '#programma/2026-11-28' && Math.abs(await p.evaluate(() => document.getElementById('view').scrollTop) - 260) < 4);
@@ -171,7 +208,7 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await vai(p, '#programma/2026-11-28', '.acards');
   check('Senza pacchetto: segnaposto dove l\'immagine è prevista, nessuna immagine rotta', await p.locator('.acard img').count() === 0 && await p.locator('.acard .mbox svg').count() === 3);
   await vai(p, '#guida/G01/A04', '.ghead');
-  check('Senza pacchetto: la guida si legge comunque per intero', (await p.$$eval('.gsec[data-tipo]', e => e.length)) === 10 && await p.locator('#view img').count() === 0);
+  check('Senza pacchetto: la guida si legge comunque per intero', (await p.$$eval('.gfold[data-tipo]', e => e.length)) === 9 && await p.locator('.gintro').count() === 1 && await p.locator('#view img').count() === 0);
   await p.click('.ghero'); await p.waitForSelector('.zoom-msg');
   check('Senza pacchetto: toccando l\'immagine si spiega come importarla', (await p.textContent('.zoom-msg')).includes('non ancora importata'));
   await p.click('[data-act="close-overlay"]');
@@ -222,6 +259,12 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await importaArchivio(p, (() => { const a = demo(); a.id_viaggio = 'altro-viaggio'; a.dimostrativo = false; return F.write('arch-altro14.json', a); })());
   await vai(p, '#archivio', '#media-panel');
   check('Altro viaggio: non usa le immagini del primo (0 / 7) e non le elimina', await conteggio(p) === '0/7' && Object.keys((await indiceMedia(p)).indice).length === 6);
+  await c.close();
+
+  // associazione incerta: restano sia la card dell'attività sia le righe dei due hotel
+  ({ c, p } = await apri(b, { archivio: F.write('arch-incerto.json', (() => { const a = demo(); a.attivita = a.attivita.filter(x => x.attivita_id !== 'A21'); return a; })()) }));
+  await vai(p, '#programma/2026-11-30', '.acards');
+  check('Associazione incerta: la card resta generica e in fondo compaiono hotel di partenza e hotel della notte, distinti', await p.locator('.acard[data-att="A09"][data-ruolo]').count() === 0 && (await p.textContent('.acard[data-att="A09"] .acard-cat')).trim() === 'Hotel' && await p.locator('#prog-hotel .row').count() === 2 && (await p.textContent('#prog-hotel')).includes('Check-out · hotel di partenza') && (await p.textContent('#prog-hotel')).includes('Check-in · hotel di questa notte'));
   await c.close();
 
   // ---------- archivi senza o con parte delle nuove strutture ----------

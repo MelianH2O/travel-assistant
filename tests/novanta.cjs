@@ -119,13 +119,15 @@ const scarica = async (p, sel) => { const [d] = await Promise.all([p.waitForEven
     v.documenti.push({ documento_id: 'DOCH', titolo: 'Voucher hotel di prova', tipo: 'Hotel', data: '2026-11-30', hotel_id: '', stato_file_locale: '' }); st.put(v, 'archivio'); }; tx.oncomplete = r; }; }));
   await p.reload(); await p.waitForSelector('.subhead, .home-head, h1');
   await p.goto(URL + '#programma/2026-11-30'); await p.waitForTimeout(250);
+  // 0.10.0: nei giorni con attività l'hotel compare una volta sola, nella card di check-in o check-out a cui si riferisce con certezza
   const prog = await p.evaluate(() => { const v = document.getElementById('view'); const y = s => { const e = v.querySelector(s); return e ? e.getBoundingClientRect().top : null; };
-    return { programma: y('.card.accent-blue, .acards'), docs: y('#prog-docs'), hotel: y('#prog-hotel'), testo: v.textContent, nHotel: v.querySelectorAll('#prog-hotel .hotel, #prog-hotel > *').length }; });
-  check('Programma: niente check-out, solo l\'hotel di arrivo con Check-in', !(await p.textContent('#prog-hotel')).includes('Check-out') && await p.locator('#view h2').filter({ hasText: 'Hotel' }).count() === 1 && (await p.textContent('#prog-hotel')).includes('Check-in') && (await p.textContent('#prog-hotel')).includes('Hotel Esempio Porto') && !(await p.textContent('#prog-hotel')).includes('Hotel Esempio Centro'));
-  check('Programma: Documenti del giorno subito dopo il programma e prima dell\'hotel', prog.programma !== null && prog.docs !== null && prog.programma < prog.docs && prog.docs < prog.hotel, JSON.stringify([prog.programma, prog.docs, prog.hotel]));
+    return { programma: y('.acards'), docs: y('details[data-group="prog:doc"]'), spo: y('details[data-group="prog:spo"]'), hotelInFondo: !!v.querySelector('#prog-hotel'), h2Hotel: [...v.querySelectorAll('h2')].some(h => /Hotel/.test(h.textContent)),
+      out: v.querySelector('.acard[data-ruolo="checkout"]')?.dataset.hotel, inn: v.querySelector('.acard[data-ruolo="checkin"]')?.dataset.hotel, scheda: !!v.querySelector('.acard[data-ruolo="checkin"] a[href="#hotel/D2"]'), cat: v.querySelector('.acard[data-ruolo="checkin"] .acard-cat')?.textContent || '' }; });
+  check('Programma: check-out e check-in collegati ai due hotel, nessuna seconda scheda in fondo', prog.out === 'D1' && prog.inn === 'D2' && prog.scheda && !prog.hotelInFondo && !prog.h2Hotel && /Check-in/.test(prog.cat), JSON.stringify(prog));
+  check('Programma: Documenti del giorno in una tendina dopo le attività, prima degli altri riepiloghi', prog.programma !== null && prog.docs !== null && prog.programma < prog.docs && prog.docs < prog.spo, JSON.stringify([prog.programma, prog.docs, prog.spo]));
   check('Programma: i documenti degli hotel non compaiono fra quelli del giorno', !(await p.textContent('#prog-docs')).includes('Voucher hotel di prova') && (await p.locator('#prog-docs .row').count()) === 1);
   await p.goto(URL + '#programma/2026-11-28'); await p.waitForTimeout(250);
-  check('Programma: sezioni vuote nascoste, hotel in cui si resta indicato come "Notte"', await p.locator('#prog-docs').count() === 0 && !(await p.textContent('#view')).includes('Documenti del giorno') && (await p.textContent('#prog-hotel')).includes('Notte'));
+  check('Programma: sezioni vuote nascoste, hotel in cui si resta indicato come "Hotel di questa notte"', await p.locator('#prog-docs').count() === 0 && !(await p.textContent('#view')).includes('Documenti del giorno') && (await p.textContent('#prog-hotel')).includes('Hotel di questa notte'));
 
   // 7. Scadenze: natura e "data verificata"
   await p.goto(URL + '#preparazione/scadenze'); await p.waitForSelector('.deadline');
