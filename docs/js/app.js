@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import * as Y from './sync.js';
 import * as G from './media.js';
 
-export const APP_VERSION = '0.10.1';
+export const APP_VERSION = '0.10.2';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -1159,7 +1159,7 @@ function viewRiepilogo() {
     <dl class="kv" style="margin-top:8px"><dt>Durante il viaggio</dt><dd>${M.fmtMoney(sm.totaleViaggio, 'EUR')}</dd><dt>Prenotazioni già pagate</dt><dd>${M.fmtMoney(sm.totalePrenotazioni, 'EUR')}</dd></dl>
   </div>
   ${sm.senzaCambio ? `<div class="notice warn">${sm.senzaCambio} spese senza tasso di cambio: escluse dai totali in euro.</div>` : ''}
-  <p class="muted small">Gli importi in euro sono stimati con il tasso registrato al momento della spesa, non con l'addebito reale.</p>
+  <p class="muted small">Gli importi in euro sono stimati con il tasso registrato al momento della spesa, non con l'addebito reale. Dalla 0.10.2 le spese nuove pagate con carta o app comprendono le commissioni stimate; quelle registrate prima restano senza.</p>
   ${block('Per categoria', sm.perCategoria, true)}
   ${block('Per giorno (durante il viaggio)', sm.perGiorno.map(([d, v]) => [M.formatDateShort(d), v]))}
   ${block('Per metodo di pagamento', sm.perMetodo)}`;
@@ -1208,7 +1208,22 @@ function viewSpesaForm(id, fromActivity) {
     <label class="field"><span>Riferimento prenotazione</span><input data-field="riferimento_prenotazione" value="${esc(f.riferimento_prenotazione || '')}" autocomplete="off"></label>
     <label class="field"><span>Note</span><textarea data-field="note">${esc(f.note || '')}</textarea></label>
   </details>
-  ${existing ? `<p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))}${existing.registrata_da ? ' da ' + esc(personName(existing.registrata_da)) : ''} su ${esc(existing.dispositivo || '—')}.${existing.modificata_da && existing.modificata_il !== existing.creata_il ? ' Ultima modifica di ' + esc(personName(existing.modificata_da)) + ', ' + esc(fmtDateTime(existing.modificata_il)) + '.' : ''} Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.</p>` : ''}`;
+  ${existing ? `<p class="muted small" style="margin-top:12px">Registrata il ${esc(fmtDateTime(existing.creata_il))}${existing.registrata_da ? ' da ' + esc(personName(existing.registrata_da)) : ''} su ${esc(existing.dispositivo || '—')}.${existing.modificata_da && existing.modificata_il !== existing.creata_il ? ' Ultima modifica di ' + esc(personName(existing.modificata_da)) + ', ' + esc(fmtDateTime(existing.modificata_il)) + '.' : ''} Tasso salvato: ${existing.unita_per_1_eur ?? '—'} ${esc(existing.valuta)} per 1 EUR.${String(existing.fonte_cambio || '').includes(M.MARCA_COMMISSIONI) ? ' ' + esc(existing.fonte_cambio.slice(existing.fonte_cambio.indexOf(M.MARCA_COMMISSIONI))) + '.' : ''}</p>` : ''}`;
+}
+
+// 0.10.2: stima con commissioni per una spesa. Spesa nuova: sì, se il metodo ha commissioni. Spesa già registrata:
+// solo se era stata salvata con le commissioni (marcatore in fonte_cambio): le spese vecchie non vengono ricalcolate.
+function stimaSpesa(f, amt, rate, existing) {
+  if (f.valuta === 'EUR' || !rate || !isFinite(amt) || amt <= 0) return null;
+  if (existing && !String(existing.fonte_cambio || '').includes(M.MARCA_COMMISSIONI)) return null;
+  const tipo = M.metodoCommissione(f.metodo_pagamento);
+  if (!tipo) { const v = Math.round(amt / rate * 100) / 100; return { controvalore: v, totale: v, nessuna: true, dettaglio: `nessuna (${f.metodo_pagamento || 'metodo non indicato'})` }; }
+  const c = commissioni();
+  const st = M.stimaCosto({ importo: amt, valuta: f.valuta, unita_per_1_eur: rate, carta_pct: c.carta_pct, wechat: tipo === 'wechat', wechat_esente: c.wechat_esente });
+  if (!st) return null;
+  const nomeCarta = c.carta === 'amex' ? 'American Express' : 'carta';
+  st.dettaglio = [st.wechat && st.wechat.applicabile ? `WeChat ${M.fmtMoney(st.wechat.eur)} € (${st.wechat.esente ? 'esenzione' : pctTxt(st.wechat.pct)})` : '', `${nomeCarta} ${M.fmtMoney(st.carta.eur)} € (${pctTxt(st.carta.pct)})`].filter(Boolean).join(', ');
+  return st;
 }
 
 function updateSpesaPreview() {
@@ -1221,7 +1236,13 @@ function updateSpesaPreview() {
   const rate = f.id && S.spese.find(s => s.id === f.id)?.valuta === f.valuta ? f.unita_per_1_eur : r[f.valuta]?.unita_per_1_eur;
   if (f.valuta === 'EUR') { p.textContent = ''; return; }
   if (!rate) { p.innerHTML = '<span class="pill warn">Tasso mancante</span> la spesa verrà salvata senza stima in euro.'; return; }
-  p.innerHTML = `≈ ${M.fmtMoney(isFinite(amt) ? amt / rate : null, 'EUR')} · tasso ${esc(String(rate).replace('.', ','))} ${esc(f.valuta)}/EUR${isDemoRate(r[f.valuta] || {}) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}`;
+  const existing = f.id ? S.spese.find(s => s.id === f.id) : null;
+  const st = stimaSpesa(f, amt, rate, existing);
+  const demo = isDemoRate(r[f.valuta] || {}) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : '';
+  p.innerHTML = st && st.nessuna ? `≈ ${M.fmtMoney(st.totale, 'EUR')} · nessuna commissione per ${esc(f.metodo_pagamento || 'questo metodo')} · tasso ${esc(String(rate).replace('.', ','))} ${esc(f.valuta)}/EUR${demo}`
+    : st
+    ? `<b>≈ ${M.fmtMoney(st.totale, 'EUR')} con commissioni stimate</b> (${M.fmtMoney(st.controvalore)} € + ${esc(st.dettaglio)}) · tasso ${esc(String(rate).replace('.', ','))} ${esc(f.valuta)}/EUR${demo}`
+    : `≈ ${M.fmtMoney(isFinite(amt) ? amt / rate : null, 'EUR')}${existing && f.valuta !== 'EUR' && !String(existing.fonte_cambio || '').includes(M.MARCA_COMMISSIONI) ? ' (registrata senza commissioni: non ricalcolata)' : ''} · tasso ${esc(String(rate).replace('.', ','))} ${esc(f.valuta)}/EUR${demo}`;
 }
 
 async function saveSpesa(btn) {
@@ -1233,13 +1254,15 @@ async function saveSpesa(btn) {
   const r = rates();
   const keepRate = existing && existing.valuta === f.valuta && existing.unita_per_1_eur;
   const rate = f.valuta === 'EUR' ? 1 : (keepRate ? existing.unita_per_1_eur : (r[f.valuta]?.unita_per_1_eur || null));
+  const st = stimaSpesa(f, amt, rate, existing);
+  const fonteBase = String((keepRate ? existing.fonte_cambio : (r[f.valuta]?.fonte || '')) || '').split(' · ' + M.MARCA_COMMISSIONI)[0];
   const now = nowISO();
   const s = {
     ...(existing || {}), ...f,
     id: existing ? existing.id : f._draftId, id_viaggio: existing ? existing.id_viaggio : S.arch.id_viaggio,
     importo_originale: Math.round(amt * 100) / 100, unita_per_1_eur: rate,
-    importo_eur_stimato: rate ? Math.round(amt / rate * 100) / 100 : null,
-    fonte_cambio: rate ? (keepRate ? existing.fonte_cambio : (r[f.valuta]?.fonte || '')) : '',
+    importo_eur_stimato: st ? st.totale : rate ? Math.round(amt / rate * 100) / 100 : null,
+    fonte_cambio: rate ? [fonteBase, st ? `${M.MARCA_COMMISSIONI}: ${st.dettaglio}` : ''].filter(Boolean).join(' · ') : '',
     ricevuta_file: existing?.ricevuta_file || '',
     dispositivo: existing ? existing.dispositivo : (S.settings.dispositivo || 'iPhone'), device_id: existing ? existing.device_id : S.settings.device_id,
     creata_il: existing ? existing.creata_il : now, modificata_il: now, eliminata: false,
