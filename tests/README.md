@@ -14,7 +14,7 @@
 10. `sincronizzazione.cjs`: sincronizzazione con servizio simulato (35).
 11. `sos.cjs`: 0.9.2, protocolli e tendine delle Emergenze (63).
 12. `guide.cjs`: 0.10.0, card del Programma nelle tre varianti, associazione fra attività e hotel compresi i casi ambigui, guida interna a tendine, pacchetti immagini validi, danneggiati, di un altro viaggio, più vecchi e incrementali (114).
-13. `convertitore.cjs`: 0.10.1, costo effettivo stimato: caso reale da 90 CNY, 200 e 201 CNY, esenzione WeChat, carta diretta e altra carta, altre valute, nessun ricalcolo delle spese, archivio e backup invariati, online e poi offline (26).
+13. `convertitore.cjs`: 0.10.1, costo effettivo stimato: caso reale da 90 CNY, 200 e 201 CNY, esenzione WeChat, carta diretta e altra carta, altre valute, nessun ricalcolo delle spese, archivio e backup invariati, online e poi offline (27).
 14. `service-worker.cjs`: aggiornamento reale dalla 0.2.1 alla versione corrente con dati presenti, aggiornamento durante una spesa, installazione fallita (13).
 15. `aggiornamento.cjs`: dalla 0.9.1 pubblicata alla versione corrente con spese, spunte e identità presenti; aggiornamento interrotto; vecchia finestra aperta; ritorno alla 0.9.1 (34).
 

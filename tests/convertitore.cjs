@@ -41,6 +41,7 @@ async function tocca(p, act, val) { await p.click(`[data-act="${act}"][data-val=
   let t = await importo(p, '90');
   check('Caso reale 90 CNY: controvalore 12,38, WeChat 0,00, Amex 0,31, addebito 12,69', t.includes('12,38 €') && t.includes('Commissione WeChat Pay') && t.includes('0,00 €') && t.includes('Commissione American Express 2,5%') && t.includes('0,31 €') && (await p.textContent('#costo-totale')).includes('12,69 €'), t);
   check('Voci separate: controvalore, commissione WeChat, commissione carta, totale', await p.locator('#costo-out .row').count() === 5);
+  check('Addebito totale stimato come prima riga, poi il dettaglio (richiesta di Giulia del 3/12)', await p.locator('#costo-out .row').first().getAttribute('id') === 'costo-totale' && (await p.locator('#costo-out .row').nth(1).textContent()).startsWith('Controvalore'));
   check('Stima distinta dall\'importo contabilizzato', t.includes('È una stima') && t.includes('estratto conto') && t.includes('non vengono ricalcolate'));
   check('Cambio usato con origine, data e ora (manuale)', t.includes('1 EUR = 7,2697 CNY') && t.includes('Manuale') && /inserito il .*\d{2}:\d{2}/.test(t), t.slice(-300));
   check('Il convertitore classico resta: 90 CNY = 12,38 EUR', (await p.textContent('#conv-out')).includes('12,38'));

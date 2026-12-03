@@ -1077,10 +1077,10 @@ function updateCosto() {
   const eur = v => st ? M.fmtMoney(v) + ' €' : '—';
   const w = st?.wechat;
   out.innerHTML = [
+    `<div class="row" id="costo-totale"><span class="grow"><b>Addebito totale stimato</b></span><span class="spesa-amt" style="font-size:24px">${eur(st?.totale)}</span></div>`,
     riga(`Controvalore<br><span class="sub">${isFinite(amt) ? esc(M.fmtMoney(amt) + ' ' + from) : 'importo'} al cambio ${esc(String(rc.unita_per_1_eur).replace('.', ','))} ${esc(from)}/EUR</span>`, eur(st?.controvalore)),
     c.metodo === 'wechat' ? riga(`Commissione WeChat Pay<br><span class="sub">${w ? (w.applicabile ? `${w.pct ? '' : '0%, '}${esc(w.motivo)}${w.cny ? ` (${esc(M.fmtMoney(w.cny))} ${esc(from)})` : ''}` : `non calcolata: ${esc(w.motivo)}`) : `0% fino a ${M.COMMISSIONI.wechat_soglia_cny} CNY inclusi, ${M.COMMISSIONI.wechat_pct}% oltre${c.wechat_esente ? ' (esenzione attiva)' : ''}`}</span>`, eur(w?.eur ?? 0)) : '',
     riga(`Commissione ${c.carta === 'amex' ? 'American Express' : 'carta'} ${esc(pctTxt(c.carta_pct))}<br><span class="sub">sul totale${c.metodo === 'wechat' ? ', compresa la commissione WeChat' : ''}</span>`, eur(st?.carta.eur)),
-    `<div class="row" id="costo-totale"><span class="grow"><b>Addebito totale stimato</b></span><span class="spesa-amt" style="font-size:24px">${eur(st?.totale)}</span></div>`,
     `<div class="row"><span class="grow sub">Cambio usato: 1 EUR = ${esc(String(rc.unita_per_1_eur).replace('.', ','))} ${esc(from)}${isDemoRate(rc) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}<br>${esc(rateOrigine(rc))}${rc.online && navigator.onLine === false ? '<br>Senza rete: è l\'ultimo tasso salvato.' : ''}<br>
       <b>È una stima.</b> L'importo contabilizzato è quello dell'estratto conto della carta, con il cambio applicato dal circuito al momento dell'addebito. Le spese già registrate non vengono ricalcolate.</span></div>`,
   ].join('');

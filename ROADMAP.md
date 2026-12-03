@@ -150,9 +150,9 @@ Stato: **pubblicata nella 0.10.0 (2 dicembre 2026)**. Schema 1.4 in `SCHEMA.md`.
 
 ## Convertitore: costo effettivo stimato (0.10.1)
 
-Stato: **pronta su un ramo, non pubblicata**. Eccezione al congelamento chiesta da Giulia il 3 dicembre 2026, limitata al convertitore.
+Stato: **pubblicata nella 0.10.1 (3 dicembre 2026)** con l'ok di Giulia. Eccezione al congelamento chiesta da Giulia il 3 dicembre 2026, limitata al convertitore.
 
-- Sotto il convertitore, "Costo effettivo stimato": controvalore, commissione WeChat Pay, commissione della carta e addebito totale stimato, ciascuno su una riga.
+- Sotto il convertitore, "Costo effettivo stimato": prima riga l'addebito totale stimato (richiesta di Giulia), poi il dettaglio: controvalore, commissione WeChat Pay, commissione della carta.
 - Regole date da Giulia: carta American Express 2,5% (oppure "Altra carta" con percentuale a scelta); WeChat Pay 0% fino a 200 CNY inclusi per transazione, 3% sull'intero importo oltre; esenzione promozionale attivabile; la commissione della carta si calcola sul totale, compresa quella di WeChat. La regola WeChat si applica solo agli importi in CNY.
 - Caso reale del 2/12/2026, usato come test: 90 CNY al cambio 7,2697 = 12,38 + 0,31 = 12,69 EUR.
 - Il cambio usato è quello già in uso nell'app (manuale, online o archivio, stesse precedenze), con origine, fonte, data e ora. Senza rete resta l'ultimo salvato.
