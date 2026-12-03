@@ -626,6 +626,17 @@ export function stimaCosto({ importo, valuta, unita_per_1_eur, carta_pct = COMMI
   return { controvalore, wechat: w, carta: { pct, base, eur: carta }, totale: cent(base + carta), unita_per_1_eur: rate, valuta };
 }
 
+// 0.10.2: commissioni nelle spese nuove, secondo il metodo di pagamento scelto. Nessun campo nuovo:
+// l'importo in euro della spesa diventa il totale stimato e "fonte_cambio" riporta il dettaglio (marcatore MARCA_COMMISSIONI).
+// WeChat Pay = regola WeChat + carta; Carta, Alipay e nomi di carte = solo carta (per Alipay nessuna regola propria data da Giulia); Contanti e altro = nessuna.
+export const MARCA_COMMISSIONI = 'commissioni stimate';
+export function metodoCommissione(metodo) {
+  const m = String(metodo || '').toLowerCase();
+  if (/wechat|weixin/.test(m)) return 'wechat';
+  if (/carta|card|amex|american express|visa|mastercard|alipay/.test(m)) return 'carta';
+  return null;
+}
+
 export function parseAmount(s) {
   if (typeof s === 'number') return s;
   const t = String(s || '').trim().replace(/\s/g, '');

@@ -109,6 +109,55 @@ async function tocca(p, act, val) { await p.click(`[data-act="${act}"][data-val=
   check('Offline: stima con l\'ultimo tasso salvato, data, ora e fonte, avviso senza rete', t.includes('1 EUR = 7,2697 CNY') && t.includes('ExchangeRate') && /scaricato il .*\d{2}:\d{2}/.test(t) && t.includes('Senza rete') && (await p.textContent('#costo-totale')).includes('29,19 €'), t.slice(-320));
   await c.close();
 
+  // 7. 0.10.2: commissioni nelle spese nuove, secondo il metodo di pagamento
+  x = await apri(b, 'abort'); c = x.c; p = x.p;
+  await p.goto(URL + '#soldi/converti'); await p.waitForSelector('#conv-amt');
+  await p.click('[data-act="rate-edit"][data-cur="CNY"]'); await p.fill('#rate-val', '7,2697'); await p.click('[data-act="rate-save"]'); await p.waitForTimeout(300);
+  const nuova = async (importo, metodo, descr) => {
+    await p.goto(URL + '#spesa/nuova'); await p.waitForSelector('#f-importo');
+    await p.click('[data-act="form-chip"][data-field="valuta"][data-val="CNY"]');
+    await p.click(`[data-act="form-chip"][data-field="metodo_pagamento"][data-val="${metodo}"]`);
+    await p.fill('#f-importo', importo); await L.fillDescr(p, descr); await p.waitForTimeout(100);
+    const prev = await p.textContent('#f-preview');
+    await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400);
+    return { prev, sp: (await L.idb(p, 'spese')).find(x => x.descrizione === descr) };
+  };
+  let n = await nuova('90', 'WeChat Pay', 'caso-90');
+  check('Spesa 90 CNY con WeChat Pay: anteprima e importo salvato 12,69 con commissioni', n.prev.includes('12,69 EUR con commissioni stimate') && n.prev.includes('12,38 €') && n.sp.importo_eur_stimato === 12.69 && n.sp.importo_originale === 90 && n.sp.unita_per_1_eur === 7.2697, n.prev + ' ' + JSON.stringify(n.sp && n.sp.importo_eur_stimato));
+  check('Il dettaglio delle commissioni resta nella spesa senza campi nuovi', n.sp.fonte_cambio.includes('commissioni stimate: WeChat 0,00 € (0%), American Express 0,31 € (2,5%)') && !('commissione' in n.sp) && !('importo_contabilizzato' in n.sp), n.sp.fonte_cambio);
+  n = await nuova('201', 'WeChat Pay', 'caso-201');
+  check('Spesa 201 CNY con WeChat Pay: 29,19', n.sp.importo_eur_stimato === 29.19);
+  n = await nuova('90', 'Carta', 'caso-carta');
+  check('Spesa 90 CNY con Carta: solo Amex, 12,69', n.sp.importo_eur_stimato === 12.69 && !n.sp.fonte_cambio.includes('WeChat'));
+  n = await nuova('201', 'Alipay', 'caso-alipay');
+  check('Spesa 201 CNY con Alipay: solo la carta (nessuna regola Alipay), 28,34', n.sp.importo_eur_stimato === 28.34 && !n.sp.fonte_cambio.includes('WeChat'));
+  n = await nuova('90', 'Contanti', 'caso-contanti');
+  check('Spesa 90 CNY in contanti: nessuna commissione, 12,38, e lo dice', n.sp.importo_eur_stimato === 12.38 && n.prev.includes('nessuna commissione per Contanti') && n.sp.fonte_cambio.includes('commissioni stimate: nessuna'));
+  // correggo il metodo di una spesa nuova: si ricalcola
+  await p.goto(URL + '#spesa/' + encodeURIComponent(n.sp.id)); await p.waitForSelector('#f-importo');
+  await p.click('[data-act="form-chip"][data-field="metodo_pagamento"][data-val="WeChat Pay"]'); await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400);
+  check('Spesa nuova corretta da Contanti a WeChat Pay: 12,69', (await L.idb(p, 'spese')).find(x => x.id === n.sp.id).importo_eur_stimato === 12.69);
+  // spesa registrata prima della 0.10.2 (senza dettaglio delle commissioni): non viene ricalcolata
+  const vecchia = { ...n.sp, id: 'spesa-vecchia', descrizione: 'vecchia', metodo_pagamento: 'WeChat Pay', importo_eur_stimato: 12.38, fonte_cambio: 'Inserito a mano su questo telefono' };
+  await p.evaluate(v => new Promise(r => { const q = indexedDB.open('travel-assistant'); q.onsuccess = () => { const t = q.result.transaction('spese', 'readwrite'); t.objectStore('spese').put(v); t.oncomplete = r; }; }), vecchia);
+  await p.reload(); await p.waitForSelector('.tabbar:not([hidden])');
+  await p.goto(URL + '#spesa/spesa-vecchia'); await p.waitForSelector('#f-importo');
+  const pv = await p.textContent('#f-preview');
+  await p.fill('[data-field="note"]', 'modificata').catch(async () => { await p.click('details.more > summary'); await p.fill('[data-field="note"]', 'modificata'); });
+  await p.click('[data-act="save-spesa"]'); await p.waitForTimeout(400);
+  const sv = (await L.idb(p, 'spese')).find(x => x.id === 'spesa-vecchia');
+  check('Spesa registrata prima: anche modificandola resta senza commissioni (12,38) e lo dice', sv.importo_eur_stimato === 12.38 && sv.note === 'modificata' && !sv.fonte_cambio.includes('commissioni') && pv.includes('registrata senza commissioni'), pv);
+  // esenzione WeChat dalle impostazioni del convertitore
+  await p.goto(URL + '#soldi/converti'); await p.waitForSelector('#conv-amt');
+  await p.click('details[data-group="commissioni"] > summary'); await p.waitForTimeout(100); await tocca(p, 'comm-wechat', 'esente');
+  n = await nuova('201', 'WeChat Pay', 'caso-esente');
+  check('Spesa 201 CNY con WeChat ed esenzione attiva: 28,34', n.sp.importo_eur_stimato === 28.34 && n.sp.fonte_cambio.includes('esenzione'));
+  await p.goto(URL + '#soldi/riepilogo'); await p.waitForSelector('.total');
+  check('Riepilogo: spiega che le spese nuove comprendono le commissioni stimate', (await p.textContent('#view')).includes('comprendono le commissioni stimate'));
+  await p.goto(URL + '#soldi/spese'); await p.waitForSelector('.row');
+  check('Elenco spese: importo in euro con le commissioni', (await p.textContent('#view')).includes('29,19 EUR'));
+  await c.close();
+
   check('Nessun errore JavaScript', errs.length === 0, errs.join(' | '));
   await b.close();
   process.exit(R.print() ? 1 : 0);

@@ -159,6 +159,13 @@ Stato: **pubblicata nella 0.10.1 (3 dicembre 2026)** con l'ok di Giulia. Eccezio
 - È una stima: l'importo contabilizzato è quello dell'estratto conto. Le spese registrate non vengono ricalcolate e non cambiano formato.
 - Le scelte sulle commissioni restano sul telefono (impostazioni locali): non entrano nell'archivio, nella sincronizzazione o nel backup. Nessuna modifica a contratto dati, schema (resta 1.3 in esportazione) e sincronizzazione.
 
+### Commissioni nelle spese (0.10.2)
+
+Stato: **pubblicata nella 0.10.2 (3 dicembre 2026)**, opzione scelta da Giulia.
+- Spesa nuova in valuta estera: l'importo in euro salvato è il totale con le commissioni stimate, secondo il metodo scelto (WeChat Pay = regola WeChat + carta; Carta e Alipay = solo carta; Contanti = nessuna). Profilo carta ed esenzione WeChat sono quelli del convertitore.
+- Nessun campo nuovo: il dettaglio sta in `fonte_cambio` ("commissioni stimate: ..."), campo già sincronizzato. Formato delle spese e sincronizzazione invariati.
+- Le spese registrate prima (senza quel dettaglio) non vengono mai ricalcolate, neanche se modificate.
+
 ## Bagagli in due viste
 
 Stato: **pubblicata con la 0.9.0 il 30/11/2026**, con lo schema 1.3 descritto in `SCHEMA.md`.
