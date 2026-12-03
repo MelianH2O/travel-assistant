@@ -431,6 +431,26 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
     check('Calendario: virgole e punti e virgola protetti, avvisi dall\'archivio senza doppioni', t.includes('SUMMARY:Uno\\, due\\; tre\\\\quattro') && t.includes('TRIGGER:-PT1440M') && (t.match(/BEGIN:VALARM/g) || []).length === 2); }
 }
 
+// 0.10.1: costo effettivo stimato con commissioni (caso reale verificato da Giulia il 2/12/2026)
+{ const R = 7.2697, st = (importo, o = {}) => M.stimaCosto({ importo, valuta: 'CNY', unita_per_1_eur: R, carta_pct: 2.5, wechat: true, ...o });
+  const a = st(90);
+  check('Costo: caso reale 90 CNY a 7,2697, WeChat zero: 12,38 + 0,31 = 12,69 EUR', a.controvalore === 12.38 && a.wechat.eur === 0 && a.carta.eur === 0.31 && a.totale === 12.69, JSON.stringify(a));
+  const b = st(90, { wechat: false });
+  check('Costo: 90 CNY pagati con la carta direttamente, stesso risultato e nessuna voce WeChat', b.wechat === null && b.totale === 12.69);
+  const c = st(200);
+  check('Costo: 200 CNY, soglia inclusa: WeChat 0%, carta 2,5% su 27,51 = 0,69, totale 28,20', c.wechat.pct === 0 && c.wechat.cny === 0 && c.controvalore === 27.51 && c.carta.eur === 0.69 && c.totale === 28.2, JSON.stringify(c));
+  const d = st(201);
+  check('Costo: 201 CNY, oltre soglia: WeChat 3% sull\'intero importo = 6,03 CNY = 0,83 EUR', d.wechat.pct === 3 && d.wechat.cny === 6.03 && d.wechat.eur === 0.83 && d.controvalore === 27.65, JSON.stringify(d));
+  check('Costo: 201 CNY, la carta si calcola sul totale compresa la commissione WeChat (2,5% di 28,48 = 0,71), totale 29,19', d.carta.base === 28.48 && d.carta.eur === 0.71 && d.totale === 29.19 && Math.round((d.controvalore + d.wechat.eur + d.carta.eur) * 100) === Math.round(d.totale * 100));
+  check('Costo: 200,01 CNY è già oltre la soglia', st(200.01).wechat.pct === 3 && st(200.004).wechat.pct === 0);
+  const e = st(201, { wechat_esente: true });
+  check('Costo: 201 CNY con esenzione promozionale: WeChat 0, solo carta (0,69), totale 28,34', e.wechat.esente && e.wechat.eur === 0 && e.carta.eur === 0.69 && e.totale === 28.34, JSON.stringify(e));
+  check('Costo: 1000 CNY con esenzione = carta diretta', st(1000, { wechat_esente: true }).totale === st(1000, { wechat: false }).totale);
+  const f = M.stimaCosto({ importo: 300, valuta: 'MOP', unita_per_1_eur: 9, carta_pct: 2.5, wechat: true });
+  check('Costo: la regola WeChat dei 200 vale solo in CNY (in MOP non si applica, lo dice)', f.wechat.applicabile === false && f.wechat.eur === 0 && f.totale === 34.16, JSON.stringify(f));
+  check('Costo: commissione carta configurabile (0% e 1,75%)', st(90, { carta_pct: 0 }).totale === 12.38 && st(90, { carta_pct: 1.75 }).carta.eur === 0.22);
+  check('Costo: senza tasso, importo non valido, in EUR o percentuale assurda: nessuna stima', [st(NaN), st(-1), st(90, { unita_per_1_eur: 0 }), st(90, { carta_pct: -1 }), st(90, { carta_pct: 'x' }), M.stimaCosto({ importo: 10, valuta: 'EUR', unita_per_1_eur: 1 })].every(x => x === null)); }
+
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
 console.log(`\n${out.length - f}/${out.length} superati`);

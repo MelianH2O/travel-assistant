@@ -541,12 +541,12 @@ export function rateMap(arch, manuali = {}, online = null) {
     const on = online && online.tassi ? online.tassi[c0.valuta] : null;
     const archDate0 = (c0.data_aggiornamento || '').slice(0, 10);
     if (c0.valuta !== 'EUR' && on && Number.isFinite(on.v) && on.v > 0 && (!c0.unita_per_1_eur || !archDate0 || on.data >= archDate0)) {
-      c = { ...c0, unita_per_1_eur: on.v, data_aggiornamento: '', data_online: on.data, fonte: on.fonte || 'Servizio online', stato: 'Online', online: true };
+      c = { ...c0, unita_per_1_eur: on.v, data_aggiornamento: '', data_online: on.data, scaricato_il: on.scaricato_il || '', fonte: on.fonte || 'Servizio online', stato: 'Online', online: true };
     }
     const o = manuali[c.valuta];
     // Il manuale cede solo a un ARCHIVIO importato con data uguale o più recente (regola in vigore dalla 0.3), mai al tasso online.
     if (c.valuta !== 'EUR' && o && Number.isFinite(o.unita_per_1_eur) && o.unita_per_1_eur > 0 && (!c0.unita_per_1_eur || !archDate0 || o.data > archDate0)) {
-      m[c.valuta] = { ...c, unita_per_1_eur: o.unita_per_1_eur, data_aggiornamento: o.data, data_online: '', online: false, fonte: 'Inserito a mano su questo telefono', stato: 'Manuale', manuale: true, archivio: c,
+      m[c.valuta] = { ...c, unita_per_1_eur: o.unita_per_1_eur, data_aggiornamento: o.data, data_online: '', scaricato_il: '', salvato_il: o.salvato_il || '', online: false, fonte: 'Inserito a mano su questo telefono', stato: 'Manuale', manuale: true, archivio: c,
         onlineNonUsato: c.online ? { v: c.unita_per_1_eur, data: c.data_online } : null };
     } else {
       m[c.valuta] = { ...c, manualeSuperato: !!(o && c.valuta !== 'EUR') };
@@ -598,6 +598,32 @@ export function convert(amount, from, to, rates) {
   const rf = rates[from]?.unita_per_1_eur, rt = rates[to]?.unita_per_1_eur;
   if (!(rf > 0) || !(rt > 0) || !Number.isFinite(amount)) return null;
   return amount / rf * rt;
+}
+
+// ---------- costo effettivo stimato (0.10.1) ----------
+// Regole date da Giulia il 3/12/2026, verificate con un pagamento reale del 2/12/2026 (90 CNY, cambio 7,2697 = 12,38 + 0,31 = 12,69 EUR).
+// - WeChat Pay con carta estera: 0% per transazione fino a 200 CNY inclusi; oltre, 3% sull'INTERO importo. Regola solo per importi in CNY.
+// - Commissione della carta: percentuale sull'importo complessivo in euro, compresa l'eventuale commissione WeChat.
+// Ogni voce è arrotondata al centesimo e il totale è la somma delle voci mostrate. È una STIMA: non tocca le spese registrate.
+export const COMMISSIONI = { amex_pct: 2.5, wechat_pct: 3, wechat_soglia_cny: 200 };
+const cent = v => Math.round((v + (v >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+export function stimaCosto({ importo, valuta, unita_per_1_eur, carta_pct = COMMISSIONI.amex_pct, wechat = false, wechat_esente = false }) {
+  const rate = Number(unita_per_1_eur), pct = Number(carta_pct);
+  if (!Number.isFinite(importo) || importo < 0 || !(rate > 0) || !Number.isFinite(pct) || pct < 0 || pct > 100 || valuta === 'EUR') return null;
+  const controvalore = cent(importo / rate);
+  let w = null;
+  if (wechat) {
+    if (valuta !== 'CNY') w = { applicabile: false, motivo: 'regola definita solo per pagamenti in CNY', cny: 0, eur: 0, pct: 0 };
+    else if (wechat_esente) w = { applicabile: true, esente: true, motivo: 'esenzione promozionale', cny: 0, eur: 0, pct: 0 };
+    else {
+      const oltre = Math.round(importo * 100) > COMMISSIONI.wechat_soglia_cny * 100;
+      const cny = oltre ? cent(importo * COMMISSIONI.wechat_pct / 100) : 0;
+      w = { applicabile: true, esente: false, motivo: oltre ? `oltre ${COMMISSIONI.wechat_soglia_cny} CNY: ${COMMISSIONI.wechat_pct}% sull'intero importo` : `fino a ${COMMISSIONI.wechat_soglia_cny} CNY inclusi`, cny, eur: cent(cny / rate), pct: oltre ? COMMISSIONI.wechat_pct : 0 };
+    }
+  }
+  const base = cent(controvalore + (w ? w.eur : 0));
+  const carta = cent(base * pct / 100);
+  return { controvalore, wechat: w, carta: { pct, base, eur: carta }, totale: cent(base + carta), unita_per_1_eur: rate, valuta };
 }
 
 export function parseAmount(s) {
@@ -752,7 +778,7 @@ function normalizeManualRates(obj, fallbackTrip, errori) {
       if (!RE_VALUTA.test(cur) || cur === 'EUR' || !isObj(r) || !(typeof r.unita_per_1_eur === 'number' && Number.isFinite(r.unita_per_1_eur) && r.unita_per_1_eur > 0) || !isValidDate(str(r.data))) {
         errori.push(`Cambio manuale ${cur} (${trip}): non valido.`); continue;
       }
-      out[trip][cur] = { unita_per_1_eur: r.unita_per_1_eur, data: str(r.data) };
+      out[trip][cur] = { unita_per_1_eur: r.unita_per_1_eur, data: str(r.data), ...(isoUTC(r.salvato_il) ? { salvato_il: isoUTC(r.salvato_il) } : {}) };
     }
   }
   return out;
