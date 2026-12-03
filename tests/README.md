@@ -3,7 +3,7 @@
 `bash tests/run.sh` esegue, in ordine:
 
 1. `tools/verifica-pubblicazione.mjs`: nessun dato reale o backup nel repository.
-2. `modello.mjs`: validazione degli archivi, date, cambi, regole di unione (183 controlli).
+2. `modello.mjs`: validazione degli archivi, date, cambi, commissioni, regole di unione (194 controlli).
 3. `regressione.cjs`: le funzioni collaudate su iPhone (offline, riapertura, tassista, convertitore, spese, import, JSON non validi, backup, CSV, traduttore, frasi personali) (27).
 4. `sicurezza.cjs`: i rilievi della revisione della 0.2.1 (import malevoli, cambi, backup, doppio salvataggio, CSV, controllo pre-pubblicazione). Usa il backup prodotto da `regressione.cjs` (32).
 5. `ux.cjs`: Home viaggio, spesa rapida, archivi 1.0, tema scuro e testo grande (42).
@@ -14,8 +14,9 @@
 10. `sincronizzazione.cjs`: sincronizzazione con servizio simulato (35).
 11. `sos.cjs`: 0.9.2, protocolli e tendine delle Emergenze (63).
 12. `guide.cjs`: 0.10.0, card del Programma nelle tre varianti, associazione fra attività e hotel compresi i casi ambigui, guida interna a tendine, pacchetti immagini validi, danneggiati, di un altro viaggio, più vecchi e incrementali (114).
-13. `service-worker.cjs`: aggiornamento reale dalla 0.2.1 alla versione corrente con dati presenti, aggiornamento durante una spesa, installazione fallita (13).
-14. `aggiornamento.cjs`: dalla 0.9.1 pubblicata alla versione corrente con spese, spunte e identità presenti; aggiornamento interrotto; vecchia finestra aperta; ritorno alla 0.9.1 (34).
+13. `convertitore.cjs`: 0.10.1, costo effettivo stimato: caso reale da 90 CNY, 200 e 201 CNY, esenzione WeChat, carta diretta e altra carta, altre valute, nessun ricalcolo delle spese, archivio e backup invariati, online e poi offline (26).
+14. `service-worker.cjs`: aggiornamento reale dalla 0.2.1 alla versione corrente con dati presenti, aggiornamento durante una spesa, installazione fallita (13).
+15. `aggiornamento.cjs`: dalla 0.9.1 pubblicata alla versione corrente con spese, spunte e identità presenti; aggiornamento interrotto; vecchia finestra aperta; ritorno alla 0.9.1 (34).
 
 Totale alla 0.10.0: 784 controlli. Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
 

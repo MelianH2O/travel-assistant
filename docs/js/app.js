@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import * as Y from './sync.js';
 import * as G from './media.js';
 
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.10.1';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -1016,6 +1016,9 @@ function viewConverti() {
   <label class="field"><span>Importo</span><input id="conv-amt" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.convAmt || '')}"></label>
   <div class="chips" style="margin-bottom:16px">${Object.keys(r).map(k => `<button class="chip green" data-act="conv-from" data-cur="${k}" aria-pressed="${k === from}">${k}</button>`).join('')}</div>
   <div class="card tight" id="conv-out"></div>
+  <h2>Costo effettivo stimato</h2>
+  <div class="card tight" id="costo-out"></div>
+  ${viewCommissioni()}
   <div class="notice warn small">Cambio <b>indicativo</b>. Il costo effettivo dipende da carta, app di pagamento, commissioni e cambio applicato al momento dell'addebito.</div>
   <h2>Tassi in uso</h2>
   <div class="card tight">${Object.values(r).filter(c => c.valuta !== 'EUR').map(c => `
@@ -1039,7 +1042,52 @@ function viewConverti() {
     <p class="muted small" style="margin:8px 0 0">Le spese già salvate conservano il tasso del momento in cui le hai registrate.</p></div>`;
 }
 
+// 0.10.1: impostazioni delle commissioni. Restano su questo telefono (impostazioni locali): non sono nell'archivio,
+// non viaggiano con la sincronizzazione e non cambiano il formato del backup.
+function commissioni() {
+  const c = S.settings.commissioni || {};
+  const pers = c.carta === 'personalizzata' && Number.isFinite(c.carta_pct) && c.carta_pct >= 0 && c.carta_pct <= 100;
+  return { metodo: c.metodo === 'carta' ? 'carta' : 'wechat', carta: pers ? 'personalizzata' : 'amex', carta_pct: pers ? c.carta_pct : M.COMMISSIONI.amex_pct, wechat_esente: c.wechat_esente === true };
+}
+const pctTxt = v => String(Math.round(v * 1000) / 1000).replace('.', ',') + '%';
+function viewCommissioni() {
+  const c = commissioni();
+  const chip = (act, val, cur, txt) => `<button class="chip" data-act="${act}" data-val="${val}" aria-pressed="${val === cur}">${txt}</button>`;
+  return `<details class="more" data-group="commissioni"${S.gruppiAperti?.commissioni ? ' open' : ''}><summary>Commissioni: ${c.metodo === 'wechat' ? 'WeChat Pay' : 'carta'}, ${c.carta === 'amex' ? 'American Express' : 'altra carta'} ${esc(pctTxt(c.carta_pct))}${c.metodo === 'wechat' && c.wechat_esente ? ', esenzione WeChat' : ''} · Modifica</summary>
+    <div class="card"><div class="field"><span class="flabel">Pagamento</span><div class="chips">${chip('comm-metodo', 'wechat', c.metodo, 'WeChat Pay con carta')}${chip('comm-metodo', 'carta', c.metodo, 'Carta direttamente')}</div></div>
+    <div class="field"><span class="flabel">Profilo della carta</span><div class="chips">${chip('comm-carta', 'amex', c.carta, `American Express ${pctTxt(M.COMMISSIONI.amex_pct)}`)}${chip('comm-carta', 'personalizzata', c.carta, 'Altra carta')}</div></div>
+    ${c.carta === 'personalizzata' ? `<label class="field"><span>Commissione della carta, in %</span><input id="comm-pct" inputmode="decimal" autocomplete="off" value="${esc(String(c.carta_pct).replace('.', ','))}"></label>` : ''}
+    <div class="field"><span class="flabel">Commissione WeChat Pay</span><div class="chips">${chip('comm-wechat', 'standard', c.wechat_esente ? 'esente' : 'standard', `Standard: ${M.COMMISSIONI.wechat_pct}% oltre ${M.COMMISSIONI.wechat_soglia_cny} CNY`)}${chip('comm-wechat', 'esente', c.wechat_esente ? 'esente' : 'standard', 'Esenzione promozionale')}</div></div>
+    <p class="muted small" style="margin:0">WeChat Pay: nessuna commissione per pagamento fino a ${M.COMMISSIONI.wechat_soglia_cny} CNY inclusi; oltre, ${M.COMMISSIONI.wechat_pct}% sull'intero importo. La commissione della carta si calcola sul totale, compresa quella di WeChat. Queste scelte restano su questo telefono.</p></div></details>`;
+}
+function rateOrigine(c) {
+  const quando = c.online ? [c.data_online && `tasso del ${c.data_online}`, c.scaricato_il && `scaricato il ${fmtDateTime(c.scaricato_il)}`]
+    : c.manuale ? [c.salvato_il ? `inserito il ${fmtDateTime(c.salvato_il)}` : c.data_aggiornamento && `inserito il ${c.data_aggiornamento}, ora non registrata`]
+    : [c.data_aggiornamento ? `agg. ${c.data_aggiornamento}` : 'data non indicata'];
+  return [c.online ? 'Online' : c.manuale ? 'Manuale' : 'Archivio del viaggio', c.fonte, ...quando].filter(Boolean).join(' · ');
+}
+function updateCosto() {
+  const out = document.getElementById('costo-out');
+  if (!out) return;
+  const r = rates(), amt = M.parseAmount(S.convAmt || ''), from = S.convFrom, rc = r[from] || {}, c = commissioni();
+  const riga = (k, v, extra = '') => `<div class="row"><span class="grow">${k}</span><span class="${extra || 'spesa-amt'}">${v}</span></div>`;
+  if (from === 'EUR') { out.innerHTML = '<div class="row muted">La stima delle commissioni vale per importi in valuta estera: scegli CNY, MOP o un\'altra valuta.</div>'; return; }
+  if (!rc.unita_per_1_eur) { out.innerHTML = `<div class="row"><span class="grow"><span class="pill warn">Tasso mancante</span> per ${esc(from)}: inseriscilo con Modifica qui sotto.</span></div>`; return; }
+  const st = isFinite(amt) ? M.stimaCosto({ importo: amt, valuta: from, unita_per_1_eur: rc.unita_per_1_eur, carta_pct: c.carta_pct, wechat: c.metodo === 'wechat', wechat_esente: c.wechat_esente }) : null;
+  const eur = v => st ? M.fmtMoney(v) + ' €' : '—';
+  const w = st?.wechat;
+  out.innerHTML = [
+    riga(`Controvalore<br><span class="sub">${isFinite(amt) ? esc(M.fmtMoney(amt) + ' ' + from) : 'importo'} al cambio ${esc(String(rc.unita_per_1_eur).replace('.', ','))} ${esc(from)}/EUR</span>`, eur(st?.controvalore)),
+    c.metodo === 'wechat' ? riga(`Commissione WeChat Pay<br><span class="sub">${w ? (w.applicabile ? `${w.pct ? '' : '0%, '}${esc(w.motivo)}${w.cny ? ` (${esc(M.fmtMoney(w.cny))} ${esc(from)})` : ''}` : `non calcolata: ${esc(w.motivo)}`) : `0% fino a ${M.COMMISSIONI.wechat_soglia_cny} CNY inclusi, ${M.COMMISSIONI.wechat_pct}% oltre${c.wechat_esente ? ' (esenzione attiva)' : ''}`}</span>`, eur(w?.eur ?? 0)) : '',
+    riga(`Commissione ${c.carta === 'amex' ? 'American Express' : 'carta'} ${esc(pctTxt(c.carta_pct))}<br><span class="sub">sul totale${c.metodo === 'wechat' ? ', compresa la commissione WeChat' : ''}</span>`, eur(st?.carta.eur)),
+    `<div class="row" id="costo-totale"><span class="grow"><b>Addebito totale stimato</b></span><span class="spesa-amt" style="font-size:24px">${eur(st?.totale)}</span></div>`,
+    `<div class="row"><span class="grow sub">Cambio usato: 1 EUR = ${esc(String(rc.unita_per_1_eur).replace('.', ','))} ${esc(from)}${isDemoRate(rc) ? ' <span class="pill danger">DIMOSTRATIVO</span>' : ''}<br>${esc(rateOrigine(rc))}${rc.online && navigator.onLine === false ? '<br>Senza rete: è l\'ultimo tasso salvato.' : ''}<br>
+      <b>È una stima.</b> L'importo contabilizzato è quello dell'estratto conto della carta, con il cambio applicato dal circuito al momento dell'addebito. Le spese già registrate non vengono ricalcolate.</span></div>`,
+  ].join('');
+}
+
 function updateConverter() {
+  updateCosto();
   const out = document.getElementById('conv-out');
   if (!out) return;
   const r = rates(), amt = M.parseAmount(S.convAmt || '');
@@ -2004,6 +2052,14 @@ async function onClick(e) {
       document.querySelectorAll('[data-act="conv-from"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cur === S.convFrom));
       return updateConverter();
     }
+    case 'comm-metodo': case 'comm-carta': case 'comm-wechat': {
+      const c0 = { ...(S.settings.commissioni || {}) };
+      if (el.dataset.act === 'comm-metodo') c0.metodo = el.dataset.val;
+      if (el.dataset.act === 'comm-carta') { c0.carta = el.dataset.val; if (el.dataset.val === 'personalizzata' && !Number.isFinite(c0.carta_pct)) c0.carta_pct = M.COMMISSIONI.amex_pct; }
+      if (el.dataset.act === 'comm-wechat') c0.wechat_esente = el.dataset.val === 'esente';
+      S.settings.commissioni = c0; S.gruppiAperti = { ...(S.gruppiAperti || {}), commissioni: true };
+      await saveSettings(); return renderKeep();
+    }
     case 'rate-edit': {
       const cur = el.dataset.cur, r = rates()[cur];
       if (cur === 'EUR') return;
@@ -2018,7 +2074,7 @@ async function onClick(e) {
       if (!(v > 0)) return toast('Valore non valido');
       if (!Number.isFinite(v) || v > 1e6) return toast('Valore non valido');
       const trip = S.arch.id_viaggio, all = { ...(S.settings.cambi_manuali || {}) };
-      all[trip] = { ...(all[trip] || {}), [el.dataset.cur]: { unita_per_1_eur: v, data: M.todayIn(S.arch.fuso_orario) } };
+      all[trip] = { ...(all[trip] || {}), [el.dataset.cur]: { unita_per_1_eur: v, data: M.todayIn(S.arch.fuso_orario), salvato_il: new Date().toISOString() } };
       S.settings.cambi_manuali = all;
       await saveSettings(); toast('Tasso salvato su questo telefono'); return render();
     }
@@ -2136,6 +2192,12 @@ function initSwipe() {
 function onInput(e) {
   const t = e.target;
   if (t.id === 'conv-amt') { S.convAmt = t.value; return updateConverter(); }
+  if (t.id === 'comm-pct') {
+    const v = M.parseAmount(t.value);
+    if (!(Number.isFinite(v) && v >= 0 && v <= 100)) return;
+    S.settings.commissioni = { ...(S.settings.commissioni || {}), carta: 'personalizzata', carta_pct: v };
+    saveSettings().catch(() => {}); return updateConverter();
+  }
   if (t.id === 'fam-arch') { S.famArch = t.checked; return; }
   if (t.dataset.field && S.form) { S.formDirty = true; S.form[t.dataset.field] = t.value; if (t.dataset.field === 'importo_originale') updateSpesaPreview(); }
 }
