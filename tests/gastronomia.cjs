@@ -155,6 +155,8 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   await p.click('.dish[data-id="D01"]'); await p.waitForTimeout(400);
   const det = await testo(p, '#overlay');
   check('Dettaglio del piatto: fotografia grande, nome cinese, pinyin, traduzione', await p.locator('#overlay .zoom-box img').count() === 1 && det.includes('示例豉油鸡') && det.includes('shìlì chǐyóu jī') && det.includes('Pollo alla salsa di soia'), det);
+  const pos = await p.evaluate(() => { const z = document.querySelector('#overlay .dish-det-zh').getBoundingClientRect(), i = document.querySelector('#overlay .zoom-box').getBoundingClientRect(); return { zhBottom: z.bottom, zhTop: z.top, imgTop: i.top, imgH: i.height, px: parseFloat(getComputedStyle(document.querySelector('#overlay .dish-det-zh')).fontSize), cap: !!document.querySelector('#overlay .zoom-cap') }; });
+  check('Dettaglio del piatto: nome cinese grande in testa, sopra la fotografia, visibile senza scorrere', pos.zhTop >= 0 && pos.zhBottom <= pos.imgTop + 1 && pos.zhBottom < 300 && pos.px >= 30 && pos.imgH > 150 && !pos.cap, JSON.stringify(pos));
   check('Dettaglio del piatto: fotografia dichiarata illustrativa, con attribuzione', det.includes('Fotografia illustrativa, non originale del locale.') && det.includes('dominio pubblico'));
   await p.click('#overlay .zoom-box'); await p.waitForTimeout(150);
   check('Dettaglio del piatto: la fotografia si ingrandisce', await p.locator('#overlay .zoom-box.big').count() === 1);

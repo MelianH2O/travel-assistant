@@ -738,15 +738,16 @@ function openActivitySheet(id, k) {
   const elenchi = { mappe: ['Mappe e percorsi', mappeDi(x)], biglietti: ['Biglietti', x.biglietti], documenti: ['Documenti', x.documenti], siti: ['Siti', x.siti] };
   if (elenchi[k]) openSheet(elenchi[k][0], elenchi[k][1]);
 }
-async function openMediaZoom(id, extra = '') {
+// "sopra" e "extra" servono solo al dettaglio di un piatto (0.11.0): nome originale in testa, il resto sotto la fotografia.
+async function openMediaZoom(id, extra = '', sopra = '') {
   const m = M.mediaOf(S.arch, id); if (!m) return;
   closeSheet();
   let u = null; try { u = await G.url(S.arch.id_viaggio, S.mediaIdx[id]); } catch { /* resta il messaggio */ }
   const o = document.getElementById('overlay');
   o.className = 'overlay dark-ok zoom';
-  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
+  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>${sopra}
     ${u ? `<div class="zoom-box" data-act="zoom-toggle" title="Tocca per ingrandire o ridurre"><img src="${esc(u)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}"></div>` : `<p class="zoom-msg">Immagine non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`}
-    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${extra}${m.natura === 'illustrativa' ? '<p class="zoom-src zoom-ill">Fotografia illustrativa, non originale del locale.</p>' : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
+    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia && !sopra ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${extra}${m.natura === 'illustrativa' ? '<p class="zoom-src zoom-ill">Fotografia illustrativa, non originale del locale.</p>' : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
   o.hidden = false;
 }
 function figura(id) {
@@ -839,19 +840,20 @@ async function openDishZoom(id) {
   const d = (S.arch.piatti || []).find(x => x.piatto_id === id); if (!d) return;
   const sost = d.sostituisce ? (S.arch.piatti || []).find(x => x.piatto_id === d.sostituisce) : null;
   const prezzo = prezzoHTML(d.prezzo, d.valuta, d.prezzo_nota);
-  const scheda = `<div class="dish-det"><p class="zh dish-det-zh">${esc(d.nome_originale)}</p>
-    ${d.pinyin ? `<p class="dish-det-py">${esc(d.pinyin)}</p>` : ''}
+  // Il nome originale sta in testa, sopra la fotografia: si legge (e si mostra al cameriere) senza scorrere.
+  const testa = `<div class="dish-det dish-det-top"><p class="zh dish-det-zh">${esc(d.nome_originale)}</p>${d.pinyin ? `<p class="dish-det-py">${esc(d.pinyin)}</p>` : ''}</div>`;
+  const scheda = `<div class="dish-det">
     ${d.nome_it ? `<p class="dish-det-it">${esc(d.nome_it)}</p>` : ''}
     ${d.descrizione ? `<p class="dish-det-d">${esc(d.descrizione)}</p>` : ''}
     ${[VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).length || prezzo ? `<p class="dish-det-m">${esc([VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).join(' · '))}${prezzo ? ` ${prezzo}` : ''}</p>` : ''}
     ${d.note ? `<p class="dish-det-d">${esc(d.note)}</p>` : ''}
     ${sost ? `<p class="dish-det-d">In alternativa a: <span class="zh">${esc(sost.nome_originale)}</span>${sost.nome_it ? ` (${esc(sost.nome_it)})` : ''}</p>` : ''}
     ${d.fonte ? `<p class="zoom-src">Fonte: ${esc(d.fonte)}</p>` : ''}</div>`;
-  if (d.immagine && M.mediaOf(S.arch, d.immagine)) return openMediaZoom(d.immagine, scheda);
+  if (d.immagine && M.mediaOf(S.arch, d.immagine)) return openMediaZoom(d.immagine, scheda, testa);
   closeSheet();
   const o = document.getElementById('overlay');
   o.className = 'overlay dark-ok zoom';
-  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button><div class="dish-det-solo">${scheda}</div>`;
+  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button><div class="dish-det-solo">${testa}${scheda}</div>`;
   o.hidden = false;
 }
 function viewGuidaGastro(g, att, back) {
