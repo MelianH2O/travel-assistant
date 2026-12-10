@@ -8,7 +8,8 @@
 //   node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente ./immagini --uscita ./pacchetti
 //   node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente ./immagini --uscita ./pacchetti --incrementale
 // Opzioni: --lato-foto 1280  --lato-piatto 1024  --lato-mappa 2000  --qualita-foto 0.78  --qualita-mappa 0.9  --solo-verifica
-// Tipi di media: foto 1280 px; piatto 1024 px; mappa e documento (voucher) 2000 px ad alta qualità, per testi e codici nitidi.
+// Tipi di media: foto 1280 px; piatto 1024 px; mappa e documento (voucher) 2000 px sul lato corto (lato lungo fino a 8000 px),
+// ad alta qualità, per testi e codici nitidi anche negli screenshot alti e stretti.
 // I lati sono limiti massimi: un'immagine più piccola non viene mai ingrandita. Un JPEG o PNG già entro il limite non viene
 // ricompresso: entra nel pacchetto com'è, togliendo solo i metadati (EXIF con posizione GPS, commenti) senza toccare i pixel.
 // Requisiti: Node 18+ e Playwright con Chromium (gli stessi dei test). Per i file HEIC serve anche ImageMagick ("convert").
@@ -28,6 +29,7 @@ const P = { latoFoto: Number(arg('lato-foto', 1280)), latoPiatto: Number(arg('la
 const INCREMENTALE = arg('incrementale', false) === true, SOLO_VERIFICA = arg('solo-verifica', false) === true;
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.avif': 'image/avif' };
 const HEIC = ['.heic', '.heif'];
+const LATO_LUNGO_MAPPA = 8000;   // tetto del lato lungo di mappe e documenti (resta sotto i limiti di disegno di iPhone)
 const sha = b => createHash('sha256').update(b).digest('hex');
 const kB = n => (n / 1024).toFixed(0) + ' kB';
 
@@ -126,19 +128,21 @@ for (const { m, f } of lavori) {
   try {
     const src = leggi(f); const shaSrc = sha(src.bytes);
     const mappa = m.tipo === 'mappa' || m.tipo === 'documento'; const lato = mappa ? P.latoMappa : m.tipo === 'piatto' ? P.latoPiatto : P.latoFoto;
-    const firma = `${shaSrc}|${m.tipo}|${lato}|${mappa ? P.qMappa : P.qFoto}`;
+    const firma = `${shaSrc}|${m.tipo}|${lato}|${mappa ? P.qMappa + '|corto' : P.qFoto}`;
     if (perContenuto.has(shaSrc) && perContenuto.get(shaSrc) !== m.media_id) rep.doppioni.push(`${m.media_id} e ${perContenuto.get(shaSrc)} usano la stessa immagine: nel pacchetto i dati compaiono una volta sola.`);
     perContenuto.set(shaSrc, perContenuto.get(shaSrc) || m.media_id);
     if (SOLO_VERIFICA) { rep.elaborate.push({ media_id: m.media_id, file: f, tipo: m.tipo, sorgente_byte: src.bytes.length }); continue; }
     // Già ottimizzata? JPEG sempre; PNG solo per mappe e documenti (una foto in PNG conviene comunque portarla a JPEG).
     const pulita = HEIC.includes(extname(f).toLowerCase()) ? null : ripulisci(src.bytes, src.mime);
     const tieni = !!pulita && (src.mime === 'image/jpeg' || mappa) && pulita.length <= M.MAX_BYTE_IMMAGINE;
-    const r = await page.evaluate(async ({ b64, mime, lato, mappa, q, senzaAlfa, tieni }) => {
+    const r = await page.evaluate(async ({ b64, mime, lato, latoLungo, mappa, q, senzaAlfa, tieni }) => {
       const img = new Image(); img.src = `data:${mime};base64,${b64}`;
       await img.decode();
       let w = img.naturalWidth, h = img.naturalHeight;
       if (!w || !h) { w = 1600; h = 1200; }                       // SVG senza dimensioni proprie
-      const k = Math.min(1, lato / Math.max(w, h));
+      // Foto e piatti: il limite vale per il lato lungo. Mappe e documenti: per il lato corto, perché uno screenshot alto e stretto
+      // (voucher, mappa a scorrimento) ridotto sul lato lungo diventerebbe illeggibile; il lato lungo ha solo un tetto di sicurezza.
+      const k = mappa ? Math.min(1, lato / Math.min(w, h), latoLungo / Math.max(w, h)) : Math.min(1, lato / Math.max(w, h));
       const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
@@ -149,7 +153,7 @@ for (const { m, f } of lavori) {
       if (mappa && senzaAlfa) { o = await out('image/png'); if (o.byte > 900 * 1024) o = await out('image/jpeg', q); }
       else o = await out('image/jpeg', q);
       return { ...o, W, H };
-    }, { b64: src.bytes.toString('base64'), mime: src.mime, lato, mappa, q: mappa ? P.qMappa : P.qFoto, senzaAlfa: src.mime !== 'image/jpeg', tieni });
+    }, { b64: src.bytes.toString('base64'), mime: src.mime, lato, latoLungo: LATO_LUNGO_MAPPA, mappa, q: mappa ? P.qMappa : P.qFoto, senzaAlfa: src.mime !== 'image/jpeg', tieni });
     if (r.tieni) { r.b64 = pulita.toString('base64'); r.mime = src.mime; }
     const bytes = Buffer.from(r.b64, 'base64'); const h = sha(bytes);
     if (bytes.length > M.MAX_BYTE_IMMAGINE) throw new Error(`risultato di ${kB(bytes.length)}, oltre il limite dell'app`);

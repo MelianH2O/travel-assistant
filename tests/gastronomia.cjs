@@ -63,12 +63,12 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
     const crc = b => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
     const conTesto = png => { const d = Buffer.from('Comment\0posizione-finta', 'latin1'), tp = Buffer.from('tEXt', 'latin1'); const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const k = Buffer.alloc(4); k.writeUInt32BE(crc(Buffer.concat([tp, d])));
       return Buffer.concat([png.subarray(0, 33), l, tp, d, k, png.subarray(33)]); };
-    const piccola = await tela(320, 240, 'image/jpeg', 0.6), grande = await tela(2000, 1500, 'image/jpeg', 0.8), doc = await tela(600, 800, 'image/png');
+    const piccola = await tela(320, 240, 'image/jpeg', 0.6), grande = await tela(2000, 1500, 'image/jpeg', 0.8), doc = await tela(600, 800, 'image/png'), alta = await tela(500, 2400, 'image/png');
     await bz.close();
     const src = path.join(L.WORK, 'g-sorgenti'); fs.rmSync(src, { recursive: true, force: true }); fs.cpSync(path.join(L.REPO, 'tools/demo-immagini'), src, { recursive: true });
     const scrivi = (n, b) => fs.writeFileSync(path.join(src, n), b);
-    scrivi('gia-pronta.jpg', piccola); scrivi('con-exif.jpg', conExif(piccola, 1)); scrivi('ruotata.jpg', conExif(piccola, 6)); scrivi('grande.jpg', grande); scrivi('voucher-reale.png', conTesto(doc));
-    const a = gastro(); const f = { M08: 'gia-pronta.jpg', M09: 'con-exif.jpg', M10: 'ruotata.jpg', M11: 'grande.jpg', M13: 'voucher-reale.png' }; a.media.forEach(m => { if (f[m.media_id]) m.file = f[m.media_id]; });
+    scrivi('gia-pronta.jpg', piccola); scrivi('con-exif.jpg', conExif(piccola, 1)); scrivi('ruotata.jpg', conExif(piccola, 6)); scrivi('grande.jpg', grande); scrivi('voucher-reale.png', conTesto(doc)); scrivi('mappa-alta.png', alta);
+    const a = gastro(); const f = { M08: 'gia-pronta.jpg', M09: 'con-exif.jpg', M10: 'ruotata.jpg', M11: 'grande.jpg', M13: 'voucher-reale.png', M06: 'mappa-alta.png' }; a.media.forEach(m => { if (f[m.media_id]) m.file = f[m.media_id]; });
     const out2 = path.join(L.WORK, 'g-pacchetti-2'); fs.rmSync(out2, { recursive: true, force: true });
     execFileSync('node', [path.join(L.REPO, 'tools/pacchetto-immagini.mjs'), '--archivio', F.write('g-leggero.json', a), '--sorgente', src, '--uscita', out2], { stdio: 'pipe' });
     const P2 = JSON.parse(fs.readFileSync(path.join(out2, fs.readdirSync(out2).find(n => n.startsWith('immagini-demo-'))), 'utf8'));
@@ -78,6 +78,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
     check('Generatore: metadati tolti senza ricomprimere (stessi pixel, niente EXIF né commenti)', v('M09').dati.equals(piccola) && !v('M09').dati.includes('GPS-FINTO') && !v('M09').dati.includes('segreto'));
     check('Generatore: fotografia ruotata via EXIF ridisegnata dritta, senza metadati', !v('M10').dati.includes('Exif') && !v('M10').dati.includes('GPS-FINTO') && v('M10').larghezza === 240 && v('M10').altezza === 320, JSON.stringify({ l: v('M10').larghezza, a: v('M10').altezza }));
     check('Generatore: fotografia oltre il limite ridotta a 1024 px', v('M11').larghezza === 1024 && v('M11').altezza === 768 && v('M11').byte < grande.length);
+    check('Generatore: mappa alta e stretta non rimpicciolita (il limite vale per il lato corto)', v('M06').larghezza === 500 && v('M06').altezza === 2400, JSON.stringify({ l: v('M06').larghezza, a: v('M06').altezza }));
     check('Generatore: voucher PNG entro il limite lasciato com\'è, senza testo nascosto', v('M13').dati.equals(doc) && v('M13').larghezza === 600 && v('M13').altezza === 800 && v('M13').mime === 'image/png');
   }
 
