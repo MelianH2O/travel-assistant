@@ -9,6 +9,8 @@
 //   node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente ./immagini --uscita ./pacchetti --incrementale
 // Opzioni: --lato-foto 1280  --lato-piatto 1024  --lato-mappa 2000  --qualita-foto 0.78  --qualita-mappa 0.9  --solo-verifica
 // Tipi di media: foto 1280 px; piatto 1024 px; mappa e documento (voucher) 2000 px ad alta qualità, per testi e codici nitidi.
+// I lati sono limiti massimi: un'immagine più piccola non viene mai ingrandita. Un JPEG o PNG già entro il limite non viene
+// ricompresso: entra nel pacchetto com'è, togliendo solo i metadati (EXIF con posizione GPS, commenti) senza toccare i pixel.
 // Requisiti: Node 18+ e Playwright con Chromium (gli stessi dei test). Per i file HEIC serve anche ImageMagick ("convert").
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join, relative, extname, basename, resolve } from 'node:path';
@@ -82,6 +84,40 @@ function leggi(f) {
   try { execFileSync('convert', [p, '-auto-orient', '-quality', '95', t]); } catch { throw new Error('file HEIC: serve ImageMagick ("convert") oppure salva la foto come JPEG'); }
   return { bytes: readFileSync(t), mime: 'image/jpeg' };
 }
+// Metadati tolti senza ricomprimere. Ritorna i byte ripuliti, oppure null se il file va ridisegnato
+// (foto ruotata via EXIF, struttura non riconosciuta): in quel caso ci pensa la tela, come sempre.
+function ripulisciJpeg(b) {
+  if (b.length < 4 || b[0] !== 0xFF || b[1] !== 0xD8) return null;
+  const parti = [b.subarray(0, 2)]; let i = 2;
+  while (i + 4 <= b.length) {
+    if (b[i] !== 0xFF) return null;
+    const mk = b[i + 1];
+    if (mk === 0xDA) { parti.push(b.subarray(i)); return Buffer.concat(parti); }   // dati dell'immagine: fino alla fine
+    const len = b.readUInt16BE(i + 2); if (len < 2 || i + 2 + len > b.length) return null;
+    const seg = b.subarray(i, i + 2 + len);
+    if (mk === 0xE1 && seg.subarray(4, 10).toString('latin1') === 'Exif\0\0') {
+      const t = seg.subarray(10); const le = t.subarray(0, 2).toString('latin1') === 'II';
+      const u16 = o => (le ? t.readUInt16LE(o) : t.readUInt16BE(o)), u32 = o => (le ? t.readUInt32LE(o) : t.readUInt32BE(o));
+      try { const ifd = u32(4), n = u16(ifd); for (let k = 0; k < n; k++) { const e = ifd + 2 + k * 12; if (u16(e) === 0x0112 && u16(e + 8) > 1) return null; } } catch { return null; }
+    }
+    if (![0xE1, 0xED, 0xFE].includes(mk)) parti.push(seg);   // via EXIF/XMP, IPTC e commenti; restano profilo colore e tabelle
+    i += 2 + len;
+  }
+  return null;
+}
+function ripulisciPng(b) {
+  const FIRMA = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  if (b.length < 8 || !b.subarray(0, 8).equals(FIRMA)) return null;
+  const parti = [FIRMA]; let i = 8;
+  while (i + 12 <= b.length) {
+    const len = b.readUInt32BE(i), tipo = b.subarray(i + 4, i + 8).toString('latin1'); if (i + 12 + len > b.length) return null;
+    if (!['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME'].includes(tipo)) parti.push(b.subarray(i, i + 12 + len));
+    i += 12 + len;
+    if (tipo === 'IEND') return Buffer.concat(parti);
+  }
+  return null;
+}
+const ripulisci = (bytes, mime) => (mime === 'image/jpeg' ? ripulisciJpeg(bytes) : mime === 'image/png' ? ripulisciPng(bytes) : null);
 const browser = lavori.length && !SOLO_VERIFICA ? await chromium.launch() : null;
 const page = browser ? await browser.newPage() : null;
 const dati = {}, immagini = [], stato = {};
@@ -94,7 +130,10 @@ for (const { m, f } of lavori) {
     if (perContenuto.has(shaSrc) && perContenuto.get(shaSrc) !== m.media_id) rep.doppioni.push(`${m.media_id} e ${perContenuto.get(shaSrc)} usano la stessa immagine: nel pacchetto i dati compaiono una volta sola.`);
     perContenuto.set(shaSrc, perContenuto.get(shaSrc) || m.media_id);
     if (SOLO_VERIFICA) { rep.elaborate.push({ media_id: m.media_id, file: f, tipo: m.tipo, sorgente_byte: src.bytes.length }); continue; }
-    const r = await page.evaluate(async ({ b64, mime, lato, mappa, q, senzaAlfa }) => {
+    // Già ottimizzata? JPEG sempre; PNG solo per mappe e documenti (una foto in PNG conviene comunque portarla a JPEG).
+    const pulita = HEIC.includes(extname(f).toLowerCase()) ? null : ripulisci(src.bytes, src.mime);
+    const tieni = !!pulita && (src.mime === 'image/jpeg' || mappa) && pulita.length <= M.MAX_BYTE_IMMAGINE;
+    const r = await page.evaluate(async ({ b64, mime, lato, mappa, q, senzaAlfa, tieni }) => {
       const img = new Image(); img.src = `data:${mime};base64,${b64}`;
       await img.decode();
       let w = img.naturalWidth, h = img.naturalHeight;
@@ -104,18 +143,20 @@ for (const { m, f } of lavori) {
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
       const out = async (tipo, qual) => { if (tipo === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); } else x.clearRect(0, 0, W, H); x.drawImage(img, 0, 0, W, H); const b = await new Promise(r => c.toBlob(r, tipo, qual)); const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return { mime: tipo, b64: btoa(s), byte: u.length }; };
+      if (k === 1 && tieni) return { tieni: true, W, H };          // già entro il limite: nessuna ricompressione
       // Foto: JPEG. Mappe: PNG se resta leggera (testi e linee nitidi), altrimenti JPEG ad alta qualità.
       let o;
       if (mappa && senzaAlfa) { o = await out('image/png'); if (o.byte > 900 * 1024) o = await out('image/jpeg', q); }
       else o = await out('image/jpeg', q);
       return { ...o, W, H };
-    }, { b64: src.bytes.toString('base64'), mime: src.mime, lato, mappa, q: mappa ? P.qMappa : P.qFoto, senzaAlfa: src.mime !== 'image/jpeg' });
+    }, { b64: src.bytes.toString('base64'), mime: src.mime, lato, mappa, q: mappa ? P.qMappa : P.qFoto, senzaAlfa: src.mime !== 'image/jpeg', tieni });
+    if (r.tieni) { r.b64 = pulita.toString('base64'); r.mime = src.mime; }
     const bytes = Buffer.from(r.b64, 'base64'); const h = sha(bytes);
     if (bytes.length > M.MAX_BYTE_IMMAGINE) throw new Error(`risultato di ${kB(bytes.length)}, oltre il limite dell'app`);
     dati[h] = r.b64;
     immagini.push({ media_id: m.media_id, sha256: h, mime: r.mime, larghezza: r.W, altezza: r.H, byte: bytes.length });
     stato[m.media_id] = { firma, sha256: h, file: f };
-    rep.elaborate.push({ media_id: m.media_id, file: f, tipo: m.tipo, sorgente_byte: src.bytes.length, byte: bytes.length, larghezza: r.W, altezza: r.H, mime: r.mime, cambiata: !prec.media[m.media_id] || prec.media[m.media_id].firma !== firma });
+    rep.elaborate.push({ media_id: m.media_id, file: f, tipo: m.tipo, sorgente_byte: src.bytes.length, byte: bytes.length, larghezza: r.W, altezza: r.H, mime: r.mime, invariata: !!r.tieni, cambiata: !prec.media[m.media_id] || prec.media[m.media_id].firma !== firma });
   } catch (e) { rep.errori.push(`${m.media_id} (${f}): ${e.message}`); }
 }
 if (browser) await browser.close();
@@ -156,7 +197,7 @@ sez('Mancanti nella cartella', rep.mancanti); sez('Errori di elaborazione', rep.
 sez('Trovate con un nome diverso da APP_MEDIA', rep.nome_diverso); sez('Stessa immagine per più media', rep.doppioni);
 sez('In APP_MEDIA ma non usate dall\'archivio', rep.non_richieste); sez('File nella cartella non citati da APP_MEDIA', rep.non_utilizzate);
 if (rep.elaborate.length && !SOLO_VERIFICA) { righe.push('', '## Immagini elaborate', '', '| media_id | file | tipo | sorgente | risultato | dimensioni | nel pacchetto |', '|---|---|---|---|---|---|---|');
-  for (const e of rep.elaborate) righe.push(`| ${e.media_id} | ${e.file} | ${e.tipo} | ${kB(e.sorgente_byte)} | ${kB(e.byte)} ${e.mime.replace('image/', '')} | ${e.larghezza}×${e.altezza} | ${scelte.some(i => i.media_id === e.media_id) ? 'sì' : 'no, invariata'} |`); }
+  for (const e of rep.elaborate) righe.push(`| ${e.media_id} | ${e.file} | ${e.tipo} | ${kB(e.sorgente_byte)} | ${kB(e.byte)} ${e.mime.replace('image/', '')}${e.invariata ? ' (non ricompressa)' : ''} | ${e.larghezza}×${e.altezza} | ${scelte.some(i => i.media_id === e.media_id) ? 'sì' : 'no, invariata'} |`); }
 const resoconto = righe.join('\n') + '\n';
 if (!SOLO_VERIFICA) { mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, `resoconto-immagini-${arch.id_viaggio}-${revisione}.md`), resoconto); }
 console.log(resoconto);

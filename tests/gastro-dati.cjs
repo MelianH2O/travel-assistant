@@ -324,7 +324,7 @@ const AGGIUNTE = {
 function conGastronomia(demo) {
   const a = JSON.parse(JSON.stringify(demo));
   a.versione = '1.5';
-  for (const k of ['media', 'guide', 'guide_sezioni', 'collegamenti']) a[k] = [...(a[k] || []), ...AGGIUNTE[k]];
+  for (const k of ['media', 'guide', 'guide_sezioni', 'collegamenti']) a[k] = [...(a[k] || []), ...JSON.parse(JSON.stringify(AGGIUNTE[k]))];
   a.piatti = JSON.parse(JSON.stringify(AGGIUNTE.piatti));
   const pranzo = a.attivita.find(x => x.attivita_id === 'A05');
   Object.assign(pranzo, { guida_id: 'G04', fascia: 'pranzo', stato_prenotazione: 'pagato' });
