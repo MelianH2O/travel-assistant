@@ -166,6 +166,16 @@ Stato: **pubblicata nella 0.10.2 (3 dicembre 2026)**, opzione scelta da Giulia.
 - Nessun campo nuovo: il dettaglio sta in `fonte_cambio` ("commissioni stimate: ..."), campo già sincronizzato. Formato delle spese e sincronizzazione invariati.
 - Le spese registrate prima (senza quel dettaglio) non vengono mai ricalcolate, neanche se modificate.
 
+## Schede gastronomiche (0.11.0, schema 1.5)
+
+Stato: **sviluppata, in attesa di approvazione per la pubblicazione**. Eccezione al congelamento approvata da Giulia il 10 dicembre 2026.
+
+- Una guida con `formato = gastronomica` usa una struttura fissa: informazioni pratiche, Il nostro ordine, Aggiunte, Come funziona e cosa osservare, Alternative, Catalogo completo. Le altre guide non cambiano.
+- Decisioni: ordine, alternative e catalogo distinti (alternative visibili, catalogo in tendina); budget scritto a mano, nessun totale calcolato; valuta locale in evidenza ed euro in piccolo; pinyin solo nel dettaglio; voucher come immagine nel pacchetto immagini, con l'app della piattaforma per i codici dinamici; foto dei piatti a 1024 px.
+- Non toccati: sincronizzazione, unione, backup, pacchetto della famiglia, database, card del Programma, guide normali.
+- Paracadute: se il collaudo fallisce, lo stesso foglio si esporta in 1.4 con i piatti appiattiti in sezioni.
+- Ordine delle operazioni: pubblicare, aggiornare i tre iPhone, solo dopo esportare 1.5.
+
 ## Bagagli in due viste
 
 Stato: **pubblicata con la 0.9.0 il 30/11/2026**, con lo schema 1.3 descritto in `SCHEMA.md`.

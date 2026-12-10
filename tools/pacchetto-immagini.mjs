@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generatore del pacchetto immagini di Altrove (schema 1.4).
+// Generatore del pacchetto immagini di Altrove (schema 1.4 e 1.5).
 // Legge l'archivio esportato dal foglio (che contiene media[], cioè la scheda APP_MEDIA) e una cartella di immagini,
 // ridimensiona e comprime, e scrive un unico file da importare nell'app: Altro › Archivio e backup › Importa pacchetto immagini.
 // Nessun dato di un viaggio è scritto qui dentro. Il pacchetto e le immagini NON vanno mai nel repository.
@@ -7,7 +7,8 @@
 // Uso:
 //   node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente ./immagini --uscita ./pacchetti
 //   node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente ./immagini --uscita ./pacchetti --incrementale
-// Opzioni: --lato-foto 1280  --lato-mappa 2000  --qualita-foto 0.78  --qualita-mappa 0.9  --solo-verifica
+// Opzioni: --lato-foto 1280  --lato-piatto 1024  --lato-mappa 2000  --qualita-foto 0.78  --qualita-mappa 0.9  --solo-verifica
+// Tipi di media: foto 1280 px; piatto 1024 px; mappa e documento (voucher) 2000 px ad alta qualità, per testi e codici nitidi.
 // Requisiti: Node 18+ e Playwright con Chromium (gli stessi dei test). Per i file HEIC serve anche ImageMagick ("convert").
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join, relative, extname, basename, resolve } from 'node:path';
@@ -21,7 +22,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 const fine = (msg, cod = 1) => { console.error(msg); process.exit(cod); };
 const ARCH = arg('archivio'), SRC = arg('sorgente'), OUT = arg('uscita', './pacchetti');
 if (!ARCH || !SRC || ARCH === true || SRC === true) fine('Uso: node tools/pacchetto-immagini.mjs --archivio viaggio.json --sorgente <cartella immagini> [--uscita <cartella>] [--incrementale] [--solo-verifica]');
-const P = { latoFoto: Number(arg('lato-foto', 1280)), latoMappa: Number(arg('lato-mappa', 2000)), qFoto: Number(arg('qualita-foto', 0.78)), qMappa: Number(arg('qualita-mappa', 0.9)) };
+const P = { latoFoto: Number(arg('lato-foto', 1280)), latoPiatto: Number(arg('lato-piatto', 1024)), latoMappa: Number(arg('lato-mappa', 2000)), qFoto: Number(arg('qualita-foto', 0.78)), qMappa: Number(arg('qualita-mappa', 0.9)) };
 const INCREMENTALE = arg('incrementale', false) === true, SOLO_VERIFICA = arg('solo-verifica', false) === true;
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.avif': 'image/avif' };
 const HEIC = ['.heic', '.heif'];
@@ -88,7 +89,7 @@ const perContenuto = new Map();
 for (const { m, f } of lavori) {
   try {
     const src = leggi(f); const shaSrc = sha(src.bytes);
-    const mappa = m.tipo === 'mappa'; const lato = mappa ? P.latoMappa : P.latoFoto;
+    const mappa = m.tipo === 'mappa' || m.tipo === 'documento'; const lato = mappa ? P.latoMappa : m.tipo === 'piatto' ? P.latoPiatto : P.latoFoto;
     const firma = `${shaSrc}|${m.tipo}|${lato}|${mappa ? P.qMappa : P.qFoto}`;
     if (perContenuto.has(shaSrc) && perContenuto.get(shaSrc) !== m.media_id) rep.doppioni.push(`${m.media_id} e ${perContenuto.get(shaSrc)} usano la stessa immagine: nel pacchetto i dati compaiono una volta sola.`);
     perContenuto.set(shaSrc, perContenuto.get(shaSrc) || m.media_id);

@@ -8,6 +8,9 @@ I nomi delle colonne delle schede tecniche `APP_*` coincidono con i campi del JS
 | 1.0 | in uso | giorni, hotel, documenti, contatti, frasi, cambi, collegamenti generici |
 | 1.1 | implementata dalla 0.4.0 | attività strutturate e collegamenti contestuali |
 | 1.2 | approvata come base; **in parte implementata nella 0.5.0** (ramo `preparazione-0.5.0`) | implementati: partenza, partecipanti, bagagli, cose da fare, scadenze. Non ancora: campi aggiuntivi delle attività (fuso, data_fine, stati distinti), ristoranti, approfondimenti |
+| 1.3 | implementata nella 0.9.0 | bagagli in due viste, natura delle scadenze |
+| 1.4 | implementata nella 0.10.0 | guide del giorno, immagini |
+| 1.5 | implementata nella 0.11.0 | schede gastronomiche: piatti, voucher, budget |
 
 ## Regole comuni
 
@@ -357,6 +360,42 @@ L'archivio contiene solo l'elenco. I file arrivano con il **pacchetto immagini**
 Errori (archivio rifiutato, quello presente resta): identificativo mancante, duplicato o non valido in `guide`, `guide_sezioni`, `media`; sezione di una guida inesistente; `ordine` non numerico.
 Avvisi: riferimenti a guida, immagine o documento inesistenti; coordinate non valide; tipo sconosciuto; sezione vuota.
 
+## 1.5 — Schede gastronomiche (implementata nella 0.11.0)
+
+Tutto facoltativo: un archivio 1.5 senza queste parti si comporta come un 1.4. Le guide senza `formato` non cambiano.
+
+### Guide: campi nuovi
+
+| Campo | Contenuto |
+|---|---|
+| `formato` | vuoto = guida normale; `gastronomica` = scheda gastronomica |
+| `posizione` | dettaglio pratico breve (piano, zona) |
+| `orario_apertura` | orari del locale |
+| `voucher_importo`, `voucher_valuta` | importo del voucher e valuta di tre lettere |
+| `budget_importo`, `budget_valuta`, `budget_nota` | stima scritta nell'archivio: l'app non somma i prezzi |
+| `voucher_immagine` | `media_id` dell'immagine del voucher, apribile senza rete |
+| `nota_prezzi` | avvertenza in fondo alla scheda |
+
+Data, pasto, orario e stato della prenotazione arrivano dall'attività che punta alla guida. Nessuno stato nuovo.
+
+### Piatti (`APP_PIATTI` → `piatti[]`)
+
+`piatto_id` (obbligatorio, unico, permanente), `guida_id` (obbligatorio, esistente), `ruolo` (obbligatorio: `ordine`, `alternativa`, `catalogo`), `ordine` (numero), `nome_originale` (obbligatorio), `pinyin`, `nome_it`, `descrizione`, `quantita`, `prezzo` (numero), `valuta`, `prezzo_nota`, `voucher` (`incluso`, `aggiuntivo`, `facoltativo`), `immagine` (`media_id`), `categoria`, `sostituisce` (`piatto_id` della stessa guida), `note`, `fonte`.
+
+- `ordine` = "Il nostro ordine"; `alternativa` = "Alternative", sempre visibili; `catalogo` = "Catalogo completo", in una tendina chiusa, raggruppato per `categoria`. I tre elenchi non si mescolano mai.
+- Senza `immagine` la riga funziona lo stesso. Se nessun piatto di un elenco ha un'immagine, l'elenco è solo testo.
+- Il prezzo è mostrato nella valuta locale, con l'equivalente in euro in piccolo (cambi dell'app). `pinyin` compare solo nel dettaglio del piatto.
+
+### Sezioni e immagini
+
+Tipi di sezione nuovi: `aggiunte` (dopo l'ordine) e `come_funziona` (in evidenza in "Come funziona e cosa osservare", dove confluiscono tutte le altre sezioni della scheda).
+`media`: campo nuovo `natura` (`originale`, `illustrativa`); `tipo` ammette anche `piatto` (1024 px nel pacchetto) e `documento` (2000 px, per i voucher).
+
+### Errori e avvisi
+
+Errori: `piatto_id` mancante, duplicato o non valido; guida inesistente; `ruolo` vuoto o non ammesso; `nome_originale` mancante; `ordine` non numerico.
+Avvisi: importi non numerici o senza valuta (ignorati); immagini inesistenti; `sostituisce`, `voucher`, `natura`, `formato` non validi; piatti su una guida non gastronomica; scheda gastronomica senza piatti nell'ordine; piatti in un archivio con versione precedente alla 1.5.
+
 ## Pacchetto immagini (0.10.0, `versione_pacchetto: 1`)
 
 File separato dall'archivio, creato da `tools/pacchetto-immagini.mjs`, importato da Archivio e backup.
@@ -440,4 +479,5 @@ Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `
 - In un archivio 1.2 la 0.5.0 segnala con un avviso, senza rifiutare: `approfondimenti` e `ristoranti` presenti (mostrati in una versione successiva), `fuso` per attività diverso da quello del viaggio (orari mostrati come scritti).
 - Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.
 - **App 0.10.0**: accetta anche `1.4`. Le versioni fino alla 0.9.2 rifiutano un archivio 1.4 e tengono quello presente: l'esportazione passa a `1.4` solo dopo che tutti i telefoni hanno la 0.10.0. La 0.10.0 legge gli archivi da 1.0 a 1.3 senza differenze rispetto a prima, card del Programma a parte.
+- **App 0.11.0**: accetta anche `1.5`. Le versioni fino alla 0.10.2 rifiutano un archivio 1.5 e tengono quello presente: l'esportazione passa a `1.5` solo dopo che tutti i telefoni hanno la 0.11.0. Piatti e campi nuovi vanno esportati solo con `versione` `1.5`: in un archivio 1.4 la 0.10.x li scarterebbe senza avvisare, e ripubblicando il viaggio li toglierebbe agli altri telefoni.
 - Ritorno alla versione precedente: il database principale non cambia versione, quindi il codice della 0.9.x riapre gli stessi dati. Verificato in `tests/aggiornamento.cjs` anche con un archivio 1.4 già importato.

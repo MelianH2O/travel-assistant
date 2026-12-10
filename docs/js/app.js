@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import * as Y from './sync.js';
 import * as G from './media.js';
 
-export const APP_VERSION = '0.10.2';
+export const APP_VERSION = '0.11.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -738,7 +738,7 @@ function openActivitySheet(id, k) {
   const elenchi = { mappe: ['Mappe e percorsi', mappeDi(x)], biglietti: ['Biglietti', x.biglietti], documenti: ['Documenti', x.documenti], siti: ['Siti', x.siti] };
   if (elenchi[k]) openSheet(elenchi[k][0], elenchi[k][1]);
 }
-async function openMediaZoom(id) {
+async function openMediaZoom(id, extra = '') {
   const m = M.mediaOf(S.arch, id); if (!m) return;
   closeSheet();
   let u = null; try { u = await G.url(S.arch.id_viaggio, S.mediaIdx[id]); } catch { /* resta il messaggio */ }
@@ -746,7 +746,7 @@ async function openMediaZoom(id) {
   o.className = 'overlay dark-ok zoom';
   o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>
     ${u ? `<div class="zoom-box" data-act="zoom-toggle" title="Tocca per ingrandire o ridurre"><img src="${esc(u)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}"></div>` : `<p class="zoom-msg">Immagine non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`}
-    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
+    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${extra}${m.natura === 'illustrativa' ? '<p class="zoom-src zoom-ill">Fotografia illustrativa, non originale del locale.</p>' : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
   o.hidden = false;
 }
 function figura(id) {
@@ -759,7 +759,7 @@ function testoSezione(t) {
   if (righe.length > 1 && righe.every(r => r.length <= 140)) return `<ul class="glist">${righe.map(r => `<li>${esc(r.replace(/^([-•*]|\d{1,2}[.)])\s+/, ''))}</li>`).join('')}</ul>`;
   return righe.map(r => `<p>${esc(r)}</p>`).join('');
 }
-const ICONA_SEZIONE = { descrizione: 'pin', perche: 'heart', storia: 'landmark', cosa_osservare: 'eye', curiosita: 'bulb', cosa_fare: 'check', consigli: 'info', orari: 'clock', biglietti: 'ticket', come_arrivare: 'route', mappa: 'map', galleria: 'image', altro: 'book' };
+const ICONA_SEZIONE = { descrizione: 'pin', perche: 'heart', storia: 'landmark', cosa_osservare: 'eye', curiosita: 'bulb', cosa_fare: 'check', consigli: 'info', orari: 'clock', biglietti: 'ticket', come_arrivare: 'route', mappa: 'map', galleria: 'image', aggiunte: 'plus', come_funziona: 'info', altro: 'book' };
 // Tendina della guida: stessa meccanica delle Emergenze (chiusa all'apertura, intestazione tutta cliccabile, più tendine aperte insieme).
 function gFold(key, ico, titolo, html, extra = '') {
   return `<details class="fold gfold" data-group="${esc(key)}"${extra}${S.gruppiAperti?.[key] ? ' open' : ''}><summary><span class="gfold-i">${icon(ico)}</span><span class="grow"><b>${esc(titolo)}</b></span>${icon('right')}</summary><div class="gfold-b">${html}</div></details>`;
@@ -769,6 +769,7 @@ function viewGuida(id, attId) {
   const att = attId ? (a0.attivita || []).find(x => x.attivita_id === attId) : null;
   const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : '#programma'), label: 'Programma' };
   if (!g) return `${subHead('Guida', back)}<div class="empty">Guida non presente nell'archivio.</div>`;
+  if (M.isGastro(g)) return viewGuidaGastro(g, att, back);   // 1.5: le altre guide proseguono qui sotto, invariate
   const tutte = M.guideSections(a0, g.guida_id);
   // Sempre visibile: la prima "descrizione" con testo fa da introduzione. Tutto il resto va in tendine, nell'ordine dell'archivio.
   const intro = tutte.find(z => z.tipo === 'descrizione' && z.testo) || null;
@@ -796,6 +797,132 @@ function viewGuida(id, attId) {
   ${sez.map(z => gFold(k(z.sezione_id), ICONA_SEZIONE[z.tipo] || 'book', z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere', corpo(z), ` data-tipo="${esc(z.tipo)}"`)).join('')}
   ${x && x.nonApribili.length ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Documento non apribile da qui: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}
   ${g.fonti || g.verificato_il ? `<details class="gfonti" data-group="${esc(k('_fonti'))}"${S.gruppiAperti?.[k('_fonti')] ? ' open' : ''}><summary>${icon('book')}<span>Fonti e verifica delle informazioni</span>${icon('right')}</summary><div class="small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></details>` : ''}`;
+}
+// ---------- 0.11.0: scheda gastronomica (schema 1.5) ----------
+// Solo per le guide con formato "gastronomica". Struttura fissa: informazioni pratiche, il nostro ordine, aggiunte,
+// come funziona e cosa osservare, alternative, catalogo completo. L'app non calcola totali: il budget è quello scritto nell'archivio.
+const VOUCHER_PIATTO = { incluso: 'Incluso nel voucher', aggiuntivo: 'Aggiuntivo', facoltativo: 'Facoltativo' };
+function inEuro(v, cur) {
+  if (!Number.isFinite(v) || !cur || cur === 'EUR') return '';
+  const e = M.convert(v, cur, 'EUR', rates());
+  return e === null ? '' : `≈ ${M.fmtMoney(e)} €`;
+}
+function prezzoHTML(v, cur, nota = '') {
+  if (!Number.isFinite(v)) return '';
+  const eur = inEuro(v, cur);
+  return `<span class="dish-price">${esc(M.fmtPrezzo(v, cur))}</span>${nota ? ` <span class="dish-pnota">${esc(nota)}</span>` : ''}${eur ? ` <span class="dish-eur">${esc(eur)}</span>` : ''}`;
+}
+function avvisoIllustrative(piatti) {
+  const nat = piatti.map(d => (M.mediaOf(S.arch, d.immagine) || {}).natura || '').filter((n, i) => piatti[i].immagine);
+  const ill = nat.filter(n => n === 'illustrativa').length;
+  if (!ill) return '';
+  return `<p class="dish-ill">${ill === nat.length ? 'Fotografie illustrative, non originali del locale.' : 'Alcune fotografie sono illustrative, non originali del locale.'}</p>`;
+}
+function dishRow(d, conFoto) {
+  const meta = [VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).join(' · ');
+  const testo = [d.nome_it, d.descrizione].filter(Boolean).map(t => /[.!?…]$/.test(t) ? t : t + '.').join(' ');
+  const prezzo = prezzoHTML(d.prezzo, d.valuta, d.prezzo_nota);
+  return `<button class="dish${conFoto ? '' : ' nofoto'}" data-act="dish-zoom" data-id="${esc(d.piatto_id)}" data-ruolo="${esc(d.ruolo)}" aria-label="Dettaglio: ${esc(d.nome_originale)}">
+    ${conFoto ? `<span class="dish-img">${mediaBox(d.immagine, 'ristorante')}</span>` : ''}
+    <span class="dish-b"><span class="zh dish-zh">${esc(d.nome_originale)}</span>
+      ${testo ? `<span class="dish-it">${esc(testo)}</span>` : ''}
+      ${meta ? `<span class="dish-meta">${esc(meta)}</span>` : ''}
+      ${prezzo ? `<span class="dish-pr">${prezzo}</span>` : ''}
+      ${d.note ? `<span class="dish-note">${esc(d.note)}</span>` : ''}</span></button>`;
+}
+// Se nessun piatto dell'elenco ha una foto, niente riquadri vuoti: solo testo. Se qualcuno ce l'ha, gli altri hanno il riquadro di riserva.
+function dishList(piatti) {
+  const conFoto = piatti.some(d => d.immagine);
+  return `<div class="dishes">${piatti.map(d => dishRow(d, conFoto)).join('')}</div>`;
+}
+async function openDishZoom(id) {
+  const d = (S.arch.piatti || []).find(x => x.piatto_id === id); if (!d) return;
+  const sost = d.sostituisce ? (S.arch.piatti || []).find(x => x.piatto_id === d.sostituisce) : null;
+  const prezzo = prezzoHTML(d.prezzo, d.valuta, d.prezzo_nota);
+  const scheda = `<div class="dish-det"><p class="zh dish-det-zh">${esc(d.nome_originale)}</p>
+    ${d.pinyin ? `<p class="dish-det-py">${esc(d.pinyin)}</p>` : ''}
+    ${d.nome_it ? `<p class="dish-det-it">${esc(d.nome_it)}</p>` : ''}
+    ${d.descrizione ? `<p class="dish-det-d">${esc(d.descrizione)}</p>` : ''}
+    ${[VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).length || prezzo ? `<p class="dish-det-m">${esc([VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).join(' · '))}${prezzo ? ` ${prezzo}` : ''}</p>` : ''}
+    ${d.note ? `<p class="dish-det-d">${esc(d.note)}</p>` : ''}
+    ${sost ? `<p class="dish-det-d">In alternativa a: <span class="zh">${esc(sost.nome_originale)}</span>${sost.nome_it ? ` (${esc(sost.nome_it)})` : ''}</p>` : ''}
+    ${d.fonte ? `<p class="zoom-src">Fonte: ${esc(d.fonte)}</p>` : ''}</div>`;
+  if (d.immagine && M.mediaOf(S.arch, d.immagine)) return openMediaZoom(d.immagine, scheda);
+  closeSheet();
+  const o = document.getElementById('overlay');
+  o.className = 'overlay dark-ok zoom';
+  o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button><div class="dish-det-solo">${scheda}</div>`;
+  o.hidden = false;
+}
+function viewGuidaGastro(g, att, back) {
+  const a0 = S.arch;
+  const k = z => `guida:${g.guida_id}:${z}`;
+  const tutte = M.guideSections(a0, g.guida_id);
+  const intro = tutte.find(z => z.tipo === 'descrizione' && z.testo) || null;
+  const aggiunte = tutte.filter(z => z.tipo === 'aggiunte');
+  const altre = tutte.filter(z => z !== intro && z.tipo !== 'aggiunte');
+  const p = M.guideDishes(a0, g.guida_id);
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}`;
+  // Voucher: prima l'immagine salvata nel telefono (senza rete), altrimenti il primo collegamento di tipo voucher.
+  const lg = M.linksFor(a0, 'guida', g.guida_id);
+  const x0 = att ? M.activityActions(a0, att) : null;
+  const vLink = g.voucher_immagine ? null : ((x0 ? x0.biglietti : lg).find(l => l.tipo === 'voucher') || null);
+  const vUrl = vLink ? M.safeUrl(vLink.url) : '';
+  const x = x0 && vUrl ? { ...x0, biglietti: x0.biglietti.filter(l => l !== vLink) } : x0;
+  const azioni = att ? azioniDi(att, x)
+    : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa' && l !== vLink).map(l => linkButton(l))].filter(Boolean);
+  const voucherBtn = g.voucher_immagine
+    ? `<button class="btn gvoucher" data-act="media-zoom" data-id="${esc(g.voucher_immagine)}">${icon('ticket')} Apri voucher${S.mediaIdx[g.voucher_immagine] ? '' : '<span class="sub"> · non ancora importato</span>'}</button>`
+    : vUrl ? `<a class="btn gvoucher" href="${esc(vUrl)}"${vUrl.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon('ticket')} Apri voucher${vLink.richiede_rete ? '<span class="net" title="Serve la rete">online</span>' : ''}</a>` : '';
+  // Stato: quello dell'attività (nessuno stato nuovo), con l'importo del voucher se c'è.
+  const stato = att ? att.stato_prenotazione : '';
+  const conV = Number.isFinite(g.voucher_importo);
+  const tono = ['confermato', 'pagato'].includes(stato) ? 'ok' : ['da prenotare', 'da confermare'].includes(stato) ? 'warn' : 'neutral';
+  const maiusc = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const badgeTesto = conV ? `${stato === 'pagato' ? 'Voucher pagato' : stato ? `Voucher · ${stato}` : 'Voucher'} · ${M.fmtPrezzo(g.voucher_importo, g.voucher_valuta)}` : stato ? maiusc(stato) : '';
+  const vEur = conV ? inEuro(g.voucher_importo, g.voucher_valuta) : '';
+  const quando = att ? [M.formatDateShort(att.data), att.fascia && att.ora_inizio ? M.ETICHETTA_FASCIA[att.fascia] : '', M.timeLabel(att)].filter(Boolean).join(' · ') : '';
+  const bEur = Number.isFinite(g.budget_importo) ? inEuro(g.budget_importo, g.budget_valuta) : '';
+  const perCategoria = [];
+  p.catalogo.forEach(d => { const c = d.categoria || ''; let gr = perCategoria.find(y => y.c === c); if (!gr) perCategoria.push(gr = { c, l: [] }); gr.l.push(d); });
+  return `
+  ${subHead('Guida', back)}
+  <div class="gastro" data-formato="gastronomica">
+  ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, 'ristorante', 'ghero-img')}</button>` : ''}
+  <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
+    ${quando ? `<p class="gwhen">${esc(quando)}</p>` : ''}</div>
+  ${badgeTesto ? `<p class="gbadge ${tono}">${tono === 'ok' ? icon('check') : ''}<span>${esc(badgeTesto)}</span>${vEur ? `<span class="dish-eur">${esc(vEur)}</span>` : ''}</p>` : ''}
+  ${g.posizione || g.orario_apertura || Number.isFinite(g.budget_importo) ? `<div class="gprat">
+    ${g.posizione ? `<p class="gprat-pos">${esc(g.posizione)}</p>` : ''}
+    ${g.orario_apertura ? `<p class="gprat-r"><span class="muted">Orario del locale:</span> ${esc(g.orario_apertura)}</p>` : ''}
+    ${Number.isFinite(g.budget_importo) ? `<p class="gprat-r gbudget">Budget indicativo${g.budget_nota ? ' ' + esc(g.budget_nota) : ''}: <b>${esc(M.fmtPrezzo(g.budget_importo, g.budget_valuta))}</b>${bEur ? ` <span class="dish-eur">${esc(bEur)}</span>` : ''}</p>` : ''}</div>` : ''}
+  ${voucherBtn}
+  ${intro ? `<div class="gintro">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
+  ${att && att.avvertenze ? `<p class="gwarn">${icon('alert')}<span class="pre">${nl(att.avvertenze)}</span></p>` : ''}
+  ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
+  ${gAddrBox(g, att, k)}
+  ${p.ordine.length ? `<section class="gsec" data-sez="ordine"><h2 class="gsec-t">Il nostro ordine</h2>${avvisoIllustrative(p.ordine)}${dishList(p.ordine)}</section>` : ''}
+  ${aggiunte.map(z => `<section class="gsec gsub" data-sez="aggiunte"><h3 class="gsec-s">${esc(z.titolo || 'Aggiunte')}</h3>${corpo(z)}</section>`).join('')}
+  ${altre.length ? `<section class="gsec" data-sez="come"><h2 class="gsec-t">Come funziona e cosa osservare</h2>
+    ${altre.map(z => z.tipo === 'come_funziona'
+      ? `<div class="ginfo" data-tipo="come_funziona">${icon('info')}<div class="grow">${z.titolo ? `<b>${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></div>`
+      : `<div class="gblk" data-tipo="${esc(z.tipo)}"><h3 class="gsec-s">${esc(z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere')}</h3>${corpo(z)}</div>`).join('')}</section>` : ''}
+  ${p.alternative.length ? `<section class="gsec" data-sez="alternative"><h2 class="gsec-t">Alternative</h2>${avvisoIllustrative(p.alternative)}${dishList(p.alternative)}</section>` : ''}
+  ${p.catalogo.length ? gFold(k('_catalogo'), 'book', `Catalogo completo (${p.catalogo.length})`, `${avvisoIllustrative(p.catalogo)}${perCategoria.map(gr => `${gr.c ? `<h4 class="gcat">${esc(gr.c)}</h4>` : ''}${dishList(gr.l)}`).join('')}`, ' data-sez="catalogo"') : ''}
+  ${g.nota_prezzi ? `<p class="gnota">${esc(g.nota_prezzi)}</p>` : ''}
+  ${x && x.nonApribili.length ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Documento non apribile da qui: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}
+  ${gFonti(g, k)}
+  </div>`;
+}
+// Indirizzo e fonti: stessi riquadri della guida normale.
+function gAddrBox(g, att, k) {
+  const locale = g.indirizzo_locale || (att && att.indirizzo_locale) || '', latino = g.indirizzo || (att && att.indirizzo) || '';
+  const coord = g.coordinate || (att && att.coordinate) || '', sist = g.coordinate ? g.sistema_coordinate : (att && att.sistema_coordinate) || '';
+  return locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<details class="gcoord" data-group="${esc(k('_coord'))}"${S.gruppiAperti?.[k('_coord')] ? ' open' : ''}><summary><span>Coordinate</span>${icon('right')}</summary><div class="sub">${esc(coord)}<br>${sist ? `Sistema cartografico: ${esc(sist)}` : 'Sistema cartografico non indicato'}</div></details>` : ''}</div>
+    ${locale || latino ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(locale || latino)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div></div>` : '';
+}
+function gFonti(g, k) {
+  return g.fonti || g.verificato_il ? `<details class="gfonti" data-group="${esc(k('_fonti'))}"${S.gruppiAperti?.[k('_fonti')] ? ' open' : ''}><summary>${icon('book')}<span>Fonti e verifica delle informazioni</span>${icon('right')}</summary><div class="small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></details>` : '';
 }
 // Pannello "Immagini e mappe" in Archivio e backup.
 function mediaPanelHTML() {
@@ -2056,6 +2183,7 @@ async function onClick(e) {
     case 'act-sheet': return openActivitySheet(el.dataset.id, el.dataset.k);
     case 'close-sheet': if (e.target === el || el.tagName === 'BUTTON') closeSheet(); return;
     case 'media-zoom': return openMediaZoom(el.dataset.id);
+    case 'dish-zoom': return openDishZoom(el.dataset.id);
     case 'zoom-toggle': el.classList.toggle('big'); return;
     case 'media-import': return onImportMedia();
     case 'media-clean': return onCleanMedia();

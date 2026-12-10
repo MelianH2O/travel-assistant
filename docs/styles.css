@@ -651,3 +651,47 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 /* Pannello immagini in Archivio e backup */
 .mcount { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .mcount b { font-size: 1.647rem; font-variant-numeric: tabular-nums; }
+
+/* 0.11.0 — Scheda gastronomica (solo guide con formato "gastronomica") */
+.gbadge { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 0 2px 12px; padding: 5px 12px; border-radius: 999px; font-size: .882rem; font-weight: 600; background: var(--neutral-soft); color: var(--neutral); }
+.gbadge.ok { background: var(--money-soft); color: var(--money-text); }
+.gbadge.warn { background: var(--amber-soft); color: var(--amber); }
+.gbadge .ico { width: 15px; height: 15px; }
+.gprat { margin: 0 2px 12px; }
+.gprat p { margin: 0 0 6px; line-height: 1.4; }
+.gprat-pos { font-size: 1.059rem; }
+.gbudget b { font-variant-numeric: tabular-nums; }
+.btn.gvoucher { width: 100%; margin: 0 0 14px; }
+.gvoucher .sub { font-weight: 400; color: var(--muted); }
+.gsec { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.gsec.gsub { margin-top: 14px; padding-top: 14px; }
+.gastro h2.gsec-t { margin: 0 2px 8px; font-size: 1.294rem; line-height: 1.25; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 700; }
+.gsec-s { margin: 14px 2px 6px; font-size: 1.059rem; line-height: 1.3; }
+.gsub .gsec-s { margin-top: 0; }
+.gsec .gtext { margin: 0 2px; }
+.ginfo { display: flex; gap: 10px; align-items: flex-start; margin: 10px 2px 0; }
+.ginfo > .ico { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--muted); }
+.ginfo b { display: block; margin-bottom: 4px; }
+.dish-ill { margin: 0 2px 6px; font-size: .824rem; color: var(--muted); }
+.dishes { display: flex; flex-direction: column; }
+.dish { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.dish + .dish { border-top: 1px solid var(--line); }
+.dish-img { flex: none; width: 104px; height: 104px; border-radius: 14px; overflow: hidden; display: block; }
+.dish-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dish-zh { font-size: 1.235rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.dish-it { font-size: 1rem; line-height: 1.35; }
+.dish-meta, .dish-note { font-size: .824rem; color: var(--muted); line-height: 1.35; }
+.dish-pr { line-height: 1.35; }
+.dish-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dish-pnota { font-size: .824rem; color: var(--muted); }
+.dish-eur { font-size: .765rem; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gbadge .dish-eur { color: inherit; opacity: .8; }
+.gcat { margin: 12px 0 0; font-size: .824rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.gnota { margin: 14px 2px 0; font-size: .824rem; color: var(--muted); }
+.dish-det { margin: 10px 4px 0; }
+.dish-det p { margin: 0 0 4px; }
+.dish-det-zh { font-size: 1.765rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.dish-det-py { opacity: .8; }
+.dish-det-it { font-weight: 600; }
+.dish-det-solo { margin: auto 0; }
+.zoom-ill { font-style: italic; }
