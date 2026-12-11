@@ -1538,7 +1538,11 @@ export function fmtDurata(min) { if (!Number.isFinite(min) || min <= 0) return '
 // "10:15 ritrovo" e "tour 10:30–13:00", non "10:15–13:00". La durata è quella del servizio.
 export function serviceWindow(a) {
   const distinto = !!a.ora_servizio && !!a.ora_inizio && a.ora_servizio !== a.ora_inizio;
-  const fine = a.ora_servizio && a.ora_fine && a.ora_fine !== a.ora_servizio ? a.ora_fine : '';
+  let fine = a.ora_servizio && a.ora_fine && a.ora_fine !== a.ora_servizio ? a.ora_fine : '';
+  // Se la finestra della card finisce prima che il servizio cominci (l'attesa in stazione 10:00–10:50 di un treno delle 11:00),
+  // la fine non è del servizio: niente arrivo né durata. Solo un mezzo può arrivare "il giorno dopo" (volo notturno).
+  const notte = ['volo', 'treno', 'traghetto', 'bus', 'trasferimento'].includes(a.tipo || '');
+  if (fine && !notte && fine < a.ora_servizio) fine = '';
   return { distinto, fine, durata: fine ? fmtDurata(minutesBetween(a.ora_servizio, fine)) : '' };
 }
 // Orario principale della card: con un servizio distinto resta solo l'inizio (ritrovo, check-in), altrimenti la finestra intera.
@@ -1548,7 +1552,8 @@ export function cardTimeLabel(a) { return serviceWindow(a).distinto ? a.ora_iniz
 export function taxiDestination(a) {
   const ultimoTratto = t => String(t || '').split(/\s*(?:→|->|—>)\s*/).filter(Boolean).pop() || '';
   const latino = ultimoTratto(a.luogo_arrivo) || ultimoTratto(a.localita) || ultimoTratto(a.titolo);
-  return { nome: a.nome_locale || '', indirizzo: a.indirizzo_locale || '', latino, stato: a.stato_indirizzo || '', verificato: addressVerified(a) };
+  // Anche il nome locale può descrivere un percorso ("广州东站 → 深圳站"): al tassista va solo l'arrivo.
+  return { nome: ultimoTratto(a.nome_locale), indirizzo: ultimoTratto(a.indirizzo_locale), latino, stato: a.stato_indirizzo || '', verificato: addressVerified(a) };
 }
 // 1.6: quando c'è l'orario di partenza del servizio e l'orario principale della card è diverso, l'etichetta dice che cosa è
 // quell'orario. Prima il titolo dell'attività (check-in, imbarco, ritrovo, stazione, aeroporto, porto), poi il tipo.

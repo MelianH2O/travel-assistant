@@ -741,7 +741,10 @@ function activityCard(a, attuale, hl = null) {
   const giorno = (S.arch.giorni || []).find(g => g.data === a.data);
   const notte = giorno ? M.hotelsForDay(S.arch, giorno).destinazione : null;
   // 0.13.0: la località si mostra solo se aggiunge qualcosa: non la città del giorno, non ciò che il titolo dice già.
-  const ridondante = t => { const n = normTesto(t); return !n || normTesto(a.titolo).includes(n) || [giorno && giorno.zona_destinazione, hl && hl.hotel.citta, notte && notte.citta, a.luogo_partenza, a.luogo_arrivo].some(v => v && normTesto(v) === n); };
+  // Ridondante anche quando dice le stesse parole in altro ordine ("Shenzhen · Nanshan" contro "Nanshan, Shenzhen").
+  const parole = t => new Set(normTesto(t).split(' ').filter(Boolean));
+  const stesseParole = (x, y) => { const px = parole(x), py = parole(y); return px.size > 0 && px.size === py.size && [...px].every(w => py.has(w)); };
+  const ridondante = t => { const n = normTesto(t); return !n || normTesto(a.titolo).includes(n) || [giorno && giorno.zona_destinazione, hl && hl.hotel.citta, notte && notte.citta, a.luogo_partenza, a.luogo_arrivo].some(v => v && (normTesto(v) === n || stesseParole(v, t))); };
   const luogo = ridondante(a.localita) ? '' : a.localita;
   const apre = aperturaPrincipale(a, x, hl);
   // Indirizzo e nome cinese stanno in Tassista e Mappa: nella card compaiono solo quando quelle azioni non ci sono.
@@ -963,7 +966,7 @@ function viewGuida(id, attId, sezId = '') {
     ${att ? `<p class="gwhen">${esc([M.formatDateShort(att.data), M.cardTimeLabel(att)].filter(Boolean).join(' · '))}${M.mainTimeLabel(att) ? ` <span class="acard-time-l">${esc(M.mainTimeLabel(att))}</span>` : ''}</p>` : ''}</div>
   ${att ? servizioBlocco(att) : ''}
   ${accesso.map(z => `<section class="gaccess" data-tipo="accesso" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}">${icon('ticket')}<div class="grow">${z.titolo ? `<b class="gaccess-t">${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></section>`).join('')}
-  ${intro ? `<div class="gintro">${testoSezione(intro.testo, intro.tipo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
+  ${intro ? (() => { const im = intro.media.filter(m => m !== g.immagine); return `<div class="gintro">${testoSezione(intro.testo, intro.tipo)}${im.length ? `<div class="gmedia${im.length > 1 ? ' multi' : ''}">${im.map(figura).join('')}</div>` : ''}</div>`; })() : ''}
   ${avvert.map(z => `<section class="gwarn gwarn-sez" data-tipo="avvertenze" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}">${icon('alert')}<div class="grow">${z.titolo ? `<b class="gaccess-t">${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></section>`).join('')}
   ${comeFunz.map(z => `<section class="gopen" data-tipo="come_funziona" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}"><h2 class="gsec-t">${esc(z.titolo || M.TITOLO_SEZIONE.come_funziona)}</h2>${corpo(z)}</section>`).join('')}
   ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}

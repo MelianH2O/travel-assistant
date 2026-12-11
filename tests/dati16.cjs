@@ -57,6 +57,7 @@ function conRevisione02(demo) {
   a.giorni.find(g => g.data === '2026-12-04').guida_id = 'G03';
   a.giorni.find(g => g.data === '2026-12-05').guida_id = 'G03';
   a.guide.find(g => g.guida_id === 'G03').etichetta_accesso = 'Menu delle coccole (demo)';
+  a.guide.find(g => g.guida_id === 'G03').immagine = 'M04';   // stessa immagine citata anche dall'introduzione: va mostrata una volta sola
   a.guide.find(g => g.guida_id === 'G01').etichetta_accesso = 'Guida al quartiere';
   a.guide.push({ guida_id: 'G05', titolo: 'eSIM di prova (DEMO)', immagine: '', nome_locale: '', indirizzo: '', indirizzo_locale: '', stato_indirizzo: '', coordinate: '', sistema_coordinate: '', fonti: 'Inventato', verificato_il: '', etichetta_accesso: 'Guida eSIM' });
   a.guide_sezioni.push(
@@ -120,7 +121,7 @@ function conRevisione03(demo) {
     { sezione_id: 'GS63', guida_id: 'G06', ordine: 4, tipo: 'condizioni', titolo: '', testo: 'Cambio data solo prima della partenza. Nessun rimborso dopo (demo).', media: '', frasi: '', compiti: '' },
     { sezione_id: 'GS64', guida_id: 'G06', ordine: 5, tipo: 'procedura', titolo: 'Immagine sconosciuta (demo)', testo: '1) Passo con immagine inesistente\n[M99]\nResta il testo.', media: '', frasi: '', compiti: '' },
     // guida della spiaggia: "come funziona" aperto sotto l'introduzione
-    { sezione_id: 'GS65', guida_id: 'G03', ordine: 0, tipo: 'descrizione', titolo: '', testo: 'Una giornata senza programma, fra spiaggia e piscina (demo).', media: '', frasi: '', compiti: '' },
+    { sezione_id: 'GS65', guida_id: 'G03', ordine: 0, tipo: 'descrizione', titolo: '', testo: 'Una giornata senza programma, fra spiaggia e piscina (demo).', media: 'M04', frasi: '', compiti: '' },
     { sezione_id: 'GS66', guida_id: 'G03', ordine: 1, tipo: 'come_funziona', titolo: 'Come funziona', testo: 'Teli e lettini si prendono al chiosco mostrando la tessera della camera (demo).', media: '', frasi: '', compiti: '' },
   );
   return a;

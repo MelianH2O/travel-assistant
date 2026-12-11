@@ -45,6 +45,10 @@ const top = (p, sel) => p.$eval(sel, e => e.getBoundingClientRect().top);
   check('Modello: treno: partenza 11:00, arrivo 11:57, 57 minuti; la card dice 10:20 "Convocazione"', sv10.ora === '11:00' && sv10.fine === '11:57' && sv10.durata === '57 min' && M.cardTimeLabel(A('A10')) === '10:20' && M.mainTimeLabel(A('A10')) === 'Convocazione');
   check('Modello: senza orario del servizio la card resta come prima (finestra intera)', M.cardTimeLabel(A('A04')) === M.timeLabel(A('A04')) && M.fmtDurata(M.minutesBetween('23:30', '00:15')) === '45 min' && M.minutesBetween('x', '10:00') === null);
   const td = M.taxiDestination(A('A02')), td10 = M.taxiDestination(A('A10')), td4 = M.taxiDestination(A('A04'));
+  const svAttesa = M.serviceWindow({ tipo: 'altro', titolo: 'Attesa in stazione', ora_inizio: '10:00', ora_fine: '10:50', servizio: 'ZZ1', ora_servizio: '11:00' });
+  const svNotte = M.serviceWindow({ tipo: 'volo', titolo: 'Volo', ora_inizio: '19:00', ora_fine: '05:30', servizio: 'ZZ2', ora_servizio: '21:15' });
+  check('Modello: l\'attesa che finisce prima del servizio non ha arrivo né durata; il volo notturno sì', svAttesa.fine === '' && svAttesa.durata === '' && svNotte.fine === '05:30' && svNotte.durata === '8 h 15');
+  check('Modello: Tassista: nome e indirizzo locali con un percorso "A → B" mostrano solo B', M.taxiDestination({ nome_locale: '甲站 → 乙站', indirizzo_locale: '甲路1号 → 乙路2号', localita: 'A → B' }).nome === '乙站' && M.taxiDestination({ nome_locale: '甲站 → 乙站', indirizzo_locale: '甲路1号 → 乙路2号', localita: 'A → B' }).indirizzo === '乙路2号');
   check('Modello: Tassista: solo la destinazione finale, mai la partenza né il percorso', td.nome === '示例河畔酒店' && td.indirizzo === '广州市示例区江边路1号' && td.latino === 'Hotel Dimostrativo Fiume' && td10.latino === 'Città B (demo)' && td4.latino === 'Città vecchia (demo)' && M.taxiDestination({ titolo: 'Transfer A → B', localita: '' }).latino === 'B');
   const dr = M.documentResources(v.archivio, A('A08').documenti);
   check('Modello: il titolo valido va fra i Biglietti, la conferma (copia) fra i Documenti, anche se il titolo dice "conferma"', dr.biglietti.length === 1 && dr.biglietti[0].documento === 'DOC5' && dr.biglietti[0].validita === 'titolo' && dr.documenti.length === 1 && dr.documenti[0].documento === 'DOC6');
@@ -139,6 +143,7 @@ const top = (p, sel) => p.$eval(sel, e => e.getBoundingClientRect().top);
 
   // ---------- guida del giorno: "Come funziona" aperto ----------
   await vai(p, '#guida/G03//d2026-12-04', '.ghead');
+  check('Guida del giorno: l\'immagine di testata citata anche dall\'introduzione compare una volta sola', await p.locator('.ghero').count() === 1 && await p.locator('.gintro .gmedia').count() === 0);
   check('Guida del giorno: introduzione e "Come funziona" aperti, consigli in tendina', await p.locator('.gintro').isVisible() && await p.locator('.gopen[data-tipo="come_funziona"] h2').isVisible() && (await testo(p, '.gopen')).includes('chiosco') && await p.locator('.gfold[data-tipo="consigli"]').count() === 1 && await p.locator('.fold-tools').count() === 0);
 
   // ---------- testo grande e tema scuro ----------
