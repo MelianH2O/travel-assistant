@@ -262,3 +262,7 @@ Questioni aperte:
 5. Cosa succede a fine viaggio: cancellazione dei dati remoti.
 6. Rapporto con il foglio: resta la fonte dell'itinerario; la sincronizzazione riguarderebbe solo i dati utente.
 7. Rapporto con Bagagli in due viste: le assegnazioni modificabili dal telefono rientrerebbero nei dati da sincronizzare, quindi i due progetti vanno ordinati.
+
+### 0.13.1, correzione dal collaudo conclusivo (12/12/2026)
+
+- Tassista di un mezzo di linea (volo, treno, traghetto, bus) con il percorso nel nome locale ("A → B"): mostrava il nome della stazione d'arrivo con l'indirizzo della stazione di partenza. Ora vale la stazione di partenza per nome, indirizzo e traduzione. Nessun'altra modifica; schema 1.6, sincronizzazione, backup e spese invariati.
