@@ -116,7 +116,7 @@ function conRevisione03(demo) {
   a.guide.push({ guida_id: 'G06', titolo: 'Il nostro treno per Città B (DEMO)', immagine: '', nome_locale: '', indirizzo: '', indirizzo_locale: '', stato_indirizzo: '', coordinate: '', sistema_coordinate: '', fonti: 'Inventato', verificato_il: '', etichetta_accesso: 'Come prendere il treno' });
   a.guide_sezioni.push(
     { sezione_id: 'GS60', guida_id: 'G06', ordine: 1, tipo: 'accesso', titolo: '', testo: '## Tornello di imbarco\nDa individuare sul tabellone cercando il treno ZZ8009.\n## Da portare\nI tre passaporti originali.', media: '', frasi: '', compiti: '' },
-    { sezione_id: 'GS61', guida_id: 'G06', ordine: 2, tipo: 'procedura', titolo: 'Come prendere il treno', testo: PROCEDURA_TRENO, media: 'M24', frasi: '', compiti: '' },
+    { sezione_id: 'GS61', guida_id: 'G06', ordine: 2, tipo: 'procedura', titolo: 'Come prendere il treno', testo: PROCEDURA_TRENO, media: 'M07,M06,M24', frasi: '', compiti: '' },
     { sezione_id: 'GS62', guida_id: 'G06', ordine: 3, tipo: 'avvertenze', titolo: 'Prima di partire', testo: 'Il biglietto è nominativo: senza il passaporto originale non si sale (demo).', media: '', frasi: '', compiti: '' },
     { sezione_id: 'GS63', guida_id: 'G06', ordine: 4, tipo: 'condizioni', titolo: '', testo: 'Cambio data solo prima della partenza. Nessun rimborso dopo (demo).', media: '', frasi: '', compiti: '' },
     { sezione_id: 'GS64', guida_id: 'G06', ordine: 5, tipo: 'procedura', titolo: 'Immagine sconosciuta (demo)', testo: '1) Passo con immagine inesistente\n[M99]\nResta il testo.', media: '', frasi: '', compiti: '' },

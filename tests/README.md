@@ -23,7 +23,7 @@
 
 18. `revisione03.cjs`: 0.13.0, revisione dell'usabilità dopo il collaudo reale: etichette degli orari per natura, finestra e durata del servizio, scheda semplice della colazione, ristorante che apre il menu dalla testa della card e dal pulsante principale, "Da sapere", indirizzo non ripetuto, tour con ritrovo/inizio/fine e biglietto valido aperto direttamente (la conferma fra i Documenti), visore con "Titolo valido" e "Copia di consultazione", Tassista con la sola destinazione e "Copia destinazione", guida del treno con blocco del servizio, avvertenza, procedura aperta con immagini dentro i passi e fonte sull'immagine, immagine inesistente tolta, guida del giorno con "Come funziona" aperto, tema scuro e testo grande, sicurezza del marcatore immagine (53). Dati in `dati16.cjs` (`conRevisione03`). `anteprime-0.13.cjs` (fuori dalla suite) genera le anteprime della 0.13.0.
 
-Totale alla 0.13.0: 989 controlli (933 alla 0.12.0). Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
+Totale alla 0.13.0: 993 controlli (933 alla 0.12.0). Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
 
 I file di prova (archivi malevoli, backup) vengono generati in una cartella temporanea a partire dalla demo: non stanno nel repository.
 Playwright serve solo per i test e non fa parte dell'app.

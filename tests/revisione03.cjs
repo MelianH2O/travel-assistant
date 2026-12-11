@@ -57,6 +57,9 @@ const top = (p, sel) => p.$eval(sel, e => e.getBoundingClientRect().top);
   const bl = M.markupBlocks(D.PROCEDURA_TRENO, 'procedura', { base: 'tutto' });
   check('Modello: "[M07]" nel testo colloca l\'immagine dentro il passo; la riga da copiare resta nel passo', bl.length === 3 && bl[0].figli[0].tipo === 'immagine' && bl[0].figli[0].media === 'M07' && bl[1].figli.map(f => f.tipo).join() === 'immagine,testo,copia' && M.imagesCited(D.PROCEDURA_TRENO).join() === 'M07,M06');
   check('Modello: il marcatore immagine non vale nei testi delle attività', M.markupBlocks('[M07]\n- voce').map(b => b.tipo).join() === 'testo,elenco' && M.hasMarkup('[M07]'));
+  const vSenza = M.validateArchive((() => { const a = arch(); a.guide_sezioni.find(z => z.sezione_id === 'GS61').media = 'M24'; return a; })());
+  check('Modello: immagine citata nel testo ma assente dalla colonna media: associata dall\'app e segnalata con un avviso', vSenza.ok && vSenza.avvisi.some(w => w.includes('M07') && w.includes('colonna media')) && ['M24', 'M07', 'M06'].every(id => vSenza.archivio.guide_sezioni.find(z => z.sezione_id === 'GS61').media.includes(id)));
+  check('Modello: i media già collocati nel testo non tornano in coda alla sezione', M.mediaOutsideText(v.archivio.guide_sezioni.find(z => z.sezione_id === 'GS61')).join() === 'M24');
   check('Modello: le immagini citate nel testo contano fra le risorse richieste (pacchetto)', M.mediaRequired(v.archivio).some(m => m.media_id === 'M24') && M.mediaRequired(v.archivio).some(m => m.media_id === 'M07'));
   check('Modello: tipo "avvertenza" (singolare) accettato come "avvertenze"; il testo senza [M99] resta', v.archivio.guide_sezioni.find(z => z.sezione_id === 'GS62').tipo === 'avvertenze' && M.validateArchive((() => { const a = arch(); a.guide_sezioni.find(z => z.sezione_id === 'GS62').tipo = 'avvertenza'; return a; })()).archivio.guide_sezioni.find(z => z.sezione_id === 'GS62').tipo === 'avvertenze' && v.archivio.guide_sezioni.find(z => z.sezione_id === 'GS64').testo === '1) Passo con immagine inesistente\nResta il testo.');
   const v15 = M.validateArchive(conGastronomia(demo()));
@@ -72,7 +75,7 @@ const top = (p, sel) => p.$eval(sel, e => e.getBoundingClientRect().top);
   const kc = '.acard[data-att="A30"]';
   check('Colazione: titolo e orario, nessuna tendina, nessuna freccia, nessuna località ripetuta', await p.locator(kc + '.flat').count() === 1 && await p.locator(kc + ' .acard-fold, ' + kc + ' .acard-chev, ' + kc + ' .acard-primary, ' + kc + ' .acard-luogo, ' + kc + ' .acard-info').count() === 0 && (await testo(p, kc + ' h3')) === 'Colazione in hotel' && (await testo(p, kc + ' .acard-time')) === '08:00');
   check('Colazione: "Orario del buffet" distinto dall\'orario in programma, "da verificare" senza orario inventato', (await testo(p, kc + ' .acard-serv')).includes('Orario del buffet') && (await testo(p, kc + ' .acard-serv')).includes('da verificare') && !/\d{2}:\d{2}/.test(await testo(p, kc + ' .acard-serv')) && !(await testo(p, kc)).toLowerCase().includes('non necessario'));
-  check('Colazione: una sola azione (Spesa), in forma compatta', (await p.$$eval(kc + ' .acard-acts .mini', e => e.map(x => x.textContent.trim()))).join() === 'Spesa');
+  check('Colazione: scheda essenziale, nessuna azione generica (né Frasi né Spesa)', await p.locator(kc + ' .mini').count() === 0 && await p.locator(kc + ' .acard-acts').count() === 0);
   const ordG = await p.$$eval('.acards [data-att]', e => e.map(x => x.dataset.att));
   check('La colazione sta prima della visita delle 9:30', ordG.indexOf('A30') < ordG.indexOf('A04'));
 
@@ -82,9 +85,10 @@ const top = (p, sel) => p.$eval(sel, e => e.getBoundingClientRect().top);
   check('Ristorante: Mappa/Tassista/Spesa restano azioni; l\'indirizzo non è ripetuto nella card', await p.locator(kr + ' [data-act="taxi-att"]').count() === 1 && await p.locator(kr + ' .mini.spesa').count() === 1 && !(await testo(p, kr)).includes('点心路'));
   check('Ristorante: le informazioni pratiche stanno in "Da sapere", chiuso', await p.locator(kr + ' .acard-more:not([open])').count() === 1 && (await testo(p, kr + ' .acard-more > summary')).includes('Da sapere'));
   await p.click(kr + ' a.acard-open'); await p.waitForSelector('.gastro'); await p.waitForTimeout(300);
-  check('Menu aperto dalla testa della card: prima "Il nostro ordine", indirizzo in fondo in "Dove si trova" (chiuso)', (await p.evaluate(() => location.hash)) === '#guida/G04/A05' && await p.locator('.gastro .gsec[data-sez="ordine"]').isVisible() && await p.locator('.gastro .gfold[data-sez="dove"]:not([open])').count() === 1 && (await top(p, '.gastro .gsec[data-sez="ordine"]')) < (await top(p, '.gastro .gfold[data-sez="dove"]')));
-  await p.click('.gastro .gfold[data-sez="dove"] > summary'); await p.waitForTimeout(200);
-  check('"Dove si trova": indirizzo con copia e posizione nel centro commerciale', await p.locator('.gastro .gfold[data-sez="dove"][open] [data-act="copy-addr"]').isVisible() && (await testo(p, '.gastro .gfold[data-sez="dove"]')).includes('3F'));
+  check('Menu aperto dalla testa della card: prima "Il nostro ordine"; con Mappa e Tassista sulla card l\'indirizzo non si ripete (nessun blocco "Dove si trova")', (await p.evaluate(() => location.hash)) === '#guida/G04/A05' && await p.locator('.gastro .gsec[data-sez="ordine"]').isVisible() && await p.locator('.gastro .gfold[data-sez="dove"]').count() === 0 && await p.locator('.gastro .gaddr-box').count() === 0 && !(await testo(p, '.gastro')).includes('点心路'));
+  check('Resta l\'indicazione specifica di accesso (posizione nel centro commerciale), in fondo e senza tendina', await p.locator('.gastro .gdove').isVisible() && (await testo(p, '.gastro .gdove')).includes('3F') && (await top(p, '.gastro .gsec[data-sez="ordine"]')) < (await top(p, '.gastro .gdove')));
+  await vai(p, '#guida/G04', '.gastro');
+  check('La stessa guida aperta senza una card (nessuna Mappa né Tassista a portata) mostra ancora l\'indirizzo con copia', await p.locator('.gastro .gaddr-box [data-act="copy-addr"]').count() === 1);
 
   // ---------- 3/5. visita con guida: testa, "Da sapere", indicazioni ----------
   await vai(p, '#programma/2026-11-28', '.acards');

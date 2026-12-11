@@ -888,3 +888,6 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .acard.v-cmp .acard-acts .mini > span:not(.net):not(.n) { overflow-wrap: normal; white-space: nowrap; }
 .acard.v-cmp .acard-acts .mini .net { position: absolute; top: 3px; right: 6px; margin: 0; }
 .gopen .gsec-t { text-transform: none; letter-spacing: -.01em; color: var(--text); font-weight: 700; }
+/* 0.13.0: posizione del locale come riga discreta quando Mappa e Tassista hanno già l'indirizzo. */
+.gdove { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); margin: 14px 0 0; }
+.gdove svg { flex: none; width: 20px; height: 20px; margin-top: 2px; }

@@ -664,7 +664,18 @@ function trasferimentoSemplice(a, x) {
 }
 // Azioni operative di un'attività: le stesse nella card e in testa alla guida. Solo quelle che hanno qualcosa da aprire.
 // 0.12.0: etichette fisse e brevi (vanno a capo, non si troncano); i collegamenti con etichetta propria stanno nel corpo della card.
+// 0.13.0: scheda essenziale = nulla da prenotare, nessuna guida, documento, indirizzo, collegamento o compito (colazioni, pause, riposo).
+// Lì le azioni generiche non compaiono: "Spesa" solo dove si paga davvero (non nelle colazioni né nei momenti di tipo libero o altro),
+// "Frasi" solo se il foglio ne associa di proprie all'attività (colonna frasi), mai quelle dedotte dal testo.
+function schedaEssenziale(a, x, hl) {
+  const libera = !a.stato_prenotazione || ['non necessario', 'incluso', 'facoltativo'].includes(a.stato_prenotazione);
+  return libera && !x.guida && !hl && !a.indirizzo_locale && !a.indirizzo && !a.coordinate && !x.compiti.length && !x.tutti.length && !x.biglietti.length && !x.documenti.length;
+}
+const siPaga = a => !/colazion|breakfast/i.test(a.titolo || '') && !['libero', 'altro', 'hotel', ''].includes(a.tipo || '');
 function azioniDi(a, x, { spesa = false, hl = null, corpo = false, senzaHotel = false } = {}) {
+  const ess = corpo && schedaEssenziale(a, x, hl);
+  if (ess) { spesa = spesa && siPaga(a); }
+  const frasiCard = ess && !(a.frasi && a.frasi.length) ? [] : x.frasi;
   const hdocs = hl ? M.documentResources(S.arch, hl.hotel.documenti) : null;
   return [
     actionButton('mappe', 'Mappa', 'pin', mappeDi(x), a.attivita_id),
@@ -675,7 +686,7 @@ function azioniDi(a, x, { spesa = false, hl = null, corpo = false, senzaHotel = 
     hl && !senzaHotel ? `<a class="mini" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}" aria-label="Scheda dell'hotel">${icon('bed')}<span>Hotel</span></a>` : '',
     a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>`
       : hl && hl.hotel.indirizzo_cinese ? `<button class="mini" data-act="taxi" data-id="${esc(hl.hotel.hotel_id)}">${icon('car')}<span>Tassista</span></button>` : '',
-    x.frasi.length ? `<button class="mini" data-act="frasi-att" data-id="${esc(a.attivita_id)}">${icon('speech')}<span>Frasi</span>${x.frasi.length > 1 ? `<span class="n">${x.frasi.length}</span>` : ''}</button>` : '',
+    frasiCard.length ? `<button class="mini" data-act="frasi-att" data-id="${esc(a.attivita_id)}">${icon('speech')}<span>Frasi</span>${frasiCard.length > 1 ? `<span class="n">${frasiCard.length}</span>` : ''}</button>` : '',
     x.compiti.length ? (() => { const daFare = x.compiti.filter(c => M.taskState(c, prepTrip().compiti) === 'da fare').length; return `<a class="mini" href="#checklist/${encodeURIComponent(a.attivita_id)}">${icon('check')}<span>Checklist</span>${daFare ? `<span class="n">${daFare}</span>` : ''}</a>`; })() : '',
     ...(corpo ? [] : x.altri.map(l => linkButton(l))),
     spesa ? spesaLink(a) : '',
@@ -783,7 +794,7 @@ function activityCard(a, attuale, hl = null) {
   return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}${conChev ? '' : ' flat'}" data-att="${esc(a.attivita_id)}"${hl ? ` data-hotel="${esc(hl.hotel.hotel_id)}" data-ruolo="${hl.ruolo}"` : ''}>
     ${apre ? `<a class="acard-open" href="${esc(apre.href)}" aria-label="${esc(apre.etichetta)}: ${esc(a.titolo)}">${testa}</a>`
       : righe.length ? `<details class="acard-fold" data-group="${esc(k)}"${S.gruppiAperti?.[k] ? ' open' : ''}><summary>${testa}</summary>${corpo}</details>` : testa}
-    <div class="acard-acts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>
+    ${azioni.length ? `<div class="acard-acts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
     ${apre ? `<a class="acard-primary" href="${esc(apre.href)}">${icon(apre.ico)}<span>${esc(apre.etichetta)}</span>${icon('right')}</a>` : ''}
     ${apre && righe.length ? `<details class="acard-more" data-group="${esc(k)}"${S.gruppiAperti?.[k] ? ' open' : ''}><summary>${icon('info')}<span>Da sapere</span>${icon('right')}</summary>${corpo}</details>` : ''}
     ${guideLinks(a, x, apre && apre.guida)}
@@ -958,7 +969,7 @@ function viewGuida(id, attId, sezId = '') {
   const azioni = att ? [] : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa').map(l => linkButton(l))].filter(Boolean);
   const k = z => `guida:${g.guida_id}:${z}`;
   if (sezId && tutte.some(z => z.sezione_id === sezId)) S.gruppiAperti = { ...(S.gruppiAperti || {}), [k(sezId)]: true };
-  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}${sezioneLink(z)}`;
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${mediaCoda(M.mediaOutsideText(z))}${sezioneLink(z)}`;
   return `
   ${subHead('Guida', back)}
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, att ? att.tipo : 'attrazione', 'ghero-img')}</button>` : ''}
@@ -966,7 +977,7 @@ function viewGuida(id, attId, sezId = '') {
     ${att ? `<p class="gwhen">${esc([M.formatDateShort(att.data), M.cardTimeLabel(att)].filter(Boolean).join(' · '))}${M.mainTimeLabel(att) ? ` <span class="acard-time-l">${esc(M.mainTimeLabel(att))}</span>` : ''}</p>` : ''}</div>
   ${att ? servizioBlocco(att) : ''}
   ${accesso.map(z => `<section class="gaccess" data-tipo="accesso" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}">${icon('ticket')}<div class="grow">${z.titolo ? `<b class="gaccess-t">${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></section>`).join('')}
-  ${intro ? (() => { const im = intro.media.filter(m => m !== g.immagine); return `<div class="gintro">${testoSezione(intro.testo, intro.tipo)}${im.length ? `<div class="gmedia${im.length > 1 ? ' multi' : ''}">${im.map(figura).join('')}</div>` : ''}</div>`; })() : ''}
+  ${intro ? (() => { const im = M.mediaOutsideText(intro).filter(m => m !== g.immagine); return `<div class="gintro">${testoSezione(intro.testo, intro.tipo)}${im.length ? `<div class="gmedia${im.length > 1 ? ' multi' : ''}">${im.map(figura).join('')}</div>` : ''}</div>`; })() : ''}
   ${avvert.map(z => `<section class="gwarn gwarn-sez" data-tipo="avvertenze" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}">${icon('alert')}<div class="grow">${z.titolo ? `<b class="gaccess-t">${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></section>`).join('')}
   ${comeFunz.map(z => `<section class="gopen" data-tipo="come_funziona" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}"><h2 class="gsec-t">${esc(z.titolo || M.TITOLO_SEZIONE.come_funziona)}</h2>${corpo(z)}</section>`).join('')}
   ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
@@ -1039,7 +1050,7 @@ function viewGuidaGastro(g, att, back) {
   const aggiunte = tutte.filter(z => z.tipo === 'aggiunte');
   const altre = tutte.filter(z => z !== intro && z.tipo !== 'aggiunte');
   const p = M.guideDishes(a0, g.guida_id);
-  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}${sezioneLink(z)}`;
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${mediaCoda(M.mediaOutsideText(z))}${sezioneLink(z)}`;
   // Voucher: prima l'immagine salvata nel telefono (senza rete), altrimenti il primo collegamento di tipo voucher.
   const lg = M.linksFor(a0, 'guida', g.guida_id);
   const x0 = att ? M.activityActions(a0, att) : null;
@@ -1076,7 +1087,7 @@ function viewGuidaGastro(g, att, back) {
   ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
   ${p.ordine.length ? `<section class="gsec" data-sez="ordine"><h2 class="gsec-t">Il nostro ordine</h2>${avvisoIllustrative(p.ordine)}${dishList(p.ordine)}</section>` : ''}
   ${Number.isFinite(g.budget_importo) ? `<p class="gprat-r gbudget">Budget indicativo${g.budget_nota ? ' ' + esc(g.budget_nota) : ''}: <b>${esc(M.fmtPrezzo(g.budget_importo, g.budget_valuta))}</b>${bEur ? ` <span class="dish-eur">${esc(bEur)}</span>` : ''}</p>` : ''}
-  ${intro ? `<div class="gintro gintro-dopo">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
+  ${intro ? `<div class="gintro gintro-dopo">${testoSezione(intro.testo)}${mediaCoda(M.mediaOutsideText(intro))}</div>` : ''}
   ${aggiunte.map(z => `<section class="gsec gsub" data-sez="aggiunte"><h3 class="gsec-s">${esc(z.titolo || 'Aggiunte')}</h3>${corpo(z)}</section>`).join('')}
   ${altre.length ? `<section class="gsec" data-sez="come"><h2 class="gsec-t">Come funziona e cosa osservare</h2>
     ${altre.map(z => z.tipo === 'come_funziona'
@@ -1085,7 +1096,12 @@ function viewGuidaGastro(g, att, back) {
   ${p.alternative.length ? `<section class="gsec" data-sez="alternative"><h2 class="gsec-t">Alternative</h2>${avvisoIllustrative(p.alternative)}${dishList(p.alternative)}</section>` : ''}
   ${p.catalogo.length ? gFold(k('_catalogo'), 'book', `Catalogo completo (${p.catalogo.length})`, `${avvisoIllustrative(p.catalogo)}${perCategoria.map(gr => `${gr.c ? `<h4 class="gcat">${esc(gr.c)}</h4>` : ''}${dishList(gr.l)}`).join('')}`, ' data-sez="catalogo"') : ''}
   ${g.nota_prezzi ? `<p class="gnota">${esc(g.nota_prezzi)}</p>` : ''}
-  ${att && (g.indirizzo_locale || g.indirizzo || att.indirizzo_locale || att.indirizzo || g.posizione) ? gFold(k('_dove'), 'pin', 'Dove si trova', `${gAddrBox(g, att, k)}${g.posizione ? `<p class="gprat-pos">${esc(g.posizione)}</p>` : ''}`, ' data-sez="dove"') : ''}
+  ${att ? (() => {
+    // 0.13.0: se la card ha già Mappa e Tassista, l'indirizzo non si ripete. Resta solo l'indicazione specifica di accesso (posizione).
+    const coperto = !!(x0 && mappeDi(x0).length && att.indirizzo_locale);
+    if (coperto) return g.posizione ? `<p class="gprat-pos gdove" data-sez="dove">${icon('pin')}<span>${esc(g.posizione)}</span></p>` : '';
+    return g.indirizzo_locale || g.indirizzo || att.indirizzo_locale || att.indirizzo || g.posizione ? gFold(k('_dove'), 'pin', 'Dove si trova', `${gAddrBox(g, att, k)}${g.posizione ? `<p class="gprat-pos">${esc(g.posizione)}</p>` : ''}`, ' data-sez="dove"') : '';
+  })() : ''}
   </div>`;
 }
 // Indirizzo e fonti: stessi riquadri della guida normale.
@@ -1095,6 +1111,8 @@ function gAddrBox(g, att, k) {
   return locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<details class="gcoord" data-group="${esc(k('_coord'))}"${S.gruppiAperti?.[k('_coord')] ? ' open' : ''}><summary><span>Coordinate</span>${icon('right')}</summary><div class="sub">${esc(coord)}<br>${sist ? `Sistema cartografico: ${esc(sist)}` : 'Sistema cartografico non indicato'}</div></details>` : ''}</div>
     ${locale || latino ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(locale || latino)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div></div>` : '';
 }
+// Immagini della sezione mostrate in coda: solo quelle non già collocate nel testo con "[M123]".
+function mediaCoda(ids) { return ids.length ? `<div class="gmedia${ids.length > 1 ? ' multi' : ''}">${ids.map(figura).join('')}</div>` : ''; }
 function gFonti(g, k) {
   return g.fonti || g.verificato_il ? `<details class="gfonti" data-group="${esc(k('_fonti'))}"${S.gruppiAperti?.[k('_fonti')] ? ' open' : ''}><summary>${icon('book')}<span>Fonti e verifica delle informazioni</span>${icon('right')}</summary><div class="small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></details>` : '';
 }

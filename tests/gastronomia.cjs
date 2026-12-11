@@ -129,7 +129,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   check('Informazioni pratiche: posizione, orario del locale, budget scritto nell\'archivio', prat.includes('Example Mall · 3F · Zona est') && prat.includes('10:00–22:00') && prat.includes('Budget indicativo per tre: ¥216'), prat);
   check('Budget: non è la somma dei piatti (68+48+38+3 = 157)', !prat.includes('157') && !(await testo(p, '.gastro')).includes('¥157'));
   check('Euro: equivalente in piccolo accanto alla valuta locale', prat.includes('≈ 27,00 €') && await p.evaluate(() => { const e = document.querySelector('.gbudget .dish-eur'), b = document.querySelector('.gbudget b'); return parseFloat(getComputedStyle(e).fontSize) < parseFloat(getComputedStyle(b).fontSize); }));
-  check('Indirizzo: latino, cinese e copia', await p.locator('.gastro .gaddr-box [data-act="copy-addr"]').count() === 1 && (await testo(p, '.gaddr-box')).includes('广州市示例区点心路8号'));
+  check('Indirizzo: dalla card con Mappa e Tassista non si ripete; resta la posizione del locale', await p.locator('.gastro .gaddr-box').count() === 0 && (await testo(p, '.gastro .gdove')).includes('3F'));
 
   const ordSez = await p.evaluate(() => [...document.querySelectorAll('.gastro [data-sez]')].map(e => e.dataset.sez));
   check('Struttura: ordine, aggiunte, come funziona, alternative, catalogo', ordSez.join() === 'ordine,aggiunte,come,alternative,catalogo,dove', ordSez.join());

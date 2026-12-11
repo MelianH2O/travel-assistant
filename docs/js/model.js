@@ -361,6 +361,9 @@ export function validateArchive(raw) {
     z.media = elencoIds(mraw).filter(id => { if (mids.has(id)) return true; avvisi.push(`${dove}: media "${id}" inesistente.`); return false; });
     // 0.13.0: una riga "[M123]" nel testo colloca quell'immagine lì (vicino al passo); un identificativo sconosciuto viene tolto con avviso.
     z.testo = String(z.testo || '').split('\n').filter(r => { const m = RE_IMMAGINE.exec(r.trim()); if (!m || mids.has(m[1])) return true; avvisi.push(`${dove}: immagine "${m[1]}" citata nel testo inesistente fra i media, tolta.`); return false; }).join('\n');
+    // Tracciabilità (decisione dell'11/12/2026): un'immagine citata nel testo deve stare anche nella colonna media della sezione.
+    // Se manca, l'app la associa da sé (così resta nel conteggio delle risorse senza rete) e lo segnala perché il foglio venga corretto.
+    imagesCited(z.testo).forEach(id => { if (!z.media.includes(id)) { z.media.push(id); avvisi.push(`${dove}: immagine "${id}" citata nel testo ma assente dalla colonna media della sezione: aggiungerla nel foglio.`); } });
     if (!z.testo && !z.media.length) avvisi.push(`${dove}: sezione vuota, non verrà mostrata.`);
   });
   attivita.forEach(a => {
@@ -1591,6 +1594,8 @@ export function inlineSegments(testo) {
 const RE_PASSO = /^(\d{1,2})[).]\s+(.+)$/, RE_TITOLO = /^##\s+(.+)$/, RE_VOCE = /^[-•]\s+(.+)$/, RE_COPIA = /^>\s*(.+)$/, RE_IMPOST = /^(.+?)\s*=\s*(.+)$/;
 // 0.13.0: "[M123]" su una riga da sola = l'immagine M123 va qui (dentro un passo resta sotto quel passo). Solo nelle sezioni di guida.
 const RE_IMMAGINE = /^\[([A-Za-z0-9][A-Za-z0-9._-]{0,63})\]$/;
+// Media della sezione che non sono già collocati nel testo con "[M123]": sono quelli da mostrare in coda.
+export function mediaOutsideText(z) { const c = imagesCited(z.testo); return (z.media || []).filter(id => !c.includes(id)); }
 export function imagesCited(testo) { return String(testo || '').split('\n').map(r => RE_IMMAGINE.exec(r.trim())).filter(Boolean).map(m => m[1]); }
 export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'grassetto'] } = {}) {
   const righe = String(testo || '').split('\n').map(r => r.trim()).filter(Boolean);
