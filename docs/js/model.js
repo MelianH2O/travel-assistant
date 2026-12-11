@@ -3,13 +3,18 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5'];
 export const TIPI_CONTENITORE = ['valigia', 'trolley', 'zaino', 'borsa', 'indossato', 'altro'];
 export const VERSIONE_BACKUP = 1;
 // 1.4 — Guide del giorno
-export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'altro'];
-export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', altro: '' };
-export const TIPI_MEDIA = ['foto', 'mappa'];
+export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'aggiunte', 'come_funziona', 'altro'];
+export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', aggiunte: 'Aggiunte', come_funziona: 'Come funziona', altro: '' };
+export const TIPI_MEDIA = ['foto', 'mappa', 'piatto', 'documento'];
+// 1.5 — Schede gastronomiche
+export const FORMATI_GUIDA = ['gastronomica'];
+export const RUOLI_PIATTO = ['ordine', 'alternativa', 'catalogo'];
+export const VOUCHER_PIATTO = ['incluso', 'aggiuntivo', 'facoltativo'];
+export const NATURE_MEDIA = ['originale', 'illustrativa'];
 export const SISTEMI_COORDINATE = ['WGS84', 'GCJ02', 'BD09'];
 const RE_MID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const RE_COORD = /^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/;
@@ -242,7 +247,7 @@ export function validateArchive(raw) {
     if (o.coordinate && !o.sistema_coordinate) avvisi.push(`${dove}: coordinate senza sistema di riferimento (${SISTEMI_COORDINATE.join(', ')}).`);
   };
   for (const k of ['guide', 'guide_sezioni', 'media']) if (raw[k] !== undefined && raw[k] !== null && !Array.isArray(raw[k])) errori.push(`"${k}" deve essere un elenco.`);
-  const media = elenco('media', ['media_id', 'tipo', 'file', 'didascalia', 'testo_alternativo', 'fonte', 'attribuzione'], 'Media');
+  const media = elenco('media', ['media_id', 'tipo', 'file', 'didascalia', 'testo_alternativo', 'fonte', 'attribuzione', 'natura'], 'Media');
   const mids = new Set();
   media.forEach((m, i) => {
     const dove = `Media ${m.media_id || i + 1}`;
@@ -252,10 +257,23 @@ export function validateArchive(raw) {
     mids.add(m.media_id);
     m.tipo = (m.tipo || 'foto').toLowerCase();
     if (!TIPI_MEDIA.includes(m.tipo)) { avvisi.push(`${dove}: tipo "${m.tipo}" sconosciuto, trattato come "foto".`); m.tipo = 'foto'; }
+    m.natura = m.natura.toLowerCase();
+    if (m.natura && !NATURE_MEDIA.includes(m.natura)) { avvisi.push(`${dove}: natura "${m.natura}" non riconosciuta (ammesse: ${NATURE_MEDIA.join(', ')}), ignorata.`); m.natura = ''; }
     if (!m.file) avvisi.push(`${dove}: manca il nome del file.`);
     if (!m.fonte && !m.attribuzione) avvisi.push(`${dove}: senza fonte né attribuzione.`);
   });
-  const guide = elenco('guide', ['guida_id', 'titolo', 'immagine', 'nome_locale', 'indirizzo', 'indirizzo_locale', 'stato_indirizzo', 'coordinate', 'sistema_coordinate', 'fonti', 'verificato_il'], 'Guida');
+  const guide = elenco('guide', ['guida_id', 'titolo', 'immagine', 'nome_locale', 'indirizzo', 'indirizzo_locale', 'stato_indirizzo', 'coordinate', 'sistema_coordinate', 'fonti', 'verificato_il',
+    'formato', 'posizione', 'orario_apertura', 'voucher_importo', 'voucher_valuta', 'budget_importo', 'budget_valuta', 'budget_nota', 'voucher_immagine', 'nota_prezzi'], 'Guida');
+  // 1.5: importo con la sua valuta. Importo non numerico o senza valuta valida: avviso, importo non mostrato (mai un errore: è un dato accessorio).
+  const importo = (o, kImp, kVal, dove, nome) => {
+    const t = o[kImp].replace(/\s+/g, '').replace(',', '.');
+    let n = t === '' ? null : Number(t);
+    o[kVal] = o[kVal].toUpperCase();
+    if (n !== null && !(Number.isFinite(n) && n >= 0)) { avvisi.push(`${dove}: ${nome} "${o[kImp]}" non numerico, ignorato.`); n = null; }
+    if (o[kVal] && !RE_VALUTA.test(o[kVal])) { avvisi.push(`${dove}: valuta "${o[kVal]}" non valida (tre lettere, es. CNY).`); o[kVal] = ''; }
+    if (n !== null && !o[kVal]) { avvisi.push(`${dove}: ${nome} senza valuta, non mostrato.`); n = null; }
+    o[kImp] = n;
+  };
   const gids = new Set();
   guide.forEach((g, i) => {
     const dove = `Guida ${g.guida_id || i + 1}`;
@@ -267,7 +285,45 @@ export function validateArchive(raw) {
     if (g.immagine && !mids.has(g.immagine)) { avvisi.push(`${dove}: immagine "${g.immagine}" inesistente fra i media.`); g.immagine = ''; }
     if (g.verificato_il && !isValidDate(g.verificato_il)) { avvisi.push(`${dove}: verificato_il "${g.verificato_il}" non è una data valida, ignorata.`); g.verificato_il = ''; }
     coord(g, dove);
+    g.formato = g.formato.toLowerCase();
+    if (g.formato && !FORMATI_GUIDA.includes(g.formato)) { avvisi.push(`${dove}: formato "${g.formato}" sconosciuto, mostrata come guida normale.`); g.formato = ''; }
+    importo(g, 'voucher_importo', 'voucher_valuta', dove, 'importo del voucher');
+    importo(g, 'budget_importo', 'budget_valuta', dove, 'budget');
+    if (g.voucher_immagine && !mids.has(g.voucher_immagine)) { avvisi.push(`${dove}: immagine del voucher "${g.voucher_immagine}" inesistente fra i media.`); g.voucher_immagine = ''; }
   });
+  // 1.5 — piatti delle schede gastronomiche. Ordine, alternative e catalogo nella stessa tabella, separati da "ruolo".
+  if (raw.piatti !== undefined && raw.piatti !== null && !Array.isArray(raw.piatti)) errori.push('"piatti" deve essere un elenco.');
+  const piatti = elenco('piatti', ['piatto_id', 'guida_id', 'ruolo', 'ordine', 'nome_originale', 'pinyin', 'nome_it', 'descrizione', 'quantita', 'prezzo', 'valuta', 'prezzo_nota', 'voucher', 'immagine', 'categoria', 'sostituisce', 'note', 'fonte'], 'Piatto');
+  const dids = new Map();
+  piatti.forEach((d, i) => {
+    const dove = `Piatto ${d.piatto_id || i + 1}`;
+    if (!d.piatto_id) errori.push(`${dove}: manca piatto_id.`);
+    else if (!RE_MID.test(d.piatto_id)) errori.push(`${dove}: piatto_id non valido.`);
+    else if (dids.has(d.piatto_id)) errori.push(`${dove}: piatto_id duplicato.`);
+    dids.set(d.piatto_id, d);
+    if (!gids.has(d.guida_id)) errori.push(`${dove}: guida "${d.guida_id}" inesistente.`);
+    d.ruolo = d.ruolo.toLowerCase();
+    if (!RUOLI_PIATTO.includes(d.ruolo)) errori.push(`${dove}: ruolo "${d.ruolo}" non ammesso (${RUOLI_PIATTO.join(', ')}).`);
+    if (!d.nome_originale) errori.push(`${dove}: manca nome_originale.`);
+    const ord = d.ordine === '' ? null : Number(d.ordine);
+    if (ord !== null && !Number.isFinite(ord)) errori.push(`${dove}: ordine "${d.ordine}" non numerico.`);
+    d.ordine = ord;
+    importo(d, 'prezzo', 'valuta', dove, 'prezzo');
+    d.voucher = d.voucher.toLowerCase();
+    if (d.voucher && !VOUCHER_PIATTO.includes(d.voucher)) { avvisi.push(`${dove}: voucher "${d.voucher}" non riconosciuto (ammessi: ${VOUCHER_PIATTO.join(', ')}), ignorato.`); d.voucher = ''; }
+    if (d.immagine && !mids.has(d.immagine)) { avvisi.push(`${dove}: immagine "${d.immagine}" inesistente fra i media.`); d.immagine = ''; }
+  });
+  piatti.forEach(d => {
+    if (!d.sostituisce) return;
+    const t = dids.get(d.sostituisce);
+    if (!t || t === d || t.guida_id !== d.guida_id) { avvisi.push(`Piatto ${d.piatto_id}: "sostituisce" indica un piatto inesistente, sé stesso o di un'altra guida ("${d.sostituisce}"), ignorato.`); d.sostituisce = ''; }
+  });
+  guide.forEach(g => {
+    const suoi = piatti.filter(d => d.guida_id === g.guida_id);
+    if (suoi.length && g.formato !== 'gastronomica') avvisi.push(`Guida ${g.guida_id}: ha ${suoi.length} piatti ma non ha formato "gastronomica": non verranno mostrati.`);
+    if (g.formato === 'gastronomica' && !suoi.some(d => d.ruolo === 'ordine')) avvisi.push(`Guida ${g.guida_id}: scheda gastronomica senza piatti nell'ordine.`);
+  });
+  if (piatti.length && ['1.0', '1.1', '1.2', '1.3', '1.4'].includes(versione)) avvisi.push('Piatti presenti in un archivio precedente alla 1.5: le app non aggiornate li scartano senza avvisare. Esporta con versione 1.5.');
   const guide_sezioni = elenco('guide_sezioni', ['sezione_id', 'guida_id', 'ordine', 'tipo', 'titolo', 'testo', 'media'], 'Sezione di guida');
   const zids = new Set();
   guide_sezioni.forEach((z, i) => {
@@ -446,7 +502,7 @@ export function validateArchive(raw) {
     aggiornato_il: str(raw.aggiornato_il), fuso_orario: fuso, giorni, hotel, documenti, frasi, contatti, cambi, collegamenti,
     categorie_spesa: lista('categorie_spesa').length ? lista('categorie_spesa') : null,
     metodi_pagamento: lista('metodi_pagamento').length ? lista('metodi_pagamento') : null,
-    dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita, guide, guide_sezioni, media,
+    dimostrativo: raw.dimostrativo === true, traduttore, lingue, attivita, guide, guide_sezioni, media, piatti,
     partenza, partecipanti, bagagli, preparazione, scadenze, contenitori, bagagli_ripartizione,
   };
   return { ok: true, errori, avvisi, archivio };
@@ -1322,11 +1378,26 @@ export function guideSections(arch, guidaId) {
   return (arch.guide_sezioni || []).map((z, i) => ({ z, i })).filter(x => x.z.guida_id === guidaId && (x.z.testo || (x.z.media || []).length))
     .sort((x, y) => ((x.z.ordine ?? Infinity) - (y.z.ordine ?? Infinity)) || (x.i - y.i)).map(x => x.z);
 }
+// 1.5: piatti di una scheda gastronomica, divisi per ruolo. L'ordine consigliato non si mescola mai con alternative e catalogo.
+export function guideDishes(arch, guidaId) {
+  const suoi = (arch.piatti || []).map((d, i) => ({ d, i })).filter(x => x.d.guida_id === guidaId)
+    .sort((x, y) => ((x.d.ordine ?? Infinity) - (y.d.ordine ?? Infinity)) || (x.i - y.i)).map(x => x.d);
+  return { ordine: suoi.filter(d => d.ruolo === 'ordine'), alternative: suoi.filter(d => d.ruolo === 'alternativa'), catalogo: suoi.filter(d => d.ruolo === 'catalogo') };
+}
+export const isGastro = g => !!g && g.formato === 'gastronomica';
+// Simbolo breve per i prezzi dei piatti; valuta non prevista: il codice.
+const SIMBOLI = { CNY: '¥', EUR: '€', HKD: 'HK$', MOP: 'MOP$', USD: '$' };
+export function fmtPrezzo(v, cur) {
+  if (!Number.isFinite(v)) return '';
+  const n = new Intl.NumberFormat('it-IT', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v);
+  return SIMBOLI[cur] ? SIMBOLI[cur] + n : `${n} ${cur}`;
+}
 // Tutti i media che l'archivio cita (card, guide, sezioni): sono quelli che il pacchetto immagini deve fornire.
 export function mediaRequired(arch) {
   const usati = new Set();
   (arch.attivita || []).forEach(a => a.immagine && usati.add(a.immagine));
-  (arch.guide || []).forEach(g => g.immagine && usati.add(g.immagine));
+  (arch.guide || []).forEach(g => { g.immagine && usati.add(g.immagine); g.voucher_immagine && usati.add(g.voucher_immagine); });
+  (arch.piatti || []).forEach(d => d.immagine && usati.add(d.immagine));
   (arch.guide_sezioni || []).forEach(z => (z.media || []).forEach(id => usati.add(id)));
   return (arch.media || []).filter(m => usati.has(m.media_id));
 }

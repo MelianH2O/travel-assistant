@@ -24,7 +24,7 @@ create table public.pacchetti (
   utente_id uuid not null default auth.uid(),
   versione bigint not null default 1 check (versione > 0),
   aggiornato_il timestamptz not null default now(),
-  contenuto text not null check (char_length(contenuto) between 1 and 1500000),
+  contenuto text not null check (char_length(contenuto) between 1 and 4000000),
   primary key (gruppo_id, utente_id)
 );
 create table public.archivio (
@@ -32,7 +32,7 @@ create table public.archivio (
   versione bigint not null default 1 check (versione > 0),
   pubblicato_da uuid not null default auth.uid(),
   pubblicato_il timestamptz not null default now(),
-  contenuto text not null check (char_length(contenuto) between 1 and 1500000)
+  contenuto text not null check (char_length(contenuto) between 1 and 4000000)
 );
 
 alter table public.gruppi enable row level security;

@@ -62,8 +62,8 @@ const stato = (arch, ora, data = '2026-11-28') => M.nextActivity(arch, data, ora
   check('Dopo l\'ultima fascia: nessun altro impegno', stato(a, '23:30').stato === 'nessun-altro'); }
 
 // 6. Compatibilità dichiarata
-check('Schemi accettati: da 1.0 a 1.4 (non 1.5)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2,1.3,1.4');
-{ const r = demo(); r.versione = '1.5'; check('Archivio 1.5 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
+check('Schemi accettati: da 1.0 a 1.5 (non 1.6)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2,1.3,1.4,1.5');
+{ const r = demo(); r.versione = '1.6'; check('Archivio 1.6 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
 
 // 5. Schema 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze
 { const v = valida(demo()); check('Demo 1.4 valida, senza avvisi', v.ok && v.avvisi.length === 0 && v.archivio.versione === '1.4', v.errori.join(' ')); }
@@ -450,6 +450,46 @@ check('zonedToEpoch: Shanghai (UTC+8)', new Date(M.zonedToEpoch('2026-11-28', '1
   check('Costo: la regola WeChat dei 200 vale solo in CNY (in MOP non si applica, lo dice)', f.wechat.applicabile === false && f.wechat.eur === 0 && f.totale === 34.16, JSON.stringify(f));
   check('Costo: commissione carta configurabile (0% e 1,75%)', st(90, { carta_pct: 0 }).totale === 12.38 && st(90, { carta_pct: 1.75 }).carta.eur === 0.22);
   check('Costo: senza tasso, importo non valido, in EUR o percentuale assurda: nessuna stima', [st(NaN), st(-1), st(90, { unita_per_1_eur: 0 }), st(90, { carta_pct: -1 }), st(90, { carta_pct: 'x' }), M.stimaCosto({ importo: 10, valuta: 'EUR', unita_per_1_eur: 1 })].every(x => x === null)); }
+
+// ---------- 1.5: schede gastronomiche ----------
+import { createRequire } from 'module';
+const { conGastronomia } = createRequire(import.meta.url)('./gastro-dati.cjs');
+const demoG = () => conGastronomia(demo());
+check('1.5: la demo dell\'app resta 1.4, senza piatti', demo().versione === '1.4' && !('piatti' in demo()));
+{
+  const v = valida(demoG());
+  check('1.5: archivio di prova con la scheda gastronomica valido, senza avvisi', v.ok && v.avvisi.length === 0, (v.errori || []).concat(v.avvisi || []).join(' | '));
+  const a = v.archivio, p = M.guideDishes(a, 'G04');
+  check('1.5: i piatti sono divisi per ruolo, mai mescolati', p.ordine.map(d => d.piatto_id).join() === 'D01,D02,D03,D04,D05' && p.alternative.map(d => d.piatto_id).join() === 'D06' && p.catalogo.map(d => d.piatto_id).join() === 'D07,D08,D09');
+  check('1.5: prezzi e importi diventano numeri', p.ordine[0].prezzo === 68 && p.ordine[3].prezzo === null && M.guideOf(a, 'G04').voucher_importo === 178 && M.guideOf(a, 'G04').budget_importo === 216);
+  check('1.5: le guide normali non hanno formato e non hanno piatti', ['G01', 'G02', 'G03'].every(id => !M.isGastro(M.guideOf(a, id)) && M.guideDishes(a, id).ordine.length === 0));
+  check('1.5: foto dei piatti e voucher fra le immagini richieste dal pacchetto', ['M08', 'M09', 'M10', 'M11', 'M12', 'M13'].every(id => M.mediaRequired(a).some(m => m.media_id === id)));
+  check('1.5: prezzo formattato con il simbolo', M.fmtPrezzo(68, 'CNY') === '¥68' && M.fmtPrezzo(9.5, 'MOP') === 'MOP$9,50' && M.fmtPrezzo(5, 'THB') === '5 THB' && M.fmtPrezzo(null, 'CNY') === '');
+  { const v2 = valida(JSON.parse(JSON.stringify(a))); check('1.5: l\'archivio già normalizzato (backup, sincronizzazione) si rilegge identico', v2.ok && v2.avvisi.length === 0 && JSON.stringify(v2.archivio) === JSON.stringify(a)); }
+  const err = (mod, testo) => { const r = demoG(); mod(r); const x = valida(r); return !x.ok && !x.eccezione && x.errori.some(e => e.includes(testo)); };
+  check('1.5: piatto senza piatto_id rifiutato', err(r => { r.piatti[0].piatto_id = ''; }, 'manca piatto_id'));
+  check('1.5: piatto_id duplicato rifiutato', err(r => { r.piatti[1].piatto_id = 'D01'; }, 'duplicato'));
+  check('1.5: piatto con guida inesistente rifiutato', err(r => { r.piatti[0].guida_id = 'G99'; }, 'inesistente'));
+  check('1.5: ruolo vuoto o sbagliato rifiutato (mai nella lista sbagliata)', err(r => { r.piatti[0].ruolo = ''; }, 'ruolo') && err(r => { r.piatti[0].ruolo = 'consigliato'; }, 'ruolo'));
+  check('1.5: piatto senza nome originale rifiutato', err(r => { r.piatti[0].nome_originale = ''; }, 'nome_originale'));
+  check('1.5: ordine non numerico rifiutato', err(r => { r.piatti[0].ordine = 'primo'; }, 'non numerico'));
+  check('1.5: "piatti" non elenco rifiutato senza eccezioni', err(r => { r.piatti = { a: 1 }; }, '"piatti" deve essere un elenco'));
+  const avv = (mod, testo) => { const r = demoG(); mod(r); const x = valida(r); return x.ok && x.avvisi.some(e => e.includes(testo)) ? x.archivio : null; };
+  { const x = avv(r => { r.piatti[0].prezzo = 'sessantotto'; }, 'non numerico'); check('1.5: prezzo non numerico: avviso, prezzo ignorato', !!x && x.piatti[0].prezzo === null); }
+  { const x = avv(r => { r.piatti[0].valuta = ''; }, 'senza valuta'); check('1.5: prezzo senza valuta: avviso, non mostrato', !!x && x.piatti[0].prezzo === null); }
+  { const x = avv(r => { r.piatti[0].prezzo = '68,5'; }, 'x') || valida((() => { const r = demoG(); r.piatti[0].prezzo = '68,5'; return r; })()).archivio; check('1.5: prezzo con la virgola accettato', x.piatti[0].prezzo === 68.5); }
+  { const x = avv(r => { r.piatti[0].immagine = 'M99'; }, 'inesistente'); check('1.5: immagine del piatto inesistente: avviso, riga senza foto', !!x && x.piatti[0].immagine === ''); }
+  { const x = avv(r => { r.piatti[0].voucher = 'gratis'; }, 'non riconosciuto'); check('1.5: voucher del piatto sconosciuto: avviso, ignorato', !!x && x.piatti[0].voucher === ''); }
+  { const x = avv(r => { r.piatti[5].sostituisce = 'D99'; }, 'sostituisce'); check('1.5: "sostituisce" inesistente: avviso, ignorato', !!x && x.piatti[5].sostituisce === ''); }
+  { const x = avv(r => { r.guide[3].formato = 'bar'; }, 'formato'); check('1.5: formato sconosciuto: avviso, guida normale', !!x && x.guide[3].formato === ''); }
+  { const x = avv(r => { r.guide[3].formato = ''; }, 'non verranno mostrati'); check('1.5: piatti su una guida non gastronomica: avviso', !!x); }
+  { const x = avv(r => { r.guide[3].voucher_immagine = 'M99'; }, 'voucher'); check('1.5: immagine del voucher inesistente: avviso, ignorata', !!x && x.guide[3].voucher_immagine === ''); }
+  { const x = avv(r => { r.media[7].natura = 'vera'; }, 'natura'); check('1.5: natura del media sconosciuta: avviso, ignorata', !!x && x.media[7].natura === ''); }
+  { const x = avv(r => { r.versione = '1.4'; }, 'precedente alla 1.5'); check('1.5: piatti in un archivio 1.4: avviso esplicito', !!x); }
+  { const r = demoG(); r.versione = '1.4'; delete r.piatti; r.guide = r.guide.filter(g => g.guida_id !== 'G04'); r.guide_sezioni = r.guide_sezioni.filter(z => z.guida_id !== 'G04'); r.collegamenti = r.collegamenti.filter(l => l.riferimento_id !== 'G04'); r.attivita.find(a => a.attivita_id === 'A05').guida_id = '';
+    const x = valida(r); check('1.5: un archivio 1.4 senza novità resta valido e senza piatti', x.ok && x.archivio.piatti.length === 0 && x.archivio.guide.every(g => g.formato === '' && g.voucher_importo === null)); }
+  { const r = demoG(); r.piatti[0].nome_it = '<img src=x onerror=alert(1)>'; r.piatti[0].extra = { a: 1 }; const x = valida(r); check('1.5: campi sconosciuti dei piatti scartati, testo tenuto come testo', x.ok && !('extra' in x.archivio.piatti[0]) && typeof x.archivio.piatti[0].nome_it === 'string'); }
+}
 
 console.log(out.join('\n'));
 const f = out.filter(l => l.startsWith('FAIL')).length;
