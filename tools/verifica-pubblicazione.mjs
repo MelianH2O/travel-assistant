@@ -9,7 +9,7 @@ import { join, relative, extname, basename } from 'node:path';
 const ROOT = new URL('..', import.meta.url).pathname;
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 const ESTENSIONI_SITO = new Set(['.html', '.css', '.js', '.webmanifest', '.png', '.json', '']);
-const TESTO = new Set(['.html', '.css', '.js', '.mjs', '.webmanifest', '.json', '.md', '.gs', '.yml', '.txt', '.csv', '']);
+const TESTO = new Set(['.html', '.css', '.js', '.mjs', '.cjs', '.webmanifest', '.json', '.md', '.gs', '.yml', '.txt', '.csv', '']);
 const problemi = [];
 
 function* files(dir) {

@@ -166,6 +166,19 @@ Stato: **pubblicata nella 0.10.2 (3 dicembre 2026)**, opzione scelta da Giulia.
 - Nessun campo nuovo: il dettaglio sta in `fonte_cambio` ("commissioni stimate: ..."), campo già sincronizzato. Formato delle spese e sincronizzazione invariati.
 - Le spese registrate prima (senza quel dettaglio) non vengono mai ricalcolate, neanche se modificate.
 
+## Revisione usabilità 02 (0.12.0, schema 1.6)
+
+Stato: **sviluppata sul ramo `claude/project-thread-61p44h`, in attesa dell'ok per la pubblicazione**. Piano tecnico e contratto 1.6 approvati da Giulia l'11 dicembre 2026.
+
+- Documenti offline come immagini di pagina (`documenti.pagine`), visore con pagine una sotto l'altra e un tocco per ingrandire; in testa la distinzione fra titolo valido e copia di consultazione, con dove sta l'originale; l'originale online come collegamento a parte. I PDF originali restano nell'archivio privato; la conversione e il pacchetto incrementale li fa Claude.
+- Card del Programma come tendine: a card chiusa restano titolo, orario, riga del servizio (codice · tratta · "parte HH:MM", con "da verificare"), prima riga della descrizione, stato, avvertenza e le azioni (Biglietti, Documenti, Mappa, Frasi, Checklist, Spesa, Tassista, guide). Indirizzo, indicazioni e informazioni pratiche nel corpo. "Non necessario" non compare; "Da prenotare" resta in evidenza rossa come azione aperta.
+- Link interni dal foglio: frasi pertinenti (foglio con Copia e Mostra), compiti (vista Checklist con la spunta, anche a viaggio iniziato), sezione di guida di destinazione (si apre già aperta), guide aggiuntive con etichetta propria, guida del giorno in testa alla giornata (Menu delle coccole).
+- Guide: sezioni `accesso` (sempre aperta), `procedura` (passi numerati, campi copiabili con traduzione), `condizioni` (ultima), `impostazioni` (interruttori disegnati, eSIM), `elenco` (righe compatte, stella sulle prioritarie); marcatori di testo (`## `, `- `, `1) `, `**`, `> testo | traduzione`). Aperta da una card la guida non ripete azioni, indirizzo e avvertenza; "Fonti" tolta dalla vista. Nei giorni con attività spariscono Riepilogo spostamenti, Note e Testo originale (restano nei giorni senza attività).
+- Hotel: blocco "Prenotazione" strutturato (orari, camera, colazione, extra, pagamento, numeri copiabili, servizi, richieste, cancellazione in un dettaglio), voucher IT/CN apribili senza rete anche dalle card di check-in/check-out, frasi per la reception.
+- Schede gastronomiche: intestazione compatta, niente ingrandimento sulle foto dei piatti (miniature piccole), niente "Fonte".
+- Non toccati: sincronizzazione, unione, backup, pacchetto della famiglia, database, spese. La 0.11.0 rifiuta un archivio 1.6 e tiene il suo: l'esportazione passa a 1.6 solo dopo che tutti i telefoni hanno la 0.12.0; fino ad allora l'export 1.5 resta valido per entrambe.
+- Decisioni di Giulia (11/12): titoli validi distinti dalle copie (QR leggibile ≠ valido); codici eSIM mai nell'archivio condiviso; nessun pulsante DiDi; niente icone nei sottotitoli; planimetrie storiche Firefly non presentate come orientamento attuale; APN eSIM = cmhk.
+
 ## Schede gastronomiche (0.11.0, schema 1.5)
 
 Stato: **sviluppata, in attesa di approvazione per la pubblicazione**. Eccezione al congelamento approvata da Giulia il 10 dicembre 2026.

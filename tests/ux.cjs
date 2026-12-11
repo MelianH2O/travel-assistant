@@ -83,7 +83,7 @@ const visibile = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRe
 
   // documento senza collegamento: solo testo, non sembra apribile
   ({ c, p } = await apri(b, '2026-11-26T08:00:00+08:00'));
-  check('Documento senza collegamento: testo "non apribile", nessun pulsante', (await card(p)).includes('non apribile') && await p.locator('.next .mini.doc').count() === 0);
+  check('Documento senza collegamento: "copia offline non presente", nessun pulsante', (await card(p)).includes('copia offline non presente') && await p.locator('.next .mini.doc').count() === 0);
   await c.close();
   // 5. Giornata libera, prima e dopo il viaggio
   ({ c, p } = await apri(b, '2026-12-05T10:00:00+08:00'));

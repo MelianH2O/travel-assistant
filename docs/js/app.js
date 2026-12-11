@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import * as Y from './sync.js';
 import * as G from './media.js';
 
-export const APP_VERSION = '0.11.0';
+export const APP_VERSION = '0.12.0';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -124,7 +124,7 @@ function registerSW() {
 
 // ---------- routing ----------
 function render() {
-  const [route, arg, arg2] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const [route, arg, arg2, arg3] = location.hash.slice(1).split('/').map(decodeURIComponent);
   const tabbar = document.querySelector('.tabbar');
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (!S.arch) { tabbar.hidden = true; $view.innerHTML = viewWelcome(); return; }
@@ -136,7 +136,7 @@ function render() {
   if (S.lastRoute === 'programma' && r === 'guida') S.progScroll = { hash: S.lastHash, y: $view.scrollTop };
   const tornoAlProgramma = r === 'programma' && S.lastRoute === 'guida' && S.progScroll && S.progScroll.hash === (location.hash || '#oggi');
   S.lastRoute = r; S.lastHash = location.hash || '#oggi';
-  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro', guida: 'programma' };
+  const tabOf = { oggi: 'oggi', preparazione: 'oggi', programma: 'programma', hotel: 'hotel', soldi: 'soldi', spesa: 'soldi', altro: 'altro', frasi: 'altro', strumenti: 'altro', emergenze: 'altro', archivio: 'altro', impostazioni: 'altro', famiglia: 'altro', guida: 'programma', checklist: 'programma' };
   document.querySelectorAll('.tabbar a').forEach(a => {
     if (a.dataset.tab === tabOf[r]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -144,7 +144,7 @@ function render() {
     oggi: viewOggi, preparazione: () => viewPreparazione(arg, arg2), programma: () => viewProgramma(arg), hotel: () => arg ? viewHotel(arg) : viewHotelList(),
     soldi: () => viewSoldi(arg || 'converti'), spesa: () => viewSpesaForm(arg, arg2), altro: viewAltro, frasi: viewFrasi,
     strumenti: viewStrumenti, emergenze: viewEmergenze, archivio: viewArchivio, impostazioni: viewImpostazioni, famiglia: viewFamiglia,
-    guida: () => viewGuida(arg, arg2),
+    guida: () => viewGuida(arg, arg2, arg3 || ''), checklist: () => viewChecklist(arg),
   };
   $view.className = 'view' + (!views[r] || r === 'oggi' ? ' home' : '');
   // 0.6.1: su ogni pagina tranne la Home, una X in alto a destra riporta alla Home.
@@ -159,6 +159,7 @@ function render() {
   const strip = document.querySelector('.daystrip [aria-current="true"]');
   if (strip) strip.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (tornoAlProgramma) $view.scrollTop = S.progScroll.y;   // la striscia dei giorni non deve spostare la posizione ritrovata
+  if (r === 'guida' && arg3 && !arg3.startsWith('d')) { const z = document.getElementById('sez-' + arg3); if (z) z.scrollIntoView({ block: 'start' }); }
   if (r === 'soldi' && (arg || 'converti') === 'converti') updateConverter();
   if (r === 'spesa') updateSpesaPreview();
   if (r === 'archivio') fillStorageInfo();
@@ -200,9 +201,10 @@ function linkButton(l, cls = '') {
   const ic = l.tipo === 'mappa' ? 'map' : ['biglietto', 'voucher', 'checkin', 'prenotazione'].includes(l.tipo) ? 'ticket' : u.startsWith('shortcuts:') ? 'shortcut' : u.startsWith('tel:') ? 'phone' : 'link';
   return `<a class="mini ${cls}" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon(ic)}<span>${esc(l.etichetta)}</span>${l.richiede_rete ? `<span class="net" title="Serve la rete">online</span>` : ''}</a>`;
 }
+// 0.12.0: "non necessario" non si mostra più (resta nei dati); "da prenotare" è un'azione aperta, in evidenza operativa.
 function statoPill(stato) {
-  if (!stato) return '';
-  const tone = ['confermato', 'pagato', 'non necessario'].includes(stato) ? 'ok' : ['da prenotare', 'da confermare'].includes(stato) ? 'warn' : 'neutral';
+  if (!stato || stato === 'non necessario') return '';
+  const tone = ['confermato', 'pagato'].includes(stato) ? 'ok' : stato === 'da prenotare' ? 'danger' : stato === 'da confermare' ? 'warn' : 'neutral';
   return ` <span class="pill ${tone}">${esc(stato)}</span>`;
 }
 function activityTools(a, { withExpense = false } = {}) {
@@ -215,12 +217,16 @@ function activityTools(a, { withExpense = false } = {}) {
     ${docs.filter(d => !docLink(d)).map(docAction).join('')}`;
 }
 const DOC_TIPI = ['biglietto', 'voucher', 'checkin'];
-// Un documento diventa un pulsante solo se ha un collegamento funzionante; altrimenti è solo un'indicazione testuale.
-function docLink(d) { return M.linksFor(S.arch, 'documento', d.documento_id)[0] || null; }
+// 0.12.0: un documento con pagine si apre senza rete nel visore; con un collegamento si apre online; altrimenti è solo un'indicazione.
+function docLink(d) { const x = M.documentAccess(S.arch, d); return x.offline || x.online ? x : null; }
+// Pagine del documento già importate su questo telefono (almeno una).
+const pagineImportate = d => (d.pagine || []).some(id => S.mediaIdx[id]);
 function docAction(d) {
-  const l = docLink(d);
-  if (l) return linkButton({ ...l, tipo: ['biglietto', 'voucher', 'checkin', 'prenotazione'].includes(l.tipo) ? l.tipo : 'biglietto' }, 'doc');
-  return `<span class="docs-note">Documento: ${esc(d.titolo || d.documento_id)} <span class="muted">(non apribile da qui)</span></span>`;
+  const x = M.documentAccess(S.arch, d);
+  if (x.offline && !pagineImportate(d)) return `<button class="mini doc ghost" data-act="doc-open" data-id="${esc(d.documento_id)}">${icon('ticket')}<span>${esc(d.titolo || d.documento_id)} <em class="warn-t">· da importare</em></span></button>`;
+  if (x.offline) return `<button class="mini doc" data-act="doc-open" data-id="${esc(d.documento_id)}">${icon('ticket')}<span>${esc(d.titolo || d.documento_id)}</span></button>`;
+  if (x.online) return linkButton({ ...x.online, etichetta: d.titolo || x.online.etichetta, tipo: ['biglietto', 'voucher', 'checkin', 'prenotazione'].includes(x.online.tipo) ? x.online.tipo : 'biglietto' }, 'doc');
+  return `<span class="docs-note">Documento: ${esc(d.titolo || d.documento_id)} <span class="muted">(copia offline non presente)</span></span>`;
 }
 function windowLabel(a, w) {
   if (a.ora_inizio) return a.ora_fine ? `${a.ora_inizio} – ${a.ora_fine}` : a.ora_inizio;
@@ -636,7 +642,7 @@ async function hydrateMedia(root = document) {
 // Un'azione con una sola risorsa la apre direttamente; con più risorse apre un elenco compatto.
 function actionButton(k, etichetta, ico, risorse, id, cls = '') {
   if (!risorse.length) return '';
-  if (risorse.length === 1) { const r = risorse[0]; return r.media ? `<button class="mini ${cls}" data-act="media-zoom" data-id="${esc(r.media)}">${icon(ico)}<span>${esc(etichetta)}</span></button>` : (() => { const u = M.safeUrl(r.url); return u ? `<a class="mini ${cls}" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon(ico)}<span>${esc(etichetta)}</span>${r.richiede_rete ? '<span class="net" title="Serve la rete">online</span>' : ''}</a>` : ''; })(); }
+  if (risorse.length === 1) { const r = risorse[0]; return r.media ? `<button class="mini ${cls}" data-act="media-zoom" data-id="${esc(r.media)}">${icon(ico)}<span>${esc(etichetta)}</span></button>` : r.documento ? (pagineImportate(M.documentOf(S.arch, r.documento) || {}) ? `<button class="mini ${cls}" data-act="doc-open" data-id="${esc(r.documento)}">${icon(ico)}<span>${esc(etichetta)}</span></button>` : `<button class="mini ${cls} ghost" data-act="doc-open" data-id="${esc(r.documento)}">${icon(ico)}<span>${esc(etichetta)} <em class="warn-t">· da importare</em></span></button>`) : (() => { const u = M.safeUrl(r.url); return u ? `<a class="mini ${cls}" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon(ico)}<span>${esc(etichetta)}</span>${r.richiede_rete ? '<span class="net" title="Serve la rete">online</span>' : ''}</a>` : ''; })(); }
   return `<button class="mini ${cls}" data-act="act-sheet" data-k="${k}" data-id="${esc(id)}">${icon(ico)}<span>${esc(etichetta)}</span><span class="n">${risorse.length}</span></button>`;
 }
 const mappeDi = x => [...x.mappe, ...x.mappeStatiche.map(id => ({ media: id, etichetta: (M.mediaOf(S.arch, id) || {}).didascalia || 'Mappa del percorso' }))];
@@ -646,9 +652,9 @@ const mappeDi = x => [...x.mappe, ...x.mappeStatiche.map(id => ({ media: id, eti
 const VARIANTE = { attrazione: 'exp', escursione: 'exp', evento: 'exp', volo: 'log', treno: 'log', traghetto: 'log', hotel: 'log', trasferimento: 'log' };
 const CATEGORIA = { volo: 'Volo', treno: 'Treno', traghetto: 'Traghetto', trasferimento: 'Trasferimento', hotel: 'Hotel', attrazione: 'Visita', ristorante: 'Ristorante', escursione: 'Escursione', evento: 'Evento', libero: 'Tempo libero', altro: '' };
 function statoRiga(stato) {
-  if (!stato) return '';
-  const tono = ['confermato', 'pagato'].includes(stato) ? 'ok' : ['da prenotare', 'da confermare'].includes(stato) ? 'warn' : 'neutral';
-  return `<p class="acard-stato ${tono}">${tono === 'ok' ? icon('check') : ''}<span>${esc(stato.charAt(0).toUpperCase() + stato.slice(1))}</span></p>`;
+  if (!stato || stato === 'non necessario') return '';
+  const tono = ['confermato', 'pagato'].includes(stato) ? 'ok' : stato === 'da prenotare' ? 'todo' : stato === 'da confermare' ? 'warn' : 'neutral';
+  return `<p class="acard-stato ${tono}">${tono === 'ok' ? icon('check') : tono === 'todo' ? icon('ticket') : ''}<span>${esc(stato.charAt(0).toUpperCase() + stato.slice(1))}</span></p>`;
 }
 const spesaLink = a => `<a class="mini spesa" href="#spesa/nuova/${encodeURIComponent(a.attivita_id)}">${icon('plus')}<span>Spesa</span></a>`;
 // Trasferimento semplice (nessun indirizzo, documento, collegamento o nota): una riga compatta fra le attività; toccandola si apre.
@@ -657,19 +663,44 @@ function trasferimentoSemplice(a, x) {
     && ![x.mappe, x.mappeStatiche, x.biglietti, x.documenti, x.nonApribili, x.siti, x.altri].some(l => l.length);
 }
 // Azioni operative di un'attività: le stesse nella card e in testa alla guida. Solo quelle che hanno qualcosa da aprire.
-function azioniDi(a, x, { spesa = false, hl = null } = {}) {
+// 0.12.0: etichette fisse e brevi (vanno a capo, non si troncano); i collegamenti con etichetta propria stanno nel corpo della card.
+function azioniDi(a, x, { spesa = false, hl = null, corpo = false } = {}) {
+  const hdocs = hl ? M.documentResources(S.arch, hl.hotel.documenti) : null;
   return [
     actionButton('mappe', 'Mappa', 'pin', mappeDi(x), a.attivita_id),
-    actionButton('biglietti', 'Biglietti', 'ticket', x.biglietti, a.attivita_id, 'doc'),
-    actionButton('documenti', 'Documenti', 'file', x.documenti, a.attivita_id, 'doc'),
+    actionButton('biglietti', 'Biglietti', 'ticket', [...x.biglietti, ...(hdocs ? hdocs.biglietti.filter(r => !x.biglietti.some(b => b.documento && b.documento === r.documento)) : [])], a.attivita_id, 'doc'),
+    actionButton('documenti', 'Documenti', 'file', [...x.documenti, ...(hdocs ? hdocs.documenti.filter(r => !x.documenti.some(b => b.documento && b.documento === r.documento)) : [])], a.attivita_id, 'doc'),
     actionButton('siti', 'Sito', 'globe', x.siti, a.attivita_id),
-    ...(hl ? M.linksFor(S.arch, 'hotel', hl.hotel.hotel_id).filter(l => !x.tutti.includes(l.url)).map(l => linkButton(l, DOC_HOTEL.includes(l.tipo) ? 'doc' : '')) : []),
+    ...(hl ? M.linksFor(S.arch, 'hotel', hl.hotel.hotel_id).filter(l => !x.tutti.includes(l.url) && DOC_HOTEL.includes(l.tipo)).map(l => linkButton(l, 'doc')) : []),
     hl ? `<a class="mini" href="#hotel/${encodeURIComponent(hl.hotel.hotel_id)}" aria-label="Scheda dell'hotel">${icon('bed')}<span>Hotel</span></a>` : '',
     a.indirizzo_locale ? `<button class="mini" data-act="taxi-att" data-id="${esc(a.attivita_id)}">${icon('car')}<span>Tassista</span></button>`
       : hl && hl.hotel.indirizzo_cinese ? `<button class="mini" data-act="taxi" data-id="${esc(hl.hotel.hotel_id)}">${icon('car')}<span>Tassista</span></button>` : '',
-    ...x.altri.map(l => linkButton(l)),
+    x.frasi.length ? `<button class="mini" data-act="frasi-att" data-id="${esc(a.attivita_id)}">${icon('speech')}<span>Frasi</span>${x.frasi.length > 1 ? `<span class="n">${x.frasi.length}</span>` : ''}</button>` : '',
+    x.compiti.length ? (() => { const daFare = x.compiti.filter(c => M.taskState(c, prepTrip().compiti) === 'da fare').length; return `<a class="mini" href="#checklist/${encodeURIComponent(a.attivita_id)}">${icon('check')}<span>Checklist</span>${daFare ? `<span class="n">${daFare}</span>` : ''}</a>`; })() : '',
+    ...(corpo ? [] : x.altri.map(l => linkButton(l))),
     spesa ? spesaLink(a) : '',
   ].filter(Boolean);
+}
+// Collegamenti con etichetta propria (prenotazione, menu, comando…): una riga ciascuno, etichetta intera.
+const linkRow = l => { const u = M.safeUrl(l.url); if (!u) return ''; const ic = ['biglietto', 'voucher', 'checkin', 'prenotazione'].includes(l.tipo) ? 'ticket' : u.startsWith('shortcuts:') ? 'shortcut' : u.startsWith('tel:') ? 'phone' : l.tipo === 'app' || l.tipo === 'comando' ? 'shortcut' : 'link';
+  return `<a class="ainfo-r alink" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon(ic)}<span class="grow"><b>${esc(l.etichetta)}</b>${l.descrizione ? `<span class="sub"> · ${esc(l.descrizione)}</span>` : ''}</span>${l.richiede_rete ? '<span class="net">online</span>' : ''}${icon('right')}</a>`; };
+// Testo delle attività con i marcatori "## ", "- " e **grassetto** (0.12.0); senza marcatori resta com'era (a capo conservati).
+const inlineHTML = t => M.inlineSegments(t).map(x => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join('');
+function testoAttivita(t) {
+  if (!M.hasMarkup(t)) return `<span class="pre">${nl(t)}</span>`;
+  return M.markupBlocks(t).map(b => b.tipo === 'titolo' ? `<b class="atit">${inlineHTML(b.testo)}</b>` : b.tipo === 'elenco' ? `<ul class="glist">${b.voci.map(v => `<li>${inlineHTML(v)}</li>`).join('')}</ul>` : `<span class="ablk">${inlineHTML(b.testo)}</span>`).join('');
+}
+// Riga del servizio (volo, treno, traghetto, tour): identificativo, tratta e orario di partenza, distinti dall'orario del compito.
+function servizioRiga(a) {
+  const sv = M.serviceLine(a); if (!sv) return '';
+  return `<p class="acard-serv">${icon(ICONA_TIPO[a.tipo] || 'route')}<span>${sv.servizio ? `<b>${esc(sv.servizio)}</b>` : ''}${sv.servizio && sv.tratta ? ' · ' : ''}${esc(sv.tratta)}${sv.ora ? `${sv.servizio || sv.tratta ? ' · ' : ''}partenza effettiva <b>${esc(sv.ora)}</b>` : ''}${sv.daVerificare ? ' <span class="pill warn">da verificare</span>' : ''}</span></p>`;
+}
+// Accesso alle guide di una card: la principale (con la sezione di destinazione, se indicata) e le aggiuntive, ognuna con la propria etichetta.
+function guideLinks(a, x) {
+  const href = (g, z) => `#guida/${encodeURIComponent(g.guida_id)}/${encodeURIComponent(a.attivita_id)}${z ? '/' + encodeURIComponent(z) : ''}`;
+  const sezDi = g => (a.sezione_id && (S.arch.guide_sezioni || []).some(z => z.sezione_id === a.sezione_id && z.guida_id === g.guida_id)) ? a.sezione_id : '';
+  const giorno = (S.arch.giorni || []).find(g => g.data === a.data);
+  return [x.guida, ...x.guideExtra].filter(g => g && !(giorno && giorno.guida_id === g.guida_id)).map(g => `<a class="acard-guide" href="${href(g, sezDi(g))}">${icon('book')}<span>${esc(M.guideAccessLabel(g))}</span>${icon('right')}</a>`).join('');
 }
 const DOC_HOTEL = ['voucher', 'prenotazione', 'checkin', 'biglietto'];
 // Titolo di un'attività d'albergo che ripete soltanto "check-in/check-out" e il nome dell'hotel: non va scritto due volte.
@@ -681,46 +712,101 @@ function activityCard(a, attuale, hl = null) {
   const ora = M.timeLabel(a);
   if (trasferimentoSemplice(a, x)) {
     const k = 'leg:' + a.attivita_id;
+    const sv = M.serviceLine(a);
     return `<details class="aleg${attuale ? ' current' : ''}" data-att="${esc(a.attivita_id)}" data-group="${esc(k)}"${S.gruppiAperti?.[k] ? ' open' : ''}>
-      <summary>${icon(ICONA_CARD[a.tipo])}<span class="aleg-t">${ora ? `<b>${esc(ora)}</b> · ` : ''}${esc(a.titolo)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}<span class="chev">${icon('right')}</span></summary>
-      <div class="aleg-b">${a.descrizione ? `<p>${esc(a.descrizione)}</p>` : ''}${a.localita ? `<p class="sub">${esc(a.localita)}</p>` : ''}${statoRiga(a.stato_prenotazione)}<div class="tools-row">${spesaLink(a)}</div></div>
+      <summary>${icon(ICONA_CARD[a.tipo])}<span class="aleg-t">${ora ? `<b>${esc(ora)}</b> · ` : ''}${esc(a.titolo)}${sv && sv.tratta ? `<span class="aleg-s">${esc(sv.tratta)}</span>` : ''}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}<span class="chev">${icon('right')}</span></summary>
+      <div class="aleg-b">${a.descrizione ? `<div class="aleg-d">${testoAttivita(a.descrizione)}</div>` : ''}${a.localita ? `<p class="sub">${esc(a.localita)}</p>` : ''}${statoRiga(a.stato_prenotazione)}<div class="tools-row">${spesaLink(a)}</div></div>
     </details>`;
   }
   const v = VARIANTE[a.tipo] || 'cmp';
-  const guida = x.guida ? `#guida/${encodeURIComponent(x.guida.guida_id)}/${encodeURIComponent(a.attivita_id)}` : '';
   const mid = a.immagine || (x.guida && x.guida.immagine) || '';
   const conImg = !!M.mediaOf(S.arch, mid);          // l'archivio prevede un'immagine: se non è ancora sul telefono resta la grafica di riserva
   const box = conImg ? mediaBox(mid, a.tipo, 'acard-img') : '';
   const cat = hl ? (hl.ruolo === 'checkout' ? 'Check-out · hotel di partenza' : 'Check-in · hotel di questa notte') : CATEGORIA[a.tipo] || '';
   const luogo = a.localita || x.indirizzo && a.indirizzo || '';
   const locale = a.indirizzo_locale || '';
+  // 0.12.0, modello SOS: in testa (sempre visibile) titolo, orario, descrizione, servizio, stato e avvertenze; nel corpo il resto.
   const righe = [
     luogo || locale || a.nome_locale ? `<div class="ainfo-r">${icon('pin')}<div class="grow">${luogo ? `<b>${esc(luogo)}</b>` : ''}${a.nome_locale ? `<div class="zh">${esc(a.nome_locale)}</div>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : a.indirizzo && a.indirizzo !== luogo ? `<div class="sub">${esc(a.indirizzo)}</div>` : ''}${locale && !M.addressVerified(a) ? `<div class="addr-warn">${icon('alert')} Indirizzo da verificare</div>` : ''}</div>${x.indirizzo ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(x.indirizzo)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div>` : '',
-    a.indicazioni ? `<div class="ainfo-r">${icon('route')}<p class="grow pre">${nl(a.indicazioni)}</p></div>` : '',
-    a.info_pratiche ? `<div class="ainfo-r">${icon('info')}<p class="grow pre">${nl(a.info_pratiche)}</p></div>` : '',
-    a.avvertenze ? `<div class="ainfo-r acard-warn">${icon('alert')}<p class="grow pre">${nl(a.avvertenze)}</p></div>` : '',
-    ...x.nonApribili.map(d => `<div class="ainfo-r">${icon('file')}<p class="grow">${esc(d.titolo || d.documento_id)} <span class="muted">(documento non apribile da qui)</span></p></div>`),
+    a.indicazioni ? `<div class="ainfo-r">${icon('route')}<div class="grow">${testoAttivita(a.indicazioni)}</div></div>` : '',
+    a.info_pratiche ? `<div class="ainfo-r">${icon('info')}<div class="grow">${testoAttivita(a.info_pratiche)}</div></div>` : '',
+    ...x.nonApribili.map(d => `<div class="ainfo-r">${icon('file')}<p class="grow">${esc(d.titolo || d.documento_id)} <span class="muted">(copia offline non presente${d.stato_file_locale ? ' · ' + esc(d.stato_file_locale) : ''})</span></p></div>`),
+    ...x.altri.map(linkRow),
   ].filter(Boolean);
-  const azioni = azioniDi(a, x, { spesa: true, hl });
-  return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}" data-att="${esc(a.attivita_id)}"${hl ? ` data-hotel="${esc(hl.hotel.hotel_id)}" data-ruolo="${hl.ruolo}"` : ''}>
-    <div class="acard-top">
-      ${conImg ? `<div class="acard-side">${guida ? `<a class="acard-imgw" href="${guida}" aria-label="Apri la guida: ${esc(x.guida.titolo)}">${box}</a>` : S.mediaIdx[mid] ? `<button class="acard-imgw" data-act="media-zoom" data-id="${esc(mid)}" aria-label="Ingrandisci l'immagine">${box}</button>` : `<span class="acard-imgw">${box}</span>`}
-        ${guida && v === 'exp' ? `<a class="acard-esplora" href="${guida}" aria-hidden="true" tabindex="-1">${icon('book')}<span>Esplora</span></a>` : ''}</div>`
+  const azioni = azioniDi(a, x, { spesa: true, hl, corpo: true });
+  const k = 'card:' + a.attivita_id;
+  const testa = `<div class="acard-top">
+      ${conImg ? `<div class="acard-side"><span class="acard-imgw">${box}</span></div>`
         : v === 'log' ? `<span class="acard-ico" aria-hidden="true">${icon(hl && hl.ruolo === 'checkout' ? 'logout' : ICONA_CARD[a.tipo] || 'calendar')}</span>` : ''}
       <div class="acard-main">
         ${cat || attuale ? `<div class="acard-cat">${v !== 'log' && !conImg && cat ? icon(ICONA_CARD[a.tipo] || 'calendar') : ''}<span>${esc(cat)}</span>${attuale ? '<span class="pill ok">Adesso</span>' : ''}</div>` : ''}
-        ${ora ? `<div class="acard-time">${esc(ora)}</div>` : ''}
+        ${ora ? `<div class="acard-time">${esc(ora)}${M.mainTimeLabel(a) ? `<span class="acard-time-l">${esc(M.mainTimeLabel(a))}</span>` : ''}</div>` : ''}
         ${hl ? `<h3>${esc(hl.hotel.nome)}</h3>
         ${hl.hotel.nome_cinese || hl.hotel.citta ? `<p class="acard-hotel">${hl.hotel.nome_cinese ? `<span class="zh" lang="zh-Hans">${esc(hl.hotel.nome_cinese)}</span>` : ''}${hl.hotel.nome_cinese && hl.hotel.citta ? ' · ' : ''}${esc(hl.hotel.citta || '')}</p>` : ''}
         ${soloNomeHotel(a.titolo, hl.hotel) ? '' : `<p class="acard-d acard-tit">${esc(a.titolo)}</p>`}` : `<h3>${esc(a.titolo)}</h3>`}
-        ${a.descrizione ? `<p class="acard-d">${esc(a.descrizione)}</p>` : ''}
+        ${servizioRiga(a)}
+        ${a.descrizione ? `<div class="acard-d">${testoAttivita(a.descrizione)}</div>` : ''}
         ${statoRiga(a.stato_prenotazione)}
       </div>
+      ${righe.length ? `<span class="acard-chev" aria-hidden="true">${icon('right')}</span>` : ''}
     </div>
-    ${righe.length ? `<div class="acard-info">${righe.join('')}</div>` : ''}
+    ${a.avvertenze ? `<div class="acard-warn">${icon('alert')}<div class="grow">${testoAttivita(a.avvertenze)}</div></div>` : ''}`;
+  return `<article class="acard v-${v} t-${esc(a.tipo || 'altro')}${attuale ? ' current' : ''}${conImg ? '' : ' noimg'}${righe.length ? '' : ' flat'}" data-att="${esc(a.attivita_id)}"${hl ? ` data-hotel="${esc(hl.hotel.hotel_id)}" data-ruolo="${hl.ruolo}"` : ''}>
+    ${righe.length ? `<details class="acard-fold" data-group="${esc(k)}"${S.gruppiAperti?.[k] ? ' open' : ''}><summary>${testa}</summary><div class="acard-info">${righe.join('')}</div></details>` : testa}
     <div class="acard-acts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>
-    ${guida ? `<a class="acard-guide" href="${guida}">${icon('book')}<span>Scopri il luogo e cosa vedere</span>${icon('right')}</a>` : ''}
+    ${guideLinks(a, x)}
   </article>`;
+}
+// 0.12.0: guida della giornata (es. Menu delle coccole): accesso evidente in testa al giorno, nessuna tappa.
+function dayGuideCard(g, data) {
+  const guida = M.guideOf(S.arch, g.guida_id); if (!guida) return '';
+  return `<a class="acard acard-day" href="#guida/${encodeURIComponent(guida.guida_id)}//d${encodeURIComponent(data)}" data-guida="${esc(guida.guida_id)}">
+    ${guida.immagine && M.mediaOf(S.arch, guida.immagine) ? `<span class="acard-imgw">${mediaBox(guida.immagine, 'attrazione', 'acard-img')}</span>` : `<span class="acard-ico">${icon('book')}</span>`}
+    <span class="grow"><span class="acard-cat">${esc(M.guideAccessLabel(guida))}</span><b>${esc(guida.titolo)}</b>${guida.nome_locale ? `<span class="zh sub">${esc(guida.nome_locale)}</span>` : ''}</span>${icon('right')}</a>`;
+}
+// Frasi di un'attività: foglio con le sole frasi pertinenti, cinese grande, Copia e Mostra.
+function openPhrasesSheet(frasi, titolo = 'Frasi utili') {
+  const L = lingue();
+  closeSheet();
+  const el = document.createElement('div'); el.id = 'sheet'; el.className = 'sheet-bg'; el.dataset.act = 'close-sheet';
+  el.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(titolo)}"><div class="sheet-h"><b>${esc(titolo)}</b><button class="mini" data-act="close-sheet" aria-label="Chiudi">${icon('x')}</button></div>
+    <div class="card tight" id="sheet-frasi">${frasi.map(f => `<div class="row frow"><span class="grow"><span class="zh frow-zh"${langAttr(L[0].html)}>${esc(f[L[0].campo] || '')}</span><br><span class="small">${esc(f.italiano)}</span></span>
+      <button class="mini" data-act="copy" data-text="${esc(f[L[0].campo] || '')}" aria-label="Copia">${icon('copy')}<span>Copia</span></button><button class="mini strong" data-act="phrase" data-id="${esc(f.frase_id)}" aria-label="Mostra a schermo intero">${icon('speech')}<span>Mostra</span></button></div>`).join('')}</div></div>`;
+  document.body.appendChild(el);
+}
+// Checklist di un'attività: i compiti collegati, con la spunta, anche a viaggio iniziato.
+function viewChecklist(attId) {
+  const a = (S.arch.attivita || []).find(x => x.attivita_id === attId);
+  const comp = a ? M.tasksFor(S.arch, a.compiti) : [];
+  const st = prepTrip().compiti, now = M.nowMs(S.arch, S.settings.data_simulata);
+  const urgenza = c => { const sc = c.scadenza_id ? (S.arch.scadenze || []).find(x => x.scadenza_id === c.scadenza_id) : null; return !sc ? '' : M.deadlineMs(sc) < now ? 'late' : M.deadlineMs(sc) - now < 48 * 3600000 ? 'soon' : ''; };
+  const back = { href: a ? `#programma/${a.data}` : '#programma', label: 'Programma' };
+  const fatti = comp.filter(c => M.taskState(c, st) !== 'da fare').length;
+  return `${subHead('Checklist', back)}
+  ${a ? `<p class="muted small" style="margin-top:0">${esc([M.formatDateShort(a.data), M.timeLabel(a), a.titolo].filter(Boolean).join(' · '))} · ${fatti}/${comp.length} fatt${fatti === 1 ? 'o' : 'i'}</p>` : ''}
+  ${comp.length ? `<div class="card tight" id="checklist">${comp.map(c => taskCard(c, st, urgenza(c))).join('')}</div>` : '<div class="empty">Nessun compito collegato a questa attività.</div>'}
+  ${(S.arch.preparazione || []).length ? `<a class="more-link" href="${prepVisible() ? '#preparazione/cose' : '#preparazione/scadenze'}">${prepVisible() ? 'Tutte le cose da fare' : 'Tutte le scadenze'} ${icon('right')}</a>` : ''}`;
+}
+// 0.12.0: visore dei documenti. Pagine come immagini del pacchetto, una sotto l'altra, con ingrandimento e scorrimento;
+// in testa la distinzione fra titolo valido e copia di consultazione, con dove sta l'originale; in fondo l'originale online.
+async function openDocViewer(id) {
+  const d = M.documentOf(S.arch, id); if (!d) return;
+  const x = M.documentAccess(S.arch, d);
+  closeSheet();
+  const urls = [];
+  for (const mid of d.pagine) { let u = null; try { u = await G.url(S.arch.id_viaggio, S.mediaIdx[mid]); } catch { /* pagina mancante */ } urls.push({ mid, u, m: M.mediaOf(S.arch, mid) }); }
+  const n = urls.length, presenti = urls.filter(p => p.u).length;
+  const o = document.getElementById('overlay');
+  o.className = 'overlay dark-ok zoom docv';
+  const onlineBtn = x.online && M.safeUrl(x.online.url) ? `<a class="docv-online" href="${esc(M.safeUrl(x.online.url))}"${M.safeUrl(x.online.url).startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon('globe')} ${esc(x.link ? x.online.etichetta : 'Originale online')} <span class="net">online</span></a>` : '';
+  o.innerHTML = `<div class="docv-h"><div class="grow"><b class="docv-t">${esc(d.titolo || d.documento_id)}</b>${d.tipo ? `<span class="sub"> · ${esc(d.tipo)}</span>` : ''}</div><button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button></div>
+    ${d.validita === 'copia' ? `<div class="docv-copy">${icon('alert')}<div class="grow"><b>Copia di consultazione</b>: il titolo valido sta altrove.${d.accesso_originale ? `<div class="pre">${nl(d.accesso_originale)}</div>` : ''}</div></div>`
+      : d.validita === 'titolo' ? `<p class="docv-ok">${icon('check')} Titolo valido: mostrare questo${d.accesso_originale ? ` · ${esc(d.accesso_originale)}` : ''}</p>` : (d.accesso_originale ? `<p class="docv-ok pre">${nl(d.accesso_originale)}</p>` : '')}
+    ${n ? `<div class="zoom-box docv-pages" data-act="zoom-toggle" title="Tocca per ingrandire o ridurre">${urls.map((p, i) => p.u ? `<figure class="docv-p"><img src="${esc(p.u)}" alt="${esc((p.m && (p.m.testo_alternativo || p.m.didascalia)) || `Pagina ${i + 1}`)}" decoding="async">${n > 1 ? `<figcaption>${i + 1} / ${n}</figcaption>` : ''}</figure>` : `<p class="zoom-msg docv-miss">Pagina ${i + 1} di ${n} non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`).join('')}</div>
+      ${presenti ? `<p class="zoom-src">${n > 1 ? `${n} pagine · ` : ''}Tocca per ingrandire, scorri con un dito, allarga con due.</p>` : ''}` : `<p class="zoom-msg">Copia offline non presente in questo archivio.${d.stato_file_locale ? `<br><span class="small">${esc(d.stato_file_locale)}</span>` : ''}</p>`}
+    ${onlineBtn}`;
+  o.hidden = false;
+  requestWakeLock();
 }
 function openSheet(titolo, risorse) {
   closeSheet();
@@ -728,6 +814,7 @@ function openSheet(titolo, risorse) {
   el.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(titolo)}"><div class="sheet-h"><b>${esc(titolo)}</b><button class="mini" data-act="close-sheet" aria-label="Chiudi">${icon('x')}</button></div>
     <div class="card tight">${risorse.map(r => r.media
       ? `<button class="row" data-act="media-zoom" data-id="${esc(r.media)}"><span class="badge-ico bg-blue">${icon('map')}</span><span class="grow"><b>${esc(r.etichetta)}</b><br><span class="sub">immagine salvata nel telefono${S.mediaIdx[r.media] ? '' : ' · non ancora importata'}</span></span><span class="chev">${icon('right')}</span></button>`
+      : r.documento ? `<button class="row${pagineImportate(M.documentOf(S.arch, r.documento) || {}) ? '' : ' ghost'}" data-act="doc-open" data-id="${esc(r.documento)}"><span class="badge-ico bg-blue">${icon('ticket')}</span><span class="grow"><b>${esc(r.etichetta)}</b><br><span class="sub">${docSub(M.documentOf(S.arch, r.documento))}</span></span><span class="chev">${icon('right')}</span></button>`
       : (() => { const u = M.safeUrl(r.url); return u ? `<a class="row" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}><span class="badge-ico bg-blue">${icon(r.tipo === 'mappa' ? 'map' : ['biglietto', 'voucher', 'checkin'].includes(r.tipo) ? 'ticket' : u.startsWith('shortcuts:') ? 'shortcut' : 'link')}</span><span class="grow"><b>${esc(r.etichetta)}</b><br><span class="sub">${r.richiede_rete ? 'serve la rete' : 'disponibile senza rete'}${r.descrizione ? ' · ' + esc(r.descrizione) : ''}</span></span><span class="chev">${icon('right')}</span></a>` : ''; })()).join('')}</div></div>`;
   document.body.appendChild(el);
 }
@@ -735,7 +822,11 @@ function closeSheet() { const el = document.getElementById('sheet'); if (el) el.
 function openActivitySheet(id, k) {
   const a = (S.arch.attivita || []).find(x => x.attivita_id === id); if (!a) return;
   const x = M.activityActions(S.arch, a);
-  const elenchi = { mappe: ['Mappe e percorsi', mappeDi(x)], biglietti: ['Biglietti', x.biglietti], documenti: ['Documenti', x.documenti], siti: ['Siti', x.siti] };
+  // i documenti dell'hotel collegato alla card (check-in/check-out) stanno nello stesso elenco dei pulsanti
+  const g = S.arch.giorni.find(d => d.data === a.data);
+  const hl = g ? M.hotelLinks(S.arch, g).per[a.attivita_id] : null;
+  const hd = hl ? M.documentResources(S.arch, hl.hotel.documenti) : { biglietti: [], documenti: [] };
+  const elenchi = { mappe: ['Mappe e percorsi', mappeDi(x)], biglietti: ['Biglietti', [...x.biglietti, ...hd.biglietti.filter(r => !x.biglietti.some(b => b.documento === r.documento))]], documenti: ['Documenti', [...x.documenti, ...hd.documenti.filter(r => !x.documenti.some(b => b.documento === r.documento))]], siti: ['Siti', x.siti] };
   if (elenchi[k]) openSheet(elenchi[k][0], elenchi[k][1]);
 }
 // "sopra" e "extra" servono solo al dettaglio di un piatto (0.11.0): nome originale in testa, il resto sotto la fotografia.
@@ -745,9 +836,11 @@ async function openMediaZoom(id, extra = '', sopra = '') {
   let u = null; try { u = await G.url(S.arch.id_viaggio, S.mediaIdx[id]); } catch { /* resta il messaggio */ }
   const o = document.getElementById('overlay');
   o.className = 'overlay dark-ok zoom';
+  // 0.12.0: le foto dei piatti non si ingrandiscono oltre lo schermo (niente istruzioni, niente fonti operative); mappe e documenti sì.
+  const piatto = m.tipo === 'piatto';
   o.innerHTML = `<button class="close" data-act="close-overlay" aria-label="Chiudi">${icon('x')}</button>${sopra}
-    ${u ? `<div class="zoom-box" data-act="zoom-toggle" title="Tocca per ingrandire o ridurre"><img src="${esc(u)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}"></div>` : `<p class="zoom-msg">Immagine non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`}
-    ${u ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia && !sopra ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${extra}${m.natura === 'illustrativa' ? '<p class="zoom-src zoom-ill">Fotografia illustrativa, non originale del locale.</p>' : ''}${m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
+    ${u ? `<div class="zoom-box${piatto ? ' fixed' : ''}"${piatto ? '' : ' data-act="zoom-toggle" title="Tocca per ingrandire o ridurre"'}><img src="${esc(u)}" alt="${esc(m.testo_alternativo || m.didascalia || '')}"></div>` : `<p class="zoom-msg">Immagine non ancora importata su questo telefono.<br><span class="small">Altro › Archivio e backup › Importa pacchetto immagini</span></p>`}
+    ${u && !piatto ? '<p class="zoom-src">Tocca l\'immagine per ingrandirla e scorrila con un dito.</p>' : ''}${m.didascalia && !sopra ? `<p class="zoom-cap">${esc(m.didascalia)}</p>` : ''}${extra}${m.natura === 'illustrativa' ? '<p class="zoom-src zoom-ill">Fotografia illustrativa, non originale del locale.</p>' : ''}${piatto ? (m.attribuzione ? `<p class="zoom-src">${esc(m.attribuzione)}</p>` : '') : m.attribuzione || m.fonte ? `<p class="zoom-src">${esc([m.attribuzione, m.fonte].filter(Boolean).join(' · '))}</p>` : ''}`;
   o.hidden = false;
 }
 function figura(id) {
@@ -755,49 +848,74 @@ function figura(id) {
   return `<figure class="gfig"><button data-act="media-zoom" data-id="${esc(id)}" aria-label="Ingrandisci${m.didascalia ? ': ' + esc(m.didascalia) : ''}">${mediaBox(id, m.tipo === 'mappa' ? 'escursione' : 'attrazione', m.tipo === 'mappa' ? 'gmap' : 'gfoto')}</button>${m.didascalia ? `<figcaption>${esc(m.didascalia)}</figcaption>` : ''}</figure>`;
 }
 // Testo di una sezione: più righe brevi diventano un elenco, altrimenti paragrafi. Nessuna interpretazione oltre gli a capo.
-function testoSezione(t) {
+// 0.12.0: se il testo usa i marcatori (## , - , 1) , > , **), viene disegnato a blocchi; i tipi procedura, impostazioni ed elenco sempre.
+function testoSezione(t, tipo = '') {
+  if (M.hasMarkup(t, tipo) || ['procedura', 'impostazioni', 'elenco'].includes(tipo)) return (tipo === 'impostazioni' ? '<p class="gill">Schema illustrativo: gli interruttori qui non si toccano, si cambiano nelle Impostazioni dell\'iPhone.</p>' : '') + blocchiHTML(M.markupBlocks(t, tipo, { base: 'tutto' }));
   const righe = String(t || '').split('\n').map(r => r.trim()).filter(Boolean);
   if (righe.length > 1 && righe.every(r => r.length <= 140)) return `<ul class="glist">${righe.map(r => `<li>${esc(r.replace(/^([-•*]|\d{1,2}[.)])\s+/, ''))}</li>`).join('')}</ul>`;
   return righe.map(r => `<p>${esc(r)}</p>`).join('');
 }
-const ICONA_SEZIONE = { descrizione: 'pin', perche: 'heart', storia: 'landmark', cosa_osservare: 'eye', curiosita: 'bulb', cosa_fare: 'check', consigli: 'info', orari: 'clock', biglietti: 'ticket', come_arrivare: 'route', mappa: 'map', galleria: 'image', aggiunte: 'plus', come_funziona: 'info', altro: 'book' };
+// Campo da copiare: testo (cinese, numero, APN) grande e pulsante Copia; la traduzione sotto.
+const copiaHTML = b => `<div class="gcopy"><span class="grow"><span class="gcopy-v${/[\u3400-\u9fff]/.test(b.testo) ? ' zh' : ''}">${esc(b.testo)}</span>${b.traduzione ? `<span class="gcopy-t">${esc(b.traduzione)}</span>` : ''}</span><button class="mini" data-act="copy" data-text="${esc(b.testo)}" aria-label="Copia ${esc(b.testo)}">${icon('copy')}<span>Copia</span></button></div>`;
+function blocchiHTML(blocchi) {
+  return blocchi.map(b => {
+    switch (b.tipo) {
+      case 'titolo': return `<h4 class="gsub-t">${inlineHTML(b.testo)}</h4>`;
+      case 'elenco': return `<ul class="glist">${b.voci.map(v => `<li>${inlineHTML(v)}</li>`).join('')}</ul>`;
+      case 'passo': return `<div class="gstep"><span class="n">${esc(b.numero)}</span><div class="grow"><p>${inlineHTML(b.testo)}</p>${b.figli.map(f => f.tipo === 'copia' ? copiaHTML(f) : `<p class="gstep-v">${inlineHTML(f.testo)}</p>`).join('')}</div></div>`;
+      case 'copia': return copiaHTML(b);
+      case 'interruttore': return `<div class="gswitch"><span class="grow">${inlineHTML(b.etichetta)}</span><span class="sw${b.acceso ? ' on' : ''}" role="img" aria-label="${b.acceso ? 'acceso' : 'spento'} (illustrativo)"><span class="sw-k"></span></span><span class="sw-t">${b.acceso ? 'ON' : 'OFF'}</span></div>`;
+      case 'valore': return `<div class="gswitch gval"><span class="grow">${inlineHTML(b.etichetta)}</span><b>${esc(b.valore)}</b></div>`;
+      case 'riga': return `<div class="gshop${b.priorita ? ' pri' : ''}">${b.priorita ? `<span class="gshop-star" aria-label="prioritario">${icon('star')}</span>` : ''}<div class="grow"><b>${esc(b.nome)}</b>${b.cinese ? `<span class="zh gshop-zh">${esc(b.cinese)}</span>` : ''}${b.codice || b.posizione ? `<span class="sub">${esc([b.codice, b.posizione].filter(Boolean).join(' · '))}</span>` : ''}${b.descrizione ? `<span class="small">${esc(b.descrizione)}</span>` : ''}</div></div>`;
+      default: return `<p>${inlineHTML(b.testo)}</p>`;
+    }
+  }).join('');
+}
+// Frasi e compiti collegati a una sezione di guida (1.6): in fondo alla sezione.
+function sezioneLink(z) {
+  const fr = M.phrasesFor(S.arch, z.frasi), co = M.tasksFor(S.arch, z.compiti);
+  const L = lingue();
+  return `${fr.map(f => `<button class="proto-phrase gphrase" data-act="phrase" data-id="${esc(f.frase_id)}"><span class="grow"><span class="zh"${langAttr(L[0].html)}>${esc(f[L[0].campo] || '')}</span><br><span class="small">${esc(f.italiano)}</span></span><span class="chev">${icon('right')}</span></button>`).join('')}
+    ${co.length ? `<div class="card tight gtasks">${co.map(c => taskCard(c, prepTrip().compiti, '')).join('')}</div>` : ''}`;
+}
+const ICONA_SEZIONE = { descrizione: 'pin', perche: 'heart', storia: 'landmark', cosa_osservare: 'eye', curiosita: 'bulb', cosa_fare: 'check', consigli: 'info', orari: 'clock', biglietti: 'ticket', come_arrivare: 'route', mappa: 'map', galleria: 'image', aggiunte: 'plus', come_funziona: 'info', accesso: 'ticket', procedura: 'check', condizioni: 'book', impostazioni: 'grid', elenco: 'pin', altro: 'book' };
 // Tendina della guida: stessa meccanica delle Emergenze (chiusa all'apertura, intestazione tutta cliccabile, più tendine aperte insieme).
 function gFold(key, ico, titolo, html, extra = '') {
   return `<details class="fold gfold" data-group="${esc(key)}"${extra}${S.gruppiAperti?.[key] ? ' open' : ''}><summary><span class="gfold-i">${icon(ico)}</span><span class="grow"><b>${esc(titolo)}</b></span>${icon('right')}</summary><div class="gfold-b">${html}</div></details>`;
 }
-function viewGuida(id, attId) {
+function viewGuida(id, attId, sezId = '') {
   const a0 = S.arch, g = M.guideOf(a0, id);
   const att = attId ? (a0.attivita || []).find(x => x.attivita_id === attId) : null;
-  const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : '#programma'), label: 'Programma' };
+  const dalGiorno = sezId.startsWith('d') ? sezId.slice(1) : '';   // aperta dalla giornata (guida del giorno): "d" + data
+  if (dalGiorno) sezId = '';
+  const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : dalGiorno ? `#programma/${dalGiorno}` : '#programma'), label: 'Programma' };
   if (!g) return `${subHead('Guida', back)}<div class="empty">Guida non presente nell'archivio.</div>`;
   if (M.isGastro(g)) return viewGuidaGastro(g, att, back);   // 1.5: le altre guide proseguono qui sotto, invariate
   const tutte = M.guideSections(a0, g.guida_id);
-  // Sempre visibile: la prima "descrizione" con testo fa da introduzione. Tutto il resto va in tendine, nell'ordine dell'archivio.
+  // Sempre visibile: la prima "descrizione" con testo fa da introduzione; le sezioni "accesso" stanno aperte subito sotto.
+  // Tutto il resto va in tendine, nell'ordine dell'archivio; "condizioni" in fondo. Chi arriva con una sezione precisa la trova aperta.
   const intro = tutte.find(z => z.tipo === 'descrizione' && z.testo) || null;
-  const sez = tutte.filter(z => z !== intro);
+  const accesso = tutte.filter(z => z !== intro && z.tipo === 'accesso');
+  const sez = [...tutte.filter(z => z !== intro && z.tipo !== 'accesso' && z.tipo !== 'condizioni'), ...tutte.filter(z => z.tipo === 'condizioni')];
   const x = att ? M.activityActions(a0, att) : null;
   const lg = M.linksFor(a0, 'guida', g.guida_id);
-  // Senza attività di riferimento le azioni vengono dai collegamenti della guida.
-  const azioni = att ? azioniDi(att, x)
-    : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa').map(l => linkButton(l))].filter(Boolean);
-  const locale = g.indirizzo_locale || (att && att.indirizzo_locale) || '', latino = g.indirizzo || (att && att.indirizzo) || '';
-  const coord = g.coordinate || (att && att.coordinate) || '', sist = g.coordinate ? g.sistema_coordinate : (att && att.sistema_coordinate) || '';
+  // 0.12.0: aperta da una card la guida non ripete azioni, indirizzo e stato della card. Senza attività le azioni vengono dai collegamenti della guida.
+  const azioni = att ? [] : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa').map(l => linkButton(l))].filter(Boolean);
   const k = z => `guida:${g.guida_id}:${z}`;
-  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}`;
+  if (sezId && tutte.some(z => z.sezione_id === sezId)) S.gruppiAperti = { ...(S.gruppiAperti || {}), [k(sezId)]: true };
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}${sezioneLink(z)}`;
   return `
   ${subHead('Guida', back)}
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, att ? att.tipo : 'attrazione', 'ghero-img')}</button>` : ''}
   <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
     ${att ? `<p class="gwhen">${esc([M.formatDateShort(att.data), M.timeLabel(att)].filter(Boolean).join(' · '))}</p>` : ''}</div>
-  ${intro ? `<div class="gintro">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
-  ${att && att.avvertenze ? `<p class="gwarn">${icon('alert')}<span class="pre">${nl(att.avvertenze)}</span></p>` : ''}
+  ${accesso.map(z => `<section class="gaccess" data-tipo="accesso" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}">${icon('ticket')}<div class="grow">${z.titolo ? `<b class="gaccess-t">${esc(z.titolo)}</b>` : ''}${corpo(z)}</div></section>`).join('')}
+  ${intro ? `<div class="gintro">${testoSezione(intro.testo, intro.tipo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
   ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
-  ${locale || latino || coord ? `<div class="acard-info gaddr-box"><div class="ainfo-r">${icon('pin')}<div class="grow">${latino ? `<b>${esc(latino)}</b>` : ''}${locale ? `<div class="zh ainfo-addr">${esc(locale)}</div>` : ''}${coord ? `<details class="gcoord" data-group="${esc(k('_coord'))}"${S.gruppiAperti?.[k('_coord')] ? ' open' : ''}><summary><span>Coordinate</span>${icon('right')}</summary><div class="sub">${esc(coord)}<br>${sist ? `Sistema cartografico: ${esc(sist)}` : 'Sistema cartografico non indicato'}</div></details>` : ''}</div>
-    ${locale || latino ? `<button class="ainfo-copy" data-act="copy-addr" data-text="${esc(locale || latino)}" aria-label="Copia indirizzo">${icon('copy')}</button>` : ''}</div></div>` : ''}
+  ${att ? '' : gAddrBox(g, null, k)}
   ${sez.length ? foldTools() : ''}
-  ${sez.map(z => gFold(k(z.sezione_id), ICONA_SEZIONE[z.tipo] || 'book', z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere', corpo(z), ` data-tipo="${esc(z.tipo)}"`)).join('')}
-  ${x && x.nonApribili.length ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Documento non apribile da qui: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}
-  ${g.fonti || g.verificato_il ? `<details class="gfonti" data-group="${esc(k('_fonti'))}"${S.gruppiAperti?.[k('_fonti')] ? ' open' : ''}><summary>${icon('book')}<span>Fonti e verifica delle informazioni</span>${icon('right')}</summary><div class="small">${g.fonti ? testoSezione(g.fonti) : ''}${g.verificato_il ? `<p class="muted">Informazioni verificate il ${esc(M.formatDateShort(g.verificato_il))}</p>` : ''}</div></details>` : ''}`;
+  ${sez.map(z => gFold(k(z.sezione_id), ICONA_SEZIONE[z.tipo] || 'book', z.titolo || M.TITOLO_SEZIONE[z.tipo] || 'Da sapere', corpo(z), ` data-tipo="${esc(z.tipo)}" data-sez="${esc(z.sezione_id)}" id="sez-${esc(z.sezione_id)}"`)).join('')}
+  ${x && x.nonApribili.length && !att ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Copia offline non presente: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}`;
 }
 // ---------- 0.11.0: scheda gastronomica (schema 1.5) ----------
 // Solo per le guide con formato "gastronomica". Struttura fissa: informazioni pratiche, il nostro ordine, aggiunte,
@@ -847,8 +965,7 @@ async function openDishZoom(id) {
     ${d.descrizione ? `<p class="dish-det-d">${esc(d.descrizione)}</p>` : ''}
     ${[VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).length || prezzo ? `<p class="dish-det-m">${esc([VOUCHER_PIATTO[d.voucher] || '', d.quantita].filter(Boolean).join(' · '))}${prezzo ? ` ${prezzo}` : ''}</p>` : ''}
     ${d.note ? `<p class="dish-det-d">${esc(d.note)}</p>` : ''}
-    ${sost ? `<p class="dish-det-d">In alternativa a: <span class="zh">${esc(sost.nome_originale)}</span>${sost.nome_it ? ` (${esc(sost.nome_it)})` : ''}</p>` : ''}
-    ${d.fonte ? `<p class="zoom-src">Fonte: ${esc(d.fonte)}</p>` : ''}</div>`;
+    ${sost ? `<p class="dish-det-d">In alternativa a: <span class="zh">${esc(sost.nome_originale)}</span>${sost.nome_it ? ` (${esc(sost.nome_it)})` : ''}</p>` : ''}</div>`;
   if (d.immagine && M.mediaOf(S.arch, d.immagine)) return openMediaZoom(d.immagine, scheda, testa);
   closeSheet();
   const o = document.getElementById('overlay');
@@ -864,20 +981,21 @@ function viewGuidaGastro(g, att, back) {
   const aggiunte = tutte.filter(z => z.tipo === 'aggiunte');
   const altre = tutte.filter(z => z !== intro && z.tipo !== 'aggiunte');
   const p = M.guideDishes(a0, g.guida_id);
-  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}`;
+  const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${z.media.length ? `<div class="gmedia${z.media.length > 1 ? ' multi' : ''}">${z.media.map(figura).join('')}</div>` : ''}${sezioneLink(z)}`;
   // Voucher: prima l'immagine salvata nel telefono (senza rete), altrimenti il primo collegamento di tipo voucher.
   const lg = M.linksFor(a0, 'guida', g.guida_id);
   const x0 = att ? M.activityActions(a0, att) : null;
   const vLink = g.voucher_immagine ? null : ((x0 ? x0.biglietti : lg).find(l => l.tipo === 'voucher') || null);
   const vUrl = vLink ? M.safeUrl(vLink.url) : '';
   const x = x0 && vUrl ? { ...x0, biglietti: x0.biglietti.filter(l => l !== vLink) } : x0;
-  const azioni = att ? azioniDi(att, x)
+  // 0.12.0: aperta da una card, la scheda non ripete le azioni né le avvertenze della card; resta il voucher.
+  const azioni = att ? []
     : [actionButton('mappe', 'Mappa', 'pin', lg.filter(l => l.tipo === 'mappa'), ''), ...lg.filter(l => l.tipo !== 'mappa' && l !== vLink).map(l => linkButton(l))].filter(Boolean);
   const voucherBtn = g.voucher_immagine
     ? `<button class="btn gvoucher" data-act="media-zoom" data-id="${esc(g.voucher_immagine)}">${icon('ticket')} Apri voucher${S.mediaIdx[g.voucher_immagine] ? '' : '<span class="sub"> · non ancora importato</span>'}</button>`
     : vUrl ? `<a class="btn gvoucher" href="${esc(vUrl)}"${vUrl.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${icon('ticket')} Apri voucher${vLink.richiede_rete ? '<span class="net" title="Serve la rete">online</span>' : ''}</a>` : '';
-  // Stato: quello dell'attività (nessuno stato nuovo), con l'importo del voucher se c'è.
-  const stato = att ? att.stato_prenotazione : '';
+  // Stato: quello dell'attività (nessuno stato nuovo), con l'importo del voucher se c'è; "non necessario" non si mostra.
+  const stato = att && att.stato_prenotazione !== 'non necessario' ? att.stato_prenotazione : '';
   const conV = Number.isFinite(g.voucher_importo);
   const tono = ['confermato', 'pagato'].includes(stato) ? 'ok' : ['da prenotare', 'da confermare'].includes(stato) ? 'warn' : 'neutral';
   const maiusc = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -892,18 +1010,15 @@ function viewGuidaGastro(g, att, back) {
   <div class="gastro" data-formato="gastronomica">
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, 'ristorante', 'ghero-img')}</button>` : ''}
   <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
-    ${quando ? `<p class="gwhen">${esc(quando)}</p>` : ''}</div>
-  ${badgeTesto ? `<p class="gbadge ${tono}">${tono === 'ok' ? icon('check') : ''}<span>${esc(badgeTesto)}</span>${vEur ? `<span class="dish-eur">${esc(vEur)}</span>` : ''}</p>` : ''}
-  ${g.posizione || g.orario_apertura || Number.isFinite(g.budget_importo) ? `<div class="gprat">
-    ${g.posizione ? `<p class="gprat-pos">${esc(g.posizione)}</p>` : ''}
-    ${g.orario_apertura ? `<p class="gprat-r"><span class="muted">Orario del locale:</span> ${esc(g.orario_apertura)}</p>` : ''}
-    ${Number.isFinite(g.budget_importo) ? `<p class="gprat-r gbudget">Budget indicativo${g.budget_nota ? ' ' + esc(g.budget_nota) : ''}: <b>${esc(M.fmtPrezzo(g.budget_importo, g.budget_valuta))}</b>${bEur ? ` <span class="dish-eur">${esc(bEur)}</span>` : ''}</p>` : ''}</div>` : ''}
-  ${voucherBtn}
-  ${intro ? `<div class="gintro">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
-  ${att && att.avvertenze ? `<p class="gwarn">${icon('alert')}<span class="pre">${nl(att.avvertenze)}</span></p>` : ''}
-  ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
+    ${quando ? `<p class="gwhen">${esc(quando)}</p>` : ''}${g.orario_apertura ? `<p class="gprat-r"><span class="muted">Orario del locale:</span> ${esc(g.orario_apertura)}</p>` : ''}</div>
   ${gAddrBox(g, att, k)}
+  ${g.posizione ? `<p class="gprat-pos">${esc(g.posizione)}</p>` : ''}
+  ${badgeTesto ? `<p class="gbadge ${tono}">${tono === 'ok' ? icon('check') : ''}<span>${esc(badgeTesto)}</span>${vEur ? `<span class="dish-eur">${esc(vEur)}</span>` : ''}</p>` : ''}
+  ${voucherBtn}
+  ${azioni.length ? `<div class="acard-acts gacts" style="--cols:${colonne(azioni.length)}">${azioni.join('')}</div>` : ''}
   ${p.ordine.length ? `<section class="gsec" data-sez="ordine"><h2 class="gsec-t">Il nostro ordine</h2>${avvisoIllustrative(p.ordine)}${dishList(p.ordine)}</section>` : ''}
+  ${Number.isFinite(g.budget_importo) ? `<p class="gprat-r gbudget">Budget indicativo${g.budget_nota ? ' ' + esc(g.budget_nota) : ''}: <b>${esc(M.fmtPrezzo(g.budget_importo, g.budget_valuta))}</b>${bEur ? ` <span class="dish-eur">${esc(bEur)}</span>` : ''}</p>` : ''}
+  ${intro ? `<div class="gintro gintro-dopo">${testoSezione(intro.testo)}${intro.media.length ? `<div class="gmedia${intro.media.length > 1 ? ' multi' : ''}">${intro.media.map(figura).join('')}</div>` : ''}</div>` : ''}
   ${aggiunte.map(z => `<section class="gsec gsub" data-sez="aggiunte"><h3 class="gsec-s">${esc(z.titolo || 'Aggiunte')}</h3>${corpo(z)}</section>`).join('')}
   ${altre.length ? `<section class="gsec" data-sez="come"><h2 class="gsec-t">Come funziona e cosa osservare</h2>
     ${altre.map(z => z.tipo === 'come_funziona'
@@ -912,8 +1027,6 @@ function viewGuidaGastro(g, att, back) {
   ${p.alternative.length ? `<section class="gsec" data-sez="alternative"><h2 class="gsec-t">Alternative</h2>${avvisoIllustrative(p.alternative)}${dishList(p.alternative)}</section>` : ''}
   ${p.catalogo.length ? gFold(k('_catalogo'), 'book', `Catalogo completo (${p.catalogo.length})`, `${avvisoIllustrative(p.catalogo)}${perCategoria.map(gr => `${gr.c ? `<h4 class="gcat">${esc(gr.c)}</h4>` : ''}${dishList(gr.l)}`).join('')}`, ' data-sez="catalogo"') : ''}
   ${g.nota_prezzi ? `<p class="gnota">${esc(g.nota_prezzi)}</p>` : ''}
-  ${x && x.nonApribili.length ? `<p class="muted small" style="margin-top:12px">${x.nonApribili.map(d => `Documento non apribile da qui: ${esc(d.titolo || d.documento_id)}.`).join(' ')}</p>` : ''}
-  ${gFonti(g, k)}
   </div>`;
 }
 // Indirizzo e fonti: stessi riquadri della guida normale.
@@ -1015,13 +1128,11 @@ function viewProgramma(sel) {
     ${next ? `<a class="btn" href="#programma/${next.data}/k" aria-label="Giorno successivo">${icon('right')}</a>` : '<span class="btn" style="visibility:hidden"></span>'}
   </div>
   ${usaAttivita ? `
+    ${g.guida_id ? dayGuideCard(g, g.data) : ''}
     <div class="acards">${att.map(x => activityCard(x, x === attuale, hl.per[x.attivita_id] || null)).join('')}</div>
     ${hotelRighe.length ? `<div class="card tight" id="prog-hotel">${hotelRighe.join('')}</div>` : ''}
     <div class="prog-rie">
       ${docs.length ? pFold('prog:doc', 'copy', 'Documenti del giorno', `<div class="card tight" id="prog-docs">${docs.map(docRow).join('')}</div>`, docs.length) : ''}
-      ${g.spostamenti ? pFold('prog:spo', 'route', 'Riepilogo degli spostamenti', `<p class="pre">${nl(g.spostamenti)}</p>`) : ''}
-      ${g.note ? pFold('prog:note', 'note', 'Note della giornata', `<p class="pre">${nl(g.note)}</p>`) : ''}
-      ${g.programma ? pFold('prog-testo', 'book', 'Testo originale della giornata', `<p class="pre small">${nl(g.programma)}</p>`, '', 'prog-testo') : ''}
     </div>` : `
   ${g.programma ? `<div class="card accent-blue"><h3>Programma</h3><p class="pre">${nl(g.programma)}</p></div>`
       : (docs.length || g.spostamenti || g.note || destinazione ? '' : `<div class="card"><h3>Giornata libera</h3><p class="muted small">Nessuna attività in programma.</p></div>`)}
@@ -1037,10 +1148,18 @@ function pFold(key, ico, titolo, html, conta = '', cls = '') {
   return `<details class="fold gfold pfold ${cls}" data-group="${esc(key)}"${S.gruppiAperti?.[key] ? ' open' : ''}><summary><span class="gfold-i">${icon(ico)}</span><span class="grow"><b>${esc(titolo)}</b></span>${conta !== '' ? `<span class="cnt">${conta}</span>` : ''}${icon('right')}</summary><div class="gfold-b">${html}</div></details>`;
 }
 
+// Sottotitolo di un documento: come si apre e che cosa è (titolo valido o copia).
+function docSub(d) {
+  if (!d) return '';
+  const x = M.documentAccess(S.arch, d);
+  return esc([d.tipo, x.offline ? (pagineImportate(d) ? `apri senza rete${d.pagine.length > 1 ? ` · ${d.pagine.length} pagine` : ''}` : 'pagine non ancora importate su questo telefono') : x.online ? (x.online.richiede_rete ? 'apri online · serve la rete' : 'apri') : 'copia offline non presente',
+    d.validita === 'copia' ? 'copia di consultazione' : d.validita === 'titolo' ? 'titolo valido' : '', x.offline || x.online ? '' : d.stato_file_locale].filter(Boolean).join(' · '));
+}
 function docRow(d) {
-  const l = docLink(d), u = l && M.safeUrl(l.url);
-  const inner = `<span class="badge-ico bg-blue">${icon(u ? 'ticket' : 'file')}</span>
-    <span class="grow"><b>${esc(d.titolo || d.documento_id)}</b><br><span class="sub">${esc([d.tipo, u ? (l.richiede_rete ? 'apri · serve la rete' : 'apri') : 'non apribile da qui', d.stato_file_locale].filter(Boolean).join(' · '))}</span></span>`;
+  const x = M.documentAccess(S.arch, d), u = x.online && M.safeUrl(x.online.url);
+  const inner = `<span class="badge-ico bg-blue">${icon(x.offline || u ? 'ticket' : 'file')}</span>
+    <span class="grow"><b>${esc(d.titolo || d.documento_id)}</b><br><span class="sub">${docSub(d)}</span></span>`;
+  if (x.offline) return `<button class="row${pagineImportate(d) ? '' : ' ghost'}" data-act="doc-open" data-id="${esc(d.documento_id)}">${inner}<span class="chev">${icon('right')}</span></button>`;
   return u ? `<a class="row" href="${esc(u)}"${u.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${inner}<span class="chev">${icon('right')}</span></a>` : `<div class="row">${inner}</div>`;
 }
 
@@ -1081,8 +1200,39 @@ function viewHotel(id) {
     ${notti !== null ? `<dt>Notti</dt><dd>${notti}</dd>` : ''}
     <dt>Telefono</dt><dd>${h.telefono ? `<a href="tel:${esc(h.telefono.replace(/[^\d+]/g, ''))}">${esc(h.telefono)}</a>` : '—'}</dd>
   </dl></div>
+  ${hotelDocsHTML(h)}
   ${M.linksFor(S.arch, 'hotel', h.hotel_id).length ? `<div class="tools-row" style="margin-bottom:12px">${M.linksFor(S.arch, 'hotel', h.hotel_id).map(l => linkButton(l)).join('')}</div>` : ''}
-  ${h.dettagli_prenotazione ? `<h2>Prenotazione</h2><div class="card"><p class="pre small">${nl(h.dettagli_prenotazione)}</p></div>` : ''}`;
+  ${hotelBookingHTML(h)}`;
+}
+// 0.12.0: documenti dell'hotel (voucher IT e CN) apribili direttamente, prima offline.
+function hotelDocsHTML(h) {
+  const docs = (h.documenti || []).map(id => M.documentOf(S.arch, id)).filter(Boolean);
+  return docs.length ? `<div class="card tight" id="hotel-docs">${docs.map(docRow).join('')}</div>` : '';
+}
+// 0.12.0: blocco prenotazione leggibile (colonne 1.6); la prosa di dettagli_prenotazione resta solo quando non c'è nulla di strutturato.
+function hotelBookingHTML(h) {
+  if (!M.hotelBookingStructured(h)) return h.dettagli_prenotazione ? `<h2>Prenotazione</h2><div class="card"><p class="pre small">${nl(h.dettagli_prenotazione)}</p></div>` : '';
+  const righe = t => String(t || '').split('\n').map(r => r.trim()).filter(Boolean);
+  const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const copia = v => v ? `<span class="hcopy"><span${/\s/.test(v) && v.length > 24 ? ' class="long"' : ''}>${esc(v)}</span><button class="mini" data-act="copy" data-text="${esc(v)}" aria-label="Copia ${esc(v)}">${icon('copy')}</button></span>` : '';
+  const fr = M.phrasesFor(S.arch, h.frasi), L = lingue();
+  const key = 'hotel:canc:' + h.hotel_id;
+  return `<h2>Prenotazione</h2>
+  <div class="card" id="hotel-booking"><dl class="kv">
+    ${kv('Check-in', h.check_in_ora ? `dalle ${esc(h.check_in_ora)}` : '')}
+    ${kv('Check-out', h.check_out_ora ? `entro le ${esc(h.check_out_ora)}` : '')}
+    ${kv('Camera', esc(h.camera))}
+    ${kv('Colazione', esc(h.colazione))}
+    ${kv('Extra', esc(h.extra))}
+    ${kv('Pagamento', esc(h.pagamento))}
+    ${kv('N. prenotazione', copia(h.prenotazione_numero))}
+    ${kv('N. conferma', copia(h.conferma_numero))}
+  </dl>
+  ${h.servizi_inclusi ? `<h3 class="hb-t">Servizi inclusi</h3><ul class="glist">${righe(h.servizi_inclusi).map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+  ${h.richieste ? `<h3 class="hb-t">Richieste</h3><ul class="glist">${righe(h.richieste).map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+  ${fr.length ? `<div class="tools-row" style="margin-top:8px"><button class="mini" data-act="frasi-hotel" data-id="${esc(h.hotel_id)}">${icon('speech')}<span>Frasi per la reception</span>${fr.length > 1 ? `<span class="n">${fr.length}</span>` : ''}</button></div>` : ''}
+  ${h.cancellazione ? `<details class="more" data-group="${esc(key)}"${S.gruppiAperti?.[key] ? ' open' : ''}><summary>Cancellazione e penali</summary><p class="pre small" style="margin:6px 0 0">${nl(h.cancellazione)}</p></details>` : ''}
+  </div>`;
 }
 
 function openTaxi(id) {
@@ -2185,6 +2335,9 @@ async function onClick(e) {
     case 'act-sheet': return openActivitySheet(el.dataset.id, el.dataset.k);
     case 'close-sheet': if (e.target === el || el.tagName === 'BUTTON') closeSheet(); return;
     case 'media-zoom': return openMediaZoom(el.dataset.id);
+    case 'doc-open': return openDocViewer(el.dataset.id);
+    case 'frasi-att': { const a = (S.arch.attivita || []).find(x => x.attivita_id === el.dataset.id); if (!a) return; return openPhrasesSheet(M.activityActions(S.arch, a).frasi, 'Frasi utili'); }
+    case 'frasi-hotel': { const h = M.hotelById(S.arch, el.dataset.id); if (!h) return; return openPhrasesSheet(M.phrasesFor(S.arch, h.frasi), 'Frasi per la reception'); }
     case 'dish-zoom': return openDishZoom(el.dataset.id);
     case 'zoom-toggle': el.classList.toggle('big'); return;
     case 'media-import': return onImportMedia();

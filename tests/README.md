@@ -19,7 +19,9 @@
 15. `aggiornamento.cjs`: dalla 0.9.1 pubblicata alla versione corrente con spese, spunte e identità presenti; aggiornamento interrotto; vecchia finestra aperta; ritorno alla 0.9.1 (34).
 16. `gastronomia.cjs`: 0.11.0, schede gastronomiche: struttura fissa, ordine e alternative separati, catalogo in tendina, piatti con e senza fotografia, dettaglio e ingrandimento, voucher senza rete, guide normali e Programma identici fra archivio 1.4 e 1.5, rifiuto del 1.5 da parte della 0.10.2, generatore con 1024 px come limite massimo per i piatti, senza ingrandimenti né ricompressioni di immagini già pronte, mappe e voucher alti e stretti non rimpiccioliti (61). L'archivio di prova è la demo più `gastro-dati.cjs`; la demo dell'app resta 1.4.
 
-Totale alla 0.10.0: 784 controlli. Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
+17. `revisione02.cjs`: 0.12.0, revisione usabilità 02 (schema 1.6): validazione dei campi nuovi e dei riferimenti, lettura dei campi 1.6 anche in un archivio 1.5 con avviso, rifiuto del 1.6 da parte della 0.11.0, card come tendine con riga del servizio, azioni, frasi e checklist dalla card, visore dei documenti con pagine e distinzione titolo/copia, collegamenti con etichetta, guida aperta sulla sezione collegata, sezioni accesso/procedura/impostazioni/elenco con i marcatori, guida del giorno (Menu delle coccole), blocco prenotazione dell'hotel con copia, scheda gastronomica compatta, tema scuro e testo grande, sicurezza dei marcatori, orario principale etichettato, voucher "da importare", interruttori illustrativi, nessun doppio accesso alla guida del giorno (80). L'archivio di prova è la demo più `gastro-dati.cjs` e `dati16.cjs`; la demo dell'app resta 1.4.
+
+Totale alla 0.12.0: 932 controlli. Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
 
 I file di prova (archivi malevoli, backup) vengono generati in una cartella temporanea a partire dalla demo: non stanno nel repository.
 Playwright serve solo per i test e non fa parte dell'app.

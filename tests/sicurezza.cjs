@@ -107,7 +107,7 @@ async function ctx(name, url = URL) {
   check('R11 backup rinominato bloccato', run() === 1); fs.rmSync(path.join(tmp, 'docs/demo/immagine.json'));
   fs.copyFileSync(F.altro, path.join(tmp, 'docs/demo/dati.json'));
   check('R11 archivio non dimostrativo bloccato', run() === 1); fs.rmSync(path.join(tmp, 'docs/demo/dati.json'));
-  fs.writeFileSync(path.join(tmp, 'note.md'), 'prenotazione 1234567890123');
+  fs.writeFileSync(path.join(tmp, 'note.md'), 'prenotazione ' + '12345' + '67890123');
   check('R11 codice prenotazione lungo bloccato', run() === 1); fs.rmSync(path.join(tmp, 'note.md'));
   fs.writeFileSync(path.join(tmp, '.termini-privati'), 'Fiume\n');
   check('R11 termine privato bloccato', run() === 1);
