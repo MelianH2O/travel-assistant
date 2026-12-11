@@ -1551,12 +1551,16 @@ export function serviceWindow(a) {
 // Orario principale della card: con un servizio distinto resta solo l'inizio (ritrovo, check-in), altrimenti la finestra intera.
 export function cardTimeLabel(a) { return serviceWindow(a).distinto ? a.ora_inizio : timeLabel(a); }
 // 0.13.0, Tassista: solo la destinazione finale. Nome e indirizzo in lingua locale; come traduzione discreta il luogo d'arrivo
-// (ultimo tratto se il testo descrive un percorso "A → B"), poi la località, poi il titolo. Mai la partenza né il percorso.
+// (ultimo tratto se il testo descrive un percorso "A → B"), poi la località, poi il titolo. Mai il percorso intero.
+// Eccezione: un mezzo di linea (volo, treno, traghetto, bus) con il percorso nel nome locale ("珠海站 → 广州南站"). Il taxi porta
+// alla stazione di PARTENZA e l'indirizzo del foglio è il suo: vale il primo tratto e la traduzione è il luogo di partenza,
+// così nome, indirizzo e traduzione indicano lo stesso posto.
 export function taxiDestination(a) {
-  const ultimoTratto = t => String(t || '').split(/\s*(?:→|->|—>)\s*/).filter(Boolean).pop() || '';
-  const latino = ultimoTratto(a.luogo_arrivo) || ultimoTratto(a.localita) || ultimoTratto(a.titolo);
-  // Anche il nome locale può descrivere un percorso ("广州东站 → 深圳站"): al tassista va solo l'arrivo.
-  return { nome: ultimoTratto(a.nome_locale), indirizzo: ultimoTratto(a.indirizzo_locale), latino, stato: a.stato_indirizzo || '', verificato: addressVerified(a) };
+  const tratti = t => String(t || '').split(/\s*(?:→|->|—>)\s*/).filter(Boolean);
+  const partenza = ['volo', 'treno', 'traghetto', 'bus'].includes(a.tipo || '') && tratti(a.nome_locale).length > 1;
+  const tratto = t => { const v = tratti(t); return (partenza ? v[0] : v[v.length - 1]) || ''; };
+  const latino = tratto(partenza ? a.luogo_partenza : a.luogo_arrivo) || tratto(a.localita) || tratto(a.titolo);
+  return { nome: tratto(a.nome_locale), indirizzo: tratto(a.indirizzo_locale), latino, stato: a.stato_indirizzo || '', verificato: addressVerified(a) };
 }
 // 1.6: quando c'è l'orario di partenza del servizio e l'orario principale della card è diverso, l'etichetta dice che cosa è
 // quell'orario. Prima il titolo dell'attività (check-in, imbarco, ritrovo, stazione, aeroporto, porto), poi il tipo.
