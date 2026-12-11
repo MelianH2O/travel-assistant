@@ -47,7 +47,7 @@ const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img', es => es.map(e => e.
   check('Modello: servizio, frasi, compiti e guida aggiuntiva dell\'attività', a1.servizio === 'XY123' && a1.ora_servizio === '13:40' && a1.ora_servizio_stato === 'da verificare' && a1.frasi.join() === 'F04,F10' && a1.compiti.join() === 'T4,T3' && a1.guide_extra.join() === 'G05');
   check('Modello: la guida aggiuntiva inesistente viene tolta, le altre restano', v.archivio.attivita.find(a => a.attivita_id === 'A13').guide_extra.join() === 'G05');
   const x1 = M.activityActions(v.archivio, a1);
-  check('Modello: azioni della card: documento offline, 2 frasi, 2 compiti, guida eSIM', x1.biglietti.length === 1 && x1.biglietti[0].documento === 'DOC1' && x1.biglietti[0].validita === 'copia' && x1.documenti.length === 0 && x1.frasi.length === 2 && x1.compiti.length === 2 && x1.guideExtra.length === 1 && x1.guideExtra[0].guida_id === 'G05');
+  check('Modello: azioni della card: la copia di consultazione sta fra i Documenti (0.13.0), 2 frasi, 2 compiti, guida eSIM', x1.documenti.length === 1 && x1.documenti[0].documento === 'DOC1' && x1.documenti[0].validita === 'copia' && x1.biglietti.length === 0 && x1.frasi.length === 2 && x1.compiti.length === 2 && x1.guideExtra.length === 1 && x1.guideExtra[0].guida_id === 'G05');
   const acc = M.documentAccess(v.archivio, v.archivio.documenti.find(d => d.documento_id === 'DOC2'));
   check('Modello: documento con solo collegamento Drive = online, non offline', !acc.offline && acc.online && acc.online.url.startsWith('https://'));
   const v15 = M.validateArchive(conGastronomia(demo()));
@@ -92,11 +92,11 @@ const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img', es => es.map(e => e.
   const k = '.acard[data-att="A01"]';
   check('Card chiusa: tendina chiusa, azioni e avvertenza visibili', await p.locator(k + ' .acard-fold[open]').count() === 0 && await p.locator(k + ' .acard-acts .mini').first().isVisible() && await p.locator(k + ' .acard-warn').isVisible() && (await testo(p, k + ' .acard-warn')).includes('Imbarco chiuso'));
   const serv = await testo(p, k + ' .acard-serv');
-  check('Card chiusa: riga del servizio con codice, tratta, orario di partenza e "da verificare"', serv.includes('XY123') && serv.includes('Città A') && serv.includes('Città B') && serv.includes('partenza prevista 13:40') && serv.includes('da verificare'), serv);
+  check('Card chiusa: riga del servizio con codice, tratta, orario di partenza e "da verificare"', serv.includes('XY123') && serv.includes('Città A') && serv.includes('Città B') && serv.includes('Partenza 13:40') && serv.includes('da verificare'), serv);
   check('Card chiusa: l\'orario principale è etichettato come check-in, distinto dalla partenza prevista', (await testo(p, k + ' .acard-time')).includes('10:30') && (await testo(p, k + ' .acard-time .acard-time-l')) === 'Check-in');
   check('Card chiusa: la prima riga della descrizione resta visibile, il grassetto è reso', (await testo(p, k + ' .acard-d')).includes('Arrivo finale') && await p.locator(k + ' .acard-d b').count() === 1 && (await testo(p, k + ' .acard-d b')).includes('Da chiedere'));
   const azioni = await p.$$eval(k + ' .acard-acts .mini', es => es.map(e => e.textContent.replace(/\s+/g, '').trim()));
-  check('Card chiusa: Biglietti (senza "da importare"), Frasi (2), Checklist (2 da fare), Spesa', azioni.join('|') === 'Biglietti|Frasi2|Checklist2|Spesa' && await p.locator(k + ' .acard-acts .mini.doc.ghost').count() === 0, azioni.join('|'));
+  check('Card chiusa: Documenti (la copia, senza "da importare"), Frasi (2), Checklist (2 da fare), Spesa', azioni.join('|') === 'Documenti|Frasi2|Checklist2|Spesa' && await p.locator(k + ' .acard-acts .mini.doc.ghost').count() === 0, azioni.join('|'));
   check('Card chiusa: collegamento alla guida aggiuntiva con la sua etichetta', await p.locator(k + ' a.acard-guide[href="#guida/G05/A01"]').count() === 1 && (await testo(p, k + ' a.acard-guide')).includes('Guida eSIM'));
   check('Card chiusa: blocco pratico nascosto', !(await p.locator(k + ' .acard-info').isVisible()));
   check('Giorno con attività: niente Spostamenti, Note e Testo originale, resta la tendina dei documenti', await p.locator('details[data-group="prog:spo"], details[data-group="prog:note"], details.prog-testo').count() === 0 && await p.locator('details[data-group="prog:doc"]:not([open])').count() === 1);
@@ -149,7 +149,7 @@ const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img', es => es.map(e => e.
 
   // ---------- guida aperta dalla card su una sezione ----------
   await vai(p, '#programma/2026-11-28', '.acards');
-  await p.click('.acard[data-att="A04"] a.acard-guide'); await p.waitForSelector('.ghead'); await p.waitForTimeout(300);
+  await p.click('.acard[data-att="A04"] a.acard-primary'); await p.waitForSelector('.ghead'); await p.waitForTimeout(300);
   check('Guida dalla card: si apre sulla sezione collegata, già aperta', (await p.evaluate(() => location.hash)) === '#guida/G01/A04/GS90' && await p.locator('.gfold[data-sez="GS90"][open]').count() === 1 && await p.locator('.gfold[open]').count() === 1);
   check('Guida dalla card: niente azioni, indirizzo e Fonti ripetuti', await p.locator('.gacts, .gaddr-box, .gfonti').count() === 0);
   check('Guida: "Come si entra" sempre visibile in testa, con il grassetto e l\'elenco', await p.locator('.gaccess').isVisible() && (await testo(p, '.gaccess')).includes('Come si entra') && await p.locator('.gaccess b').count() >= 1 && await p.locator('.gaccess .glist li').count() === 2 && await p.evaluate(() => document.querySelector('.gaccess').getBoundingClientRect().top < document.querySelector('.gintro').getBoundingClientRect().top));

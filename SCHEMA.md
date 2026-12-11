@@ -11,7 +11,7 @@ I nomi delle colonne delle schede tecniche `APP_*` coincidono con i campi del JS
 | 1.3 | implementata nella 0.9.0 | bagagli in due viste, natura delle scadenze |
 | 1.4 | implementata nella 0.10.0 | guide del giorno, immagini |
 | 1.5 | implementata nella 0.11.0 | schede gastronomiche: piatti, voucher, budget |
-| 1.6 | implementata nella 0.12.0 | documenti offline a pagine, link interni (frasi, compiti, sezioni), intestazione dei trasporti, blocco prenotazione hotel, guida del giorno, sezioni e marcatori di testo |
+| 1.6 | implementata nella 0.12.0; precisazioni nella 0.13.0 (proposta) | documenti offline a pagine, link interni (frasi, compiti, sezioni), intestazione dei trasporti, blocco prenotazione hotel, guida del giorno, sezioni e marcatori di testo; 0.13.0: immagine nel testo `[M123]`, sezione `avvertenze` |
 
 ## Regole comuni
 
@@ -437,6 +437,16 @@ Nei testi `descrizione`, `info_pratiche`, `indicazioni`, `avvertenze` valgono i 
 ### Marcatori di testo
 
 `## Titolo` sottotitolo · `- voce` elenco · `1) Passo` passo numerato (solo `procedura`) · `**parola**` grassetto · `> testo | traduzione` campo da copiare con traduzione sotto · `Etichetta = ON/OFF` interruttore e `Etichetta = valore` riga di valore (solo `impostazioni`) · `nome | cinese | codice | posizione | descrizione` riga di elenco, `*` iniziale = prioritaria (solo `elenco`). Il testo resta testo: nessun HTML viene interpretato.
+
+### Precisazioni della 0.13.0 (proposta, stesso schema 1.6)
+
+Nessuna colonna nuova. Due aggiunte minime al testo delle sezioni di guida, motivate dal documento madre dell'11/12/2026 ("immagini collocate vicino ai passaggi", avvertenza visibile in guida):
+
+- `[M123]` su una riga da sola, solo in `guide_sezioni.testo`: colloca lì l'immagine `M123` (dentro un passo `1)` resta sotto quel passo, sopra il suo testo). L'immagine deve esistere in `media`; altrimenti la riga viene tolta con un avviso. Le immagini citate così contano fra le risorse richieste del pacchetto, come quelle della colonna `media`, che continua a mettere le sue in coda alla sezione.
+- Tipo di sezione `avvertenze` (accettato anche `avvertenza`): riquadro giallo sempre visibile sotto l'introduzione della guida, una o due frasi operative. Già usato nel foglio reale (4 sezioni), finora mostrato come sezione generica con avviso.
+- Dentro una `procedura`, le righe di testo semplice subito dopo un passo appartengono a quel passo (prima restavano fuori).
+- `documenti.validita` decide la priorità: `titolo` va sempre fra i Biglietti (e per primo), `copia` sempre fra i Documenti, anche se il titolo del documento contiene "biglietto" o "voucher".
+- `ora_servizio_stato = da verificare` con `ora_servizio` vuota produce comunque la riga "Orario … · da verificare" (es. orario del buffet non ancora noto). L'etichetta dell'orario del servizio dipende dal tipo: Partenza (volo, treno, traghetto, trasferimento), Inizio (escursione, evento), Ingresso/Apertura (attrazione), Orario del buffet/del locale (ristorante), Check-in dalle/Check-out entro (hotel). Con `ora_fine`, la finestra `ora_servizio–ora_fine` e la durata sono del servizio; l'orario della card resta `ora_inizio` (ritrovo, convocazione, check-in).
 
 ### Errori e avvisi
 

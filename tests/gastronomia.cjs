@@ -132,7 +132,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   check('Indirizzo: latino, cinese e copia', await p.locator('.gastro .gaddr-box [data-act="copy-addr"]').count() === 1 && (await testo(p, '.gaddr-box')).includes('广州市示例区点心路8号'));
 
   const ordSez = await p.evaluate(() => [...document.querySelectorAll('.gastro [data-sez]')].map(e => e.dataset.sez));
-  check('Struttura: ordine, aggiunte, come funziona, alternative, catalogo', ordSez.join() === 'ordine,aggiunte,come,alternative,catalogo', ordSez.join());
+  check('Struttura: ordine, aggiunte, come funziona, alternative, catalogo', ordSez.join() === 'ordine,aggiunte,come,alternative,catalogo,dove', ordSez.join());
   const ids = sel => p.$$eval(sel + ' .dish', els => els.map(e => e.dataset.id).join());
   check('Il nostro ordine: solo i piatti dell\'ordine, nella sequenza scritta', await ids('[data-sez="ordine"]') === 'D01,D02,D03,D04,D05');
   check('Alternative: separate dall\'ordine e subito visibili', await ids('[data-sez="alternative"]') === 'D06' && await p.locator('[data-sez="alternative"] .dish').first().isVisible());

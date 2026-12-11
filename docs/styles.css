@@ -823,3 +823,67 @@ h3.cap { font-size: .824rem; font-weight: 500; letter-spacing: .04em; text-trans
 .gswitch .sw { pointer-events: none; }
 .mini.ghost, .row.ghost { opacity: .6; }
 .mini .warn-t { font-style: normal; font-weight: 600; color: var(--amber); }
+
+/* 0.13.0 — revisione dell'usabilità dopo il collaudo: la card apre il contenuto pertinente, meno testo, orari distinti */
+.acard-open { display: block; color: inherit; text-decoration: none; margin: -2px -4px; padding: 2px 4px; border-radius: 14px; }
+.acard-open:active { opacity: .8; }
+.acard-primary { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 10px; padding: 0 16px; border-radius: 16px; background: var(--org-fill); color: var(--on-fill); font-weight: 700; font-size: 1.059rem; text-decoration: none; }
+.acard-primary .ico { width: 22px; height: 22px; flex: none; }
+.acard-primary span { flex: 1; }
+.acard-primary .ico:last-child { width: 18px; height: 18px; opacity: .8; }
+.acard-more { margin-top: 8px; }
+.acard-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-weight: 600; font-size: .882rem; }
+.acard-more > summary::-webkit-details-marker { display: none; }
+.acard-more > summary .ico { width: 17px; height: 17px; flex: none; }
+.acard-more > summary span { flex: 1; }
+.acard-more > summary .ico:last-child { transition: transform .15s; }
+.acard-more[open] > summary .ico:last-child { transform: rotate(90deg); }
+.acard-more > .acard-info { margin-top: 2px; }
+.acard-luogo { margin: 0 0 4px; font-size: .941rem; color: var(--muted); }
+.acard-ind { display: flex; gap: 7px; align-items: flex-start; margin: 2px 0 6px; font-size: .941rem; line-height: 1.4; color: var(--text); }
+.acard-ind > .ico { width: 17px; height: 17px; flex: none; margin-top: 2px; color: var(--org); }
+.acard-ind .ablk, .acard-ind .pre { display: block; }
+.acard-serv-l { font-size: .706rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.acard.flat .acard-top { align-items: center; }
+.acard .acard-guide + .acard-guide { margin-top: 0; }
+.acard-primary + .acard-guide { border-top: 0; margin-top: 6px; }
+/* tassista: solo la destinazione, grande; traduzione discreta sotto */
+.overlay.taxi .taxi-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.overlay.taxi .taxi-name { margin: 10px 0 10px; }
+.overlay.taxi .taxi-latin { font-size: 1.059rem; margin-top: 18px; }
+.overlay.taxi .tools { margin-top: 18px; }
+/* guida: intestazione del servizio, sezioni aperte, passi con immagini, fonte sull'immagine */
+.gserv { margin: 0 0 14px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.gserv-row { display: flex; align-items: flex-start; gap: 10px; }
+.gserv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gserv-t.right { text-align: right; align-items: flex-end; }
+.gserv-t b { font-size: 1.882rem; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.gserv-t span { font-size: 1rem; font-weight: 600; line-height: 1.25; margin-top: 2px; }
+.gserv-mid { flex: none; display: flex; flex-direction: column; align-items: center; padding-top: 10px; color: var(--muted); }
+.gserv-arrow { font-size: 1.176rem; line-height: 1; }
+.gserv-mid small { font-size: .824rem; font-variant-numeric: tabular-nums; }
+.gserv-s { margin: 8px 0 0; font-size: .941rem; color: var(--muted); }
+.gserv-s b { color: var(--text); }
+.gopen { margin: 0 2px 14px; }
+.gopen .gsec-t { margin: 0 0 6px; font-size: 1.294rem; line-height: 1.2; }
+.gwarn-sez { margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--amber); background: var(--amber-soft); color: var(--text); font-weight: 400; font-size: 1rem; line-height: 1.45; }
+.gwarn-sez > .ico { color: var(--amber); width: 20px; height: 20px; }
+.gwarn-sez .gaccess-t { color: var(--text); font-weight: 700; }
+.gwarn-sez .gtext p { margin: 0 0 6px; }
+.gstep { display: block; background: none; border: 0; padding: 0; margin: 0 0 16px; }
+.gstep-t { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 1.118rem; font-weight: 700; line-height: 1.3; }
+.gstep-t .n { font-size: 1rem; width: 28px; height: 28px; align-self: flex-start; }
+.gstep-t + .gstep-v, .gstep-t + p { margin-top: 0; }
+.gstep .gstep-v { padding-left: 0; border-left: 0; margin: 0 0 6px; }
+.gstep .gstep-img { margin: 0 0 8px; }
+.gstep .gstep-img .gfig > button { aspect-ratio: 16 / 10; }
+.gfig > button { position: relative; }
+.gfig-src, .gfig-ill { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(20, 30, 28, .72); color: #fff; font-size: .765rem; font-weight: 600; letter-spacing: .01em; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfig-ill { left: auto; right: 10px; background: rgba(140, 95, 0, .85); }
+.gfig-src + .gfig-ill, .gfig-ill ~ .gfig-src { max-width: 46%; }
+.gfold[data-tipo="procedura"] .gfold-b { padding-top: 6px; }
+.acard-serv .muted { white-space: nowrap; }
+.acard.v-cmp .acard-acts .mini { position: relative; padding-right: 8px; }
+.acard.v-cmp .acard-acts .mini > span:not(.net):not(.n) { overflow-wrap: normal; white-space: nowrap; }
+.acard.v-cmp .acard-acts .mini .net { position: absolute; top: 3px; right: 6px; margin: 0; }
+.gopen .gsec-t { text-transform: none; letter-spacing: -.01em; color: var(--text); font-weight: 700; }
