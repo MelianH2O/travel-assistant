@@ -423,7 +423,7 @@ Un collegamento con `riferimento_tipo = documento` e `tipo = documento` è l'ori
 | `compiti` | `compito_id` separati da virgola → pulsante "Checklist" (`#checklist/ID`), con la spunta anche a viaggio iniziato; il numero sul pulsante conta i compiti ancora da fare |
 | `sezione_id` | sezione della guida dell'attività (o di una in `guide_extra`): il collegamento alla guida apre quella sezione, già aperta |
 | `guide_extra` | `guida_id` aggiuntivi, ognuno con il proprio collegamento sulla card |
-| `servizio`, `luogo_partenza`, `luogo_arrivo`, `ora_servizio`, `ora_servizio_stato` | riga del servizio sotto il titolo (codice · tratta · "parte HH:MM"), distinta dall'orario del compito; `ora_servizio_stato` = `verificata` / `da verificare` (badge) |
+| `servizio`, `luogo_partenza`, `luogo_arrivo`, `ora_servizio`, `ora_servizio_stato` | riga del servizio sotto il titolo (codice · tratta · "partenza prevista HH:MM"); quando l'orario principale della card è diverso, accanto compare un'etichetta che dice che cos'è (Check-in, Imbarco, Ritrovo, In stazione, In aeroporto, Convocazione…, dedotta dal titolo e poi dal tipo); `ora_servizio_stato` = `verificata` / `da verificare` (badge) |
 
 Nei testi `descrizione`, `info_pratiche`, `indicazioni`, `avvertenze` valgono i marcatori `## `, `- ` e `**` (sotto). La prima riga di `descrizione` resta visibile a card chiusa.
 

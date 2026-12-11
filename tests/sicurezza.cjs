@@ -110,7 +110,17 @@ async function ctx(name, url = URL) {
   fs.writeFileSync(path.join(tmp, 'note.md'), 'prenotazione ' + '12345' + '67890123');
   check('R11 codice prenotazione lungo bloccato', run() === 1); fs.rmSync(path.join(tmp, 'note.md'));
   fs.writeFileSync(path.join(tmp, '.termini-privati'), 'Fiume\n');
-  check('R11 termine privato bloccato', run() === 1);
+  check('R11 termine privato bloccato', run() === 1); fs.rmSync(path.join(tmp, '.termini-privati'));
+  // 0.12.0: anche le immagini dimostrative vengono esaminate. Una "foto" con EXIF, anche se infilata nel pacchetto demo, è bloccata.
+  const pd = path.join(tmp, 'docs/demo/immagini-demo.json'); const pacchetto = JSON.parse(fs.readFileSync(pd, 'utf8'));
+  const base = Buffer.from(pacchetto.dati[pacchetto.immagini[0].sha256], 'base64');
+  const exif = Buffer.concat([Buffer.from([0xFF, 0xE1, 0x00, 0x08]), Buffer.from('Exif\0\0')]);
+  const conExif = Buffer.concat([base.subarray(0, 2), exif, base.subarray(2)]);
+  const h = require('crypto').createHash('sha256').update(conExif).digest('hex');
+  const { larghezza, altezza } = pacchetto.immagini[0];
+  pacchetto.immagini.push({ media_id: 'M98', sha256: h, mime: 'image/jpeg', larghezza, altezza, byte: conExif.length }); pacchetto.dati[h] = conExif.toString('base64');
+  fs.writeFileSync(pd, JSON.stringify(pacchetto));
+  check('R11 immagine demo con metadati EXIF bloccata', run() === 1);
   console.log(out.join('\n'));
   process.exit(out.some(r => r.startsWith('FAIL')) ? 1 : 0);
 })().catch(e => { console.log(out.join('\n')); console.error(e); process.exit(1); });

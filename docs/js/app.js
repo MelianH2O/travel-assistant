@@ -693,7 +693,7 @@ function testoAttivita(t) {
 // Riga del servizio (volo, treno, traghetto, tour): identificativo, tratta e orario di partenza, distinti dall'orario del compito.
 function servizioRiga(a) {
   const sv = M.serviceLine(a); if (!sv) return '';
-  return `<p class="acard-serv">${icon(ICONA_TIPO[a.tipo] || 'route')}<span>${sv.servizio ? `<b>${esc(sv.servizio)}</b>` : ''}${sv.servizio && sv.tratta ? ' · ' : ''}${esc(sv.tratta)}${sv.ora ? `${sv.servizio || sv.tratta ? ' · ' : ''}partenza effettiva <b>${esc(sv.ora)}</b>` : ''}${sv.daVerificare ? ' <span class="pill warn">da verificare</span>' : ''}</span></p>`;
+  return `<p class="acard-serv">${icon(ICONA_TIPO[a.tipo] || 'route')}<span>${sv.servizio ? `<b>${esc(sv.servizio)}</b>` : ''}${sv.servizio && sv.tratta ? ' · ' : ''}${esc(sv.tratta)}${sv.ora ? `${sv.servizio || sv.tratta ? ' · ' : ''}partenza prevista <b>${esc(sv.ora)}</b>` : ''}${sv.daVerificare ? ' <span class="pill warn">da verificare</span>' : ''}</span></p>`;
 }
 // Accesso alle guide di una card: la principale (con la sezione di destinazione, se indicata) e le aggiuntive, ognuna con la propria etichetta.
 function guideLinks(a, x) {

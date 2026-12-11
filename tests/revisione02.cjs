@@ -60,6 +60,8 @@ const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img', es => es.map(e => e.
   check('Modello: impostazioni con titoli, interruttori ON/OFF e valori', imp.filter(b => b.tipo === 'titolo').length === 3 && imp.filter(b => b.tipo === 'interruttore').length === 5 && imp.filter(b => b.tipo === 'valore').length === 1 && imp.find(b => b.tipo === 'interruttore').acceso === false);
   const el = M.markupBlocks(D.ELENCO, 'elenco', { base: 'tutto' });
   check('Modello: elenco a 5 colonne con riga prioritaria e colonne vuote', el.length === 3 && el[0].priorita && el[0].codice === '1A005' && !el[1].priorita && el[1].cinese === '' && el[1].descrizione === 'Collezionabili (demo)');
+  const lab = (tipo, titolo, oi = '10:00', os = '12:00') => M.mainTimeLabel({ tipo, titolo, ora_inizio: oi, ora_servizio: os });
+  check('Modello: etichetta dell\'orario principale dal titolo, poi dal tipo', lab('altro', 'Check-in Air China e consegna bagagli') === 'Check-in' && lab('altro', 'Aeroporto: bagagli, controlli e imbarco') === 'Imbarco' && lab('altro', 'Accesso e attesa in stazione') === 'In stazione' && lab('escursione', 'Tour tecnologico') === 'Ritrovo' && lab('trasferimento', 'DiDi per l\'aeroporto T2') === 'Trasferimento' && lab('treno', 'Treno Zhuhai → Guangzhou South') === 'Convocazione' && lab('volo', 'Volo di andata') === 'Check-in' && lab('volo', 'Volo', '12:00', '12:00') === '' && lab('volo', 'Volo', '', '12:00') === '');
   check('Modello: testi senza marcatori non cambiano', !M.hasMarkup('Testo semplice.\nSeconda riga.') && M.markupBlocks('a\nb').every(b => b.tipo === 'testo'));
   // ---------- la versione pubblicata rifiuta un archivio 1.6 ----------
   try {
@@ -90,8 +92,8 @@ const immaginiCaricate = (p, sel) => p.$$eval(sel + ' img', es => es.map(e => e.
   const k = '.acard[data-att="A01"]';
   check('Card chiusa: tendina chiusa, azioni e avvertenza visibili', await p.locator(k + ' .acard-fold[open]').count() === 0 && await p.locator(k + ' .acard-acts .mini').first().isVisible() && await p.locator(k + ' .acard-warn').isVisible() && (await testo(p, k + ' .acard-warn')).includes('Imbarco chiuso'));
   const serv = await testo(p, k + ' .acard-serv');
-  check('Card chiusa: riga del servizio con codice, tratta, orario di partenza e "da verificare"', serv.includes('XY123') && serv.includes('Città A') && serv.includes('Città B') && serv.includes('partenza effettiva 13:40') && serv.includes('da verificare'), serv);
-  check('Card chiusa: l\'orario principale è etichettato come check-in, distinto dalla partenza effettiva', (await testo(p, k + ' .acard-time')).includes('10:30') && (await testo(p, k + ' .acard-time .acard-time-l')) === 'Check-in');
+  check('Card chiusa: riga del servizio con codice, tratta, orario di partenza e "da verificare"', serv.includes('XY123') && serv.includes('Città A') && serv.includes('Città B') && serv.includes('partenza prevista 13:40') && serv.includes('da verificare'), serv);
+  check('Card chiusa: l\'orario principale è etichettato come check-in, distinto dalla partenza prevista', (await testo(p, k + ' .acard-time')).includes('10:30') && (await testo(p, k + ' .acard-time .acard-time-l')) === 'Check-in');
   check('Card chiusa: la prima riga della descrizione resta visibile, il grassetto è reso', (await testo(p, k + ' .acard-d')).includes('Arrivo finale') && await p.locator(k + ' .acard-d b').count() === 1 && (await testo(p, k + ' .acard-d b')).includes('Da chiedere'));
   const azioni = await p.$$eval(k + ' .acard-acts .mini', es => es.map(e => e.textContent.replace(/\s+/g, '').trim()));
   check('Card chiusa: Biglietti (senza "da importare"), Frasi (2), Checklist (2 da fare), Spesa', azioni.join('|') === 'Biglietti|Frasi2|Checklist2|Spesa' && await p.locator(k + ' .acard-acts .mini.doc.ghost').count() === 0, azioni.join('|'));

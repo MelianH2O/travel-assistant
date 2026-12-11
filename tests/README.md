@@ -5,7 +5,7 @@
 1. `tools/verifica-pubblicazione.mjs`: nessun dato reale o backup nel repository.
 2. `modello.mjs`: validazione degli archivi, date, cambi, commissioni, regole di unione (194 controlli).
 3. `regressione.cjs`: le funzioni collaudate su iPhone (offline, riapertura, tassista, convertitore, spese, import, JSON non validi, backup, CSV, traduttore, frasi personali) (27).
-4. `sicurezza.cjs`: i rilievi della revisione della 0.2.1 (import malevoli, cambi, backup, doppio salvataggio, CSV, controllo pre-pubblicazione). Usa il backup prodotto da `regressione.cjs` (32).
+4. `sicurezza.cjs`: i rilievi della revisione della 0.2.1 (import malevoli, cambi, backup, doppio salvataggio, CSV, controllo pre-pubblicazione, dalla 0.12.0 anche sulle immagini dimostrative). Usa il backup prodotto da `regressione.cjs` (33).
 5. `ux.cjs`: Home viaggio, spesa rapida, archivi 1.0, tema scuro e testo grande (42).
 6. `preparazione.cjs`: bagagli, cose da fare, scadenze (50).
 7. `novanta.cjs`: 0.9.0, bagagli in due viste e spunte coerenti, intestazione fissa, programma, natura delle scadenze, file del calendario (46).
@@ -21,7 +21,7 @@
 
 17. `revisione02.cjs`: 0.12.0, revisione usabilità 02 (schema 1.6): validazione dei campi nuovi e dei riferimenti, lettura dei campi 1.6 anche in un archivio 1.5 con avviso, rifiuto del 1.6 da parte della 0.11.0, card come tendine con riga del servizio, azioni, frasi e checklist dalla card, visore dei documenti con pagine e distinzione titolo/copia, collegamenti con etichetta, guida aperta sulla sezione collegata, sezioni accesso/procedura/impostazioni/elenco con i marcatori, guida del giorno (Menu delle coccole), blocco prenotazione dell'hotel con copia, scheda gastronomica compatta, tema scuro e testo grande, sicurezza dei marcatori, orario principale etichettato, voucher "da importare", interruttori illustrativi, nessun doppio accesso alla guida del giorno (80). L'archivio di prova è la demo più `gastro-dati.cjs` e `dati16.cjs`; la demo dell'app resta 1.4.
 
-Totale alla 0.12.0: 932 controlli. Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
+Totale alla 0.12.0: 933 controlli. Durata: circa dieci minuti. Prima di lanciarla non devono esserci altri server sulle porte 8766 e 8767.
 
 I file di prova (archivi malevoli, backup) vengono generati in una cartella temporanea a partire dalla demo: non stanno nel repository.
 Playwright serve solo per i test e non fa parte dell'app.

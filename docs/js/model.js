@@ -1502,14 +1502,26 @@ export function guideAccessLabel(g) { return (g && g.etichetta_accesso) || (isGa
 // Riga del servizio di un trasporto: "CA974 · Venezia VCE → Pechino PEK · parte 21:15 · da verificare". Vuota se non c'è nulla.
 export function serviceLine(a) {
   const tratta = a.luogo_partenza || a.luogo_arrivo ? [a.luogo_partenza, a.luogo_arrivo].filter(Boolean).join(' → ') : '';
-  const parti = [a.servizio, tratta, a.ora_servizio ? `partenza ${a.ora_servizio}` : ''].filter(Boolean);
+  const parti = [a.servizio, tratta, a.ora_servizio ? `partenza prevista ${a.ora_servizio}` : ''].filter(Boolean);
   if (!parti.length) return null;
   return { testo: parti.join(' · '), servizio: a.servizio || '', tratta, ora: a.ora_servizio || '', daVerificare: !!a.ora_servizio && a.ora_servizio_stato !== 'verificata' };
 }
-// 1.6: quando c'è l'orario di partenza del servizio, l'orario principale della card è quello dell'appuntamento: l'etichetta lo dice.
+// 1.6: quando c'è l'orario di partenza del servizio e l'orario principale della card è diverso, l'etichetta dice che cosa è
+// quell'orario. Prima il titolo dell'attività (check-in, imbarco, ritrovo, stazione, aeroporto, porto), poi il tipo.
 export function mainTimeLabel(a) {
   if (!a.ora_servizio || !a.ora_inizio || a.ora_servizio === a.ora_inizio) return '';
-  return a.tipo === 'volo' ? 'Check-in' : ['treno', 'traghetto', 'bus', 'trasferimento', 'trasporto'].includes(a.tipo) ? 'Convocazione' : 'Appuntamento';
+  const t = String(a.titolo || '').toLowerCase();
+  if (/check[\s-]?in/.test(t)) return 'Check-in';
+  if (/imbarco|boarding|gate/.test(t)) return 'Imbarco';
+  if (/ritrovo|appuntamento|meeting|incontro/.test(t)) return 'Ritrovo';
+  if (['trasferimento', 'taxi'].includes(a.tipo)) return 'Trasferimento';
+  if (/stazione/.test(t)) return 'In stazione';
+  if (/aeroporto|airport/.test(t)) return 'In aeroporto';
+  if (/porto|terminal|molo/.test(t)) return 'Al terminal';
+  if (a.tipo === 'volo') return 'Check-in';
+  if (['treno', 'traghetto', 'bus', 'trasporto'].includes(a.tipo)) return 'Convocazione';
+  if (['escursione', 'tour', 'visita'].includes(a.tipo)) return 'Ritrovo';
+  return 'Appuntamento';
 }
 // 1.6: il blocco prenotazione dell'hotel è strutturato se almeno una colonna nuova è compilata; allora la prosa non si mostra.
 const CAMPI_PRENOTAZIONE_HOTEL = ['check_in_ora', 'check_out_ora', 'camera', 'colazione', 'extra', 'pagamento', 'prenotazione_numero', 'conferma_numero', 'servizi_inclusi', 'richieste', 'cancellazione'];
