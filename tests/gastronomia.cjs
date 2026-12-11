@@ -125,7 +125,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   const testa = await testo(p, '.ghead');
   check('Informazioni pratiche: nome, nome cinese, data, pasto e orario', testa.includes('Sala da tè Esempio') && testa.includes('示例茶楼') && /28 nov/.test(testa) && testa.includes('Pranzo') && testa.includes('12:30–13:30'), testa);
   check('Informazioni pratiche: stato e importo del voucher', (await testo(p, '.gbadge')).startsWith('Voucher pagato · ¥178') && await p.locator('.gbadge.ok').count() === 1, await testo(p, '.gbadge'));
-  const prat = await testo(p, '.gprat');
+  const prat = await p.$$eval('.ghead, .gprat-pos, .gbudget', e => e.map(x => x.textContent).join(' '));
   check('Informazioni pratiche: posizione, orario del locale, budget scritto nell\'archivio', prat.includes('Example Mall · 3F · Zona est') && prat.includes('10:00–22:00') && prat.includes('Budget indicativo per tre: ¥216'), prat);
   check('Budget: non è la somma dei piatti (68+48+38+3 = 157)', !prat.includes('157') && !(await testo(p, '.gastro')).includes('¥157'));
   check('Euro: equivalente in piccolo accanto alla valuta locale', prat.includes('≈ 27,00 €') && await p.evaluate(() => { const e = document.querySelector('.gbudget .dish-eur'), b = document.querySelector('.gbudget b'); return parseFloat(getComputedStyle(e).fontSize) < parseFloat(getComputedStyle(b).fontSize); }));
@@ -149,7 +149,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   check('Aggiunte: dopo l\'ordine, testo dell\'archivio', (await testo(p, '[data-sez="aggiunte"]')).includes('Terza porzione di riso'));
   const come = await testo(p, '[data-sez="come"]');
   check('Come funziona e cosa osservare: istruzioni in evidenza, ricerca e salse con il proprio titolo', come.startsWith('Come funziona e cosa osservare') && await p.locator('[data-sez="come"] .ginfo').count() === 1 && come.includes('Mostrare il voucher prima di ordinare') && come.includes('Ricerca gastronomica') && come.includes('Salsa della casa'), come.slice(0, 200));
-  check('Nota sui prezzi e fonti in fondo', (await testo(p, '.gnota')).includes('non garantiti') && await p.locator('.gastro .gfonti').count() === 1);
+  check('Nota sui prezzi in fondo; niente sezione Fonti (0.12.0)', (await testo(p, '.gnota')).includes('non garantiti') && await p.locator('.gastro .gfonti').count() === 0);
   check('Nessun elemento fuori dallo schermo', !(await fuoriSchermo(p)));
 
   // dettaglio del piatto e ingrandimento
@@ -160,7 +160,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
   check('Dettaglio del piatto: nome cinese grande in testa, sopra la fotografia, visibile senza scorrere', pos.zhTop >= 0 && pos.zhBottom <= pos.imgTop + 1 && pos.zhBottom < 300 && pos.px >= 30 && pos.imgH > 150 && !pos.cap, JSON.stringify(pos));
   check('Dettaglio del piatto: fotografia dichiarata illustrativa, con attribuzione', det.includes('Fotografia illustrativa, non originale del locale.') && det.includes('dominio pubblico'));
   await p.click('#overlay .zoom-box'); await p.waitForTimeout(150);
-  check('Dettaglio del piatto: la fotografia si ingrandisce', await p.locator('#overlay .zoom-box.big').count() === 1);
+  check('Dettaglio del piatto: la fotografia non si ingrandisce (0.12.0: miniature piccole, niente zoom)', await p.locator('#overlay .zoom-box.big').count() === 0 && await p.locator('#overlay .zoom-box.fixed').count() === 1);
   await p.click('[data-act="close-overlay"]');
   await p.click('.dish[data-id="D05"]'); await p.waitForTimeout(250);
   check('Dettaglio di un piatto senza fotografia: si apre lo stesso', (await testo(p, '#overlay')).includes('白饭') && await p.locator('#overlay img').count() === 0);
@@ -203,7 +203,7 @@ const html = p => p.evaluate(() => document.querySelector('#view').innerHTML.rep
     const { c, p } = await apri(b, fArch.cattivo);
     await vai(p, '#guida/G04/A05', '.gastro');
     await p.click('.dish[data-id="D01"]'); await p.waitForTimeout(300);
-    check('Sicurezza: testo dei piatti mai interpretato come HTML', await p.evaluate(() => !document.body.dataset.pwned && !document.querySelector('.dish b, .gastro u, #overlay i, #overlay b, #overlay script, .gastro img:not([data-media]), #overlay img')) && (await testo(p, '.gprat')).includes('<u>pos</u>'));
+    check('Sicurezza: testo dei piatti mai interpretato come HTML', await p.evaluate(() => !document.body.dataset.pwned && !document.querySelector('.dish b, .gastro u, #overlay i, #overlay b, #overlay script, .gastro img:not([data-media]), #overlay img')) && (await testo(p, '.gprat-pos')).includes('<u>pos</u>'));
     await c.close();
   }
   {

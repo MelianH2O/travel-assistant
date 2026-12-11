@@ -11,6 +11,7 @@ I nomi delle colonne delle schede tecniche `APP_*` coincidono con i campi del JS
 | 1.3 | implementata nella 0.9.0 | bagagli in due viste, natura delle scadenze |
 | 1.4 | implementata nella 0.10.0 | guide del giorno, immagini |
 | 1.5 | implementata nella 0.11.0 | schede gastronomiche: piatti, voucher, budget |
+| 1.6 | implementata nella 0.12.0 | documenti offline a pagine, link interni (frasi, compiti, sezioni), intestazione dei trasporti, blocco prenotazione hotel, guida del giorno, sezioni e marcatori di testo |
 
 ## Regole comuni
 
@@ -396,6 +397,51 @@ Tipi di sezione nuovi: `aggiunte` (dopo l'ordine) e `come_funziona` (in evidenza
 Errori: `piatto_id` mancante, duplicato o non valido; guida inesistente; `ruolo` vuoto o non ammesso; `nome_originale` mancante; `ordine` non numerico.
 Avvisi: importi non numerici o senza valuta (ignorati); immagini inesistenti; `sostituisce`, `voucher`, `natura`, `formato` non validi; piatti su una guida non gastronomica; scheda gastronomica senza piatti nell'ordine; piatti in un archivio con versione precedente alla 1.5.
 
+## 1.6 — Revisione usabilità 02 (implementata nella 0.12.0)
+
+Tutto facoltativo: un archivio 1.6 senza queste parti si comporta come un 1.5. Nessuno stato nuovo. Il contratto completo, con gli esempi per il foglio, è nel documento privato "Contratto dati 1.6 e indicazioni per Nico".
+
+### Documenti: pagine offline
+
+| Campo | Contenuto |
+|---|---|
+| `pagine` | `media_id` separati da virgola, una immagine per pagina, tutti con `tipo = documento` in `media`. Con almeno una pagina il documento è apribile senza rete nel visore (pagine una sotto l'altra, un tocco ingrandisce) |
+| `validita` | `titolo` = il file è il titolo valido da mostrare; `copia` = copia di consultazione (il visore lo dice in testa e indica dove sta l'originale); vuoto = non detto |
+| `accesso_originale` | dove sta il titolo valido e come arrivarci (una o due righe) |
+
+Un collegamento con `riferimento_tipo = documento` e `tipo = documento` è l'originale online, mostrato come collegamento a parte e segnato "online". Un documento senza pagine e senza collegamento resta solo come indicazione ("copia offline non presente", con `stato_file_locale` se c'è). I documenti di tipo biglietto/voucher/check-in restano sotto "Biglietti", gli altri sotto "Documenti".
+
+### Hotel
+
+`documenti` (id separati da virgola: voucher IT/CN, apribili dalla scheda dell'hotel e dalle card di check-in/check-out), `check_in_ora`, `check_out_ora` (`HH:MM`), `camera`, `colazione`, `extra`, `pagamento`, `prenotazione_numero`, `conferma_numero` (copiabili), `servizi_inclusi`, `richieste` (una voce per riga), `frasi` (`frase_id` per la reception), `cancellazione` (in un dettaglio chiuso). Con almeno uno di questi campi la scheda mostra il blocco "Prenotazione" strutturato; `dettagli_prenotazione` in prosa resta solo quando non c'è nulla di strutturato.
+
+### Attività
+
+| Campo | Contenuto |
+|---|---|
+| `frasi` | `frase_id` separati da virgola → pulsante "Frasi" con le sole frasi pertinenti (Copia, Mostra) |
+| `compiti` | `compito_id` separati da virgola → pulsante "Checklist" (`#checklist/ID`), con la spunta anche a viaggio iniziato; il numero sul pulsante conta i compiti ancora da fare |
+| `sezione_id` | sezione della guida dell'attività (o di una in `guide_extra`): il collegamento alla guida apre quella sezione, già aperta |
+| `guide_extra` | `guida_id` aggiuntivi, ognuno con il proprio collegamento sulla card |
+| `servizio`, `luogo_partenza`, `luogo_arrivo`, `ora_servizio`, `ora_servizio_stato` | riga del servizio sotto il titolo (codice · tratta · "partenza prevista HH:MM"); quando l'orario principale della card è diverso, accanto compare un'etichetta che dice che cos'è (Check-in, Imbarco, Ritrovo, In stazione, In aeroporto, Convocazione…, dedotta dal titolo e poi dal tipo); `ora_servizio_stato` = `verificata` / `da verificare` (badge) |
+
+Nei testi `descrizione`, `info_pratiche`, `indicazioni`, `avvertenze` valgono i marcatori `## `, `- ` e `**` (sotto). La prima riga di `descrizione` resta visibile a card chiusa.
+
+### Giorni e guide
+
+- `giorni.guida_id`: guida in testa alla giornata (card "guida del giorno", es. Menu delle coccole), aperta con ritorno al giorno.
+- `guide.etichetta_accesso`: testo del collegamento sulla card (`Scopri il luogo` se vuoto, `Il nostro menu` per le schede gastronomiche).
+- `guide_sezioni`: tipi nuovi `accesso` (sempre aperta, sotto il titolo), `procedura` (passi numerati e campi copiabili), `condizioni` (ultima), `impostazioni` (interruttori disegnati), `elenco` (righe compatte); campi `frasi` e `compiti` (mostrati in fondo alla sezione).
+- Aperta da una card, la guida non ripete azioni, indirizzo e avvertenza della card; la sezione "Fonti" non è più mostrata (i campi restano nell'archivio).
+
+### Marcatori di testo
+
+`## Titolo` sottotitolo · `- voce` elenco · `1) Passo` passo numerato (solo `procedura`) · `**parola**` grassetto · `> testo | traduzione` campo da copiare con traduzione sotto · `Etichetta = ON/OFF` interruttore e `Etichetta = valore` riga di valore (solo `impostazioni`) · `nome | cinese | codice | posizione | descrizione` riga di elenco, `*` iniziale = prioritaria (solo `elenco`). Il testo resta testo: nessun HTML viene interpretato.
+
+### Errori e avvisi
+
+Nessun errore nuovo. Avvisi (campo ignorato): pagine che non sono media di tipo `documento`; `validita` o `ora_servizio_stato` non ammessi; ore non `HH:MM`; `guida_id` del giorno, `guide_extra`, `sezione_id`, `frasi`, `compiti`, `documenti` dell'hotel inesistenti; campi 1.6 in un archivio con versione precedente (letti lo stesso dalla 0.12.0, ma le app non aggiornate li scartano senza avvisare: esportare con `versione` `1.6`).
+
 ## Pacchetto immagini (0.10.0, `versione_pacchetto: 1`)
 
 File separato dall'archivio, creato da `tools/pacchetto-immagini.mjs`, importato da Archivio e backup.
@@ -480,4 +526,5 @@ Stato locale `famiglia` (chiave `kv`, non entra nei backup né nei pacchetti): `
 - Campi in più dentro un archivio 1.1 (per esempio `fuso` su un'attività) vengono ignorati senza errori.
 - **App 0.10.0**: accetta anche `1.4`. Le versioni fino alla 0.9.2 rifiutano un archivio 1.4 e tengono quello presente: l'esportazione passa a `1.4` solo dopo che tutti i telefoni hanno la 0.10.0. La 0.10.0 legge gli archivi da 1.0 a 1.3 senza differenze rispetto a prima, card del Programma a parte.
 - **App 0.11.0**: accetta anche `1.5`. Le versioni fino alla 0.10.2 rifiutano un archivio 1.5 e tengono quello presente: l'esportazione passa a `1.5` solo dopo che tutti i telefoni hanno la 0.11.0. Piatti e campi nuovi vanno esportati solo con `versione` `1.5`: in un archivio 1.4 la 0.10.x li scarterebbe senza avvisare, e ripubblicando il viaggio li toglierebbe agli altri telefoni.
+- **App 0.12.0**: accetta anche `1.6`. La 0.11.0 rifiuta un archivio 1.6 con un messaggio chiaro e tiene quello presente, anche quando arriva dalla sincronizzazione: l'esportazione passa a `1.6` solo dopo che tutti i telefoni hanno la 0.12.0. Fino ad allora un export 1.5 resta importabile da entrambe le versioni; i campi 1.6 eventualmente presenti in un archivio 1.5 vengono letti dalla 0.12.0 (con avviso) e scartati dalla 0.11.0, che ripubblicando il viaggio li toglierebbe agli altri telefoni.
 - Ritorno alla versione precedente: il database principale non cambia versione, quindi il codice della 0.9.x riapre gli stessi dati. Verificato in `tests/aggiornamento.cjs` anche con un archivio 1.4 già importato.

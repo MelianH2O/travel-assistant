@@ -40,7 +40,7 @@ const tornaVisibile = p => p.evaluate(() => { document.dispatchEvent(new Event('
   await p.goto(URL + '#oggi'); await p.click('.prep-c a[href="#preparazione"]'); await p.waitForSelector('.countdown');
   const cd = await p.textContent('.countdown');
   check('Conto alla rovescia: 6 giorni, destinazione, volo di andata, ora e fuso', cd.includes('6') && cd.includes('giorni alla partenza') && cd.includes('Viaggio dimostrativo') && cd.includes('Volo di andata') && cd.includes('03:30') && cd.includes('ora italiana'));
-  check('Conto alla rovescia: documento senza collegamento solo come testo', cd.includes('non apribile da qui') && await p.locator('.countdown a.mini').count() === 0);
+  check('Conto alla rovescia: documento senza collegamento solo come testo', cd.includes('copia offline non presente') && await p.locator('.countdown a.mini').count() === 0);
   check('In Preparazione la scheda Oggi resta evidenziata', await p.getAttribute('.tabbar a[data-tab="oggi"]', 'aria-current') === 'page');
   await p.click('a[href="#preparazione/bagagli"]'); await p.waitForSelector('.check-row'); await L.apriTutto(p);
   await p.click('[data-act="bag-toggle"][data-id="BP1-1"]'); await p.waitForTimeout(200);

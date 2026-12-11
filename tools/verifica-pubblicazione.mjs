@@ -4,12 +4,13 @@
 // Termini privati facoltativi (cognomi, codici prenotazione…): variabile TERMINI_PRIVATI separata da virgole,
 // oppure file locale .termini-privati (uno per riga, escluso da git). Non vanno MAI scritti nel repository.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, relative, extname, basename } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 const ESTENSIONI_SITO = new Set(['.html', '.css', '.js', '.webmanifest', '.png', '.json', '']);
-const TESTO = new Set(['.html', '.css', '.js', '.mjs', '.webmanifest', '.json', '.md', '.gs', '.yml', '.txt', '.csv', '']);
+const TESTO = new Set(['.html', '.css', '.js', '.mjs', '.cjs', '.webmanifest', '.json', '.md', '.gs', '.yml', '.txt', '.csv', '']);
 const problemi = [];
 
 function* files(dir) {
@@ -24,6 +25,53 @@ const termini = [
   ...(process.env.TERMINI_PRIVATI || '').split(','),
   ...(existsSync(join(ROOT, '.termini-privati')) ? readFileSync(join(ROOT, '.termini-privati'), 'utf8').split('\n') : []),
 ].map(t => t.trim().toLowerCase()).filter(t => t.length >= 3);
+
+// 0.12.0: anche le immagini dimostrative vengono esaminate, non solo il testo. Devono essere poche, piccole,
+// senza metadati (EXIF, commenti, testi incorporati) e coerenti con la loro impronta: una fotografia o un
+// documento reale, anche rinominato, non passa.
+const LIMITE_DEMO = { immagini: 12, byte: 400_000, lato: 2000 };
+function controllaImmaginiDemo(j) {
+  const errori = [];
+  const imgs = Array.isArray(j.immagini) ? j.immagini : [];
+  if (imgs.length > LIMITE_DEMO.immagini) errori.push(`pacchetto demo con ${imgs.length} immagini (massimo ${LIMITE_DEMO.immagini}).`);
+  const dati = j.dati && typeof j.dati === 'object' ? j.dati : {};
+  if (Object.keys(dati).some(h => !imgs.some(i => i.sha256 === h))) errori.push('pacchetto demo con dati non dichiarati nel manifesto.');
+  for (const i of imgs) {
+    const id = i.media_id || '?';
+    if (!['image/jpeg', 'image/png'].includes(i.mime)) { errori.push(`immagine demo ${id}: tipo "${i.mime}" non ammesso.`); continue; }
+    let b; try { b = Buffer.from(String(dati[i.sha256] || ''), 'base64'); } catch { b = Buffer.alloc(0); }
+    if (!b.length) { errori.push(`immagine demo ${id}: dati mancanti.`); continue; }
+    if (createHash('sha256').update(b).digest('hex') !== i.sha256) errori.push(`immagine demo ${id}: impronta non corrispondente.`);
+    if (b.length > LIMITE_DEMO.byte || i.byte > LIMITE_DEMO.byte) errori.push(`immagine demo ${id}: ${b.length} byte (massimo ${LIMITE_DEMO.byte}).`);
+    if (i.larghezza > LIMITE_DEMO.lato || i.altezza > LIMITE_DEMO.lato) errori.push(`immagine demo ${id}: ${i.larghezza}×${i.altezza} (massimo ${LIMITE_DEMO.lato} px).`);
+    const jpeg = b[0] === 0xFF && b[1] === 0xD8, png = b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+    if (i.mime === 'image/jpeg' && !jpeg) errori.push(`immagine demo ${id}: non è un JPEG.`);
+    if (i.mime === 'image/png' && !png) errori.push(`immagine demo ${id}: non è un PNG.`);
+    if (jpeg) {   // segmenti applicativi (EXIF, XMP, ICC…) e commenti: una foto vera li ha, un'illustrazione generata no
+      let k = 2, w = 0, h = 0;
+      while (k + 4 <= b.length && b[k] === 0xFF) {
+        const m = b[k + 1]; if (m === 0xD9 || m === 0xDA) break;
+        const l = b.readUInt16BE(k + 2);
+        const icc = m === 0xE2 && b.toString('latin1', k + 4, k + 15) === 'ICC_PROFILE';   // profilo colore del canvas: ammesso
+        if (((m >= 0xE1 && m <= 0xEF) && !icc) || m === 0xFE) { errori.push(`immagine demo ${id}: contiene metadati (segmento ${m.toString(16)}).`); break; }
+        if (m === 0xC0 || m === 0xC2) { h = b.readUInt16BE(k + 5); w = b.readUInt16BE(k + 7); }
+        k += 2 + l;
+      }
+      if (w && (w !== i.larghezza || h !== i.altezza)) errori.push(`immagine demo ${id}: dimensioni dichiarate ${i.larghezza}×${i.altezza}, reali ${w}×${h}.`);
+    }
+    if (png) {   // blocchi di testo o EXIF nel PNG
+      let k = 8;
+      while (k + 8 <= b.length) {
+        const l = b.readUInt32BE(k), t = b.toString('latin1', k + 4, k + 8);
+        if (['tEXt', 'zTXt', 'iTXt', 'eXIf'].includes(t)) { errori.push(`immagine demo ${id}: contiene metadati (blocco ${t}).`); break; }
+        if (t === 'IHDR') { const w = b.readUInt32BE(k + 8), h = b.readUInt32BE(k + 12); if (w !== i.larghezza || h !== i.altezza) errori.push(`immagine demo ${id}: dimensioni dichiarate ${i.larghezza}×${i.altezza}, reali ${w}×${h}.`); }
+        if (t === 'IEND') break;
+        k += 12 + l;
+      }
+    }
+  }
+  return errori;
+}
 
 for (const f of files(ROOT)) {
   const rel = relative(ROOT, f);
@@ -46,7 +94,7 @@ for (const f of files(ROOT)) {
     if (j && typeof j === 'object') {
       if (j.tipo === 'immagini' || (j.dati && j.immagini)) {
         if (rel !== 'docs/demo/immagini-demo.json' || j.id_viaggio !== 'demo') problemi.push(`${rel}: PACCHETTO IMMAGINI non ammesso (solo quello dimostrativo in docs/demo/).`);
-        else txt = JSON.stringify({ ...j, dati: null });   // i dati codificati non sono testo da esaminare
+        else { for (const e of controllaImmaginiDemo(j)) problemi.push(`${rel}: ${e}`); txt = JSON.stringify({ ...j, dati: null }); }   // i dati codificati non sono testo da esaminare
       }
       if (j.tipo === 'backup' || 'spese' in j || 'frasi_personali' in j) problemi.push(`${rel}: sembra un BACKUP con spese personali.`);
       const isArchivio = Array.isArray(j.giorni) || Array.isArray(j.hotel);

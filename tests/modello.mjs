@@ -62,8 +62,8 @@ const stato = (arch, ora, data = '2026-11-28') => M.nextActivity(arch, data, ora
   check('Dopo l\'ultima fascia: nessun altro impegno', stato(a, '23:30').stato === 'nessun-altro'); }
 
 // 6. Compatibilità dichiarata
-check('Schemi accettati: da 1.0 a 1.5 (non 1.6)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2,1.3,1.4,1.5');
-{ const r = demo(); r.versione = '1.6'; check('Archivio 1.6 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
+check('Schemi accettati: da 1.0 a 1.6 (non 1.7)', M.SCHEMA_SUPPORTATI.join(',') === '1.0,1.1,1.2,1.3,1.4,1.5,1.6');
+{ const r = demo(); r.versione = '1.7'; check('Archivio 1.7 rifiutato con messaggio chiaro', !M.validateArchive(r).ok); }
 
 // 5. Schema 1.2: partenza, partecipanti, bagagli, cose da fare, scadenze
 { const v = valida(demo()); check('Demo 1.4 valida, senza avvisi', v.ok && v.avvisi.length === 0 && v.archivio.versione === '1.4', v.errori.join(' ')); }

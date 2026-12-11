@@ -8,7 +8,7 @@ Il repository contiene **solo codice e dati dimostrativi**: hotel, indirizzi, te
 - **0.10.0 pubblicata il 2 dicembre 2026**: è la baseline di sviluppo. Codice dell'app al commit `88e8ca0` di `main`; i commit successivi toccano solo la documentazione.
 - **Sviluppo congelato** da quella data: solo correzioni di difetti emersi nel collaudo sui telefoni. Nessuna modifica a contratto dati, sincronizzazione o regole di unione senza un difetto riprodotto.
 - **Collaudo sui dispositivi reali ancora da completare** (vedi "Che cosa è stato verificato e come").
-- Schema dell'archivio accettato: da `1.0` a `1.5` (`SCHEMA.md`). La 0.11.0 aggiunge le schede gastronomiche (schema 1.5): vedi `ROADMAP.md`. Decisioni di prodotto: `ROADMAP.md`. Test: `tests/README.md`.
+- Schema dell'archivio accettato: da `1.0` a `1.6` (`SCHEMA.md`). La 0.11.0 aggiunge le schede gastronomiche (schema 1.5); la 0.12.0 la revisione di usabilità (schema 1.6: documenti offline a pagine, card a tendina, frasi e checklist dalle card, sezioni di guida nuove): vedi `ROADMAP.md`. Decisioni di prodotto: `ROADMAP.md`. Test: `tests/README.md`.
 - Rami: `main` è l'unico ramo vivo. I rami delle versioni precedenti sono già contenuti in `main` e restano solo come storico.
 
 ## Cosa c'è nella cartella
@@ -27,7 +27,7 @@ docs/   (pubblicata da GitHub Pages)
   demo/          archivio dimostrativo 1.4, pacchetto immagini dimostrativo, file per i test di importazione
 servizio/schema.sql              schema e regole di accesso del servizio di sincronizzazione
 tools/pacchetto-immagini.mjs     generatore del pacchetto immagini
-tools/verifica-pubblicazione.mjs controllo anti-dati-reali, eseguito a ogni push
+tools/verifica-pubblicazione.mjs controllo anti-dati-reali (testo, test e immagini dimostrative), eseguito a ogni push
 tests/                           suite automatica (`bash tests/run.sh`)
 SCHEMA.md, ROADMAP.md            contratto dati e decisioni di prodotto
 ```
@@ -280,6 +280,6 @@ In breve: nome e icona Altrove (origine, `start_url`, database e formato dei bac
 - **Modalità tassista**: avviso rosso se l'indirizzo non è marcato come verificato.
 - **CSV**: i testi che inizierebbero con `= + - @` vengono neutralizzati per Excel/Fogli.
 - **Aggiornamenti**: l'app si ricarica solo quando tocchi "Aggiorna", e non se stai compilando una spesa non salvata. In Archivio e backup c'è "Pronta offline: sì/no".
-- **Controllo prima della pubblicazione**: `node tools/verifica-pubblicazione.mjs` blocca backup, archivi non dimostrativi, CSV/PDF, email, numeri lunghi (codici prenotazione), PIN e termini privati, anche in file rinominati. Il workflow `.github/workflows/pages.yml` pubblica il sito solo se il controllo passa: per attivarlo, in Settings › Pages la Source deve essere **GitHub Actions**. I termini privati (es. cognomi, codici) si mettono nel secret `TERMINI_PRIVATI`, mai nel codice.
+- **Controllo prima della pubblicazione**: `node tools/verifica-pubblicazione.mjs` blocca backup, archivi non dimostrativi, CSV/PDF, email, numeri lunghi (codici prenotazione), PIN e termini privati, anche in file rinominati e nei test; dalla 0.12.0 esamina anche le immagini dimostrative (solo JPEG/PNG piccoli, senza metadati, con impronta coerente). Il workflow `.github/workflows/pages.yml` pubblica il sito solo se il controllo passa: per attivarlo, in Settings › Pages la Source deve essere **GitHub Actions**. I termini privati (es. cognomi, codici) si mettono nel secret `TERMINI_PRIVATI`, mai nel codice.
 
 Limite: il controllo protegge il **sito pubblicato**; il repository resta pubblico, quindi un file con dati reali committato per errore sarebbe comunque visibile nel repository. Per questo il controllo va eseguito anche prima di ogni commit.

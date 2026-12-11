@@ -3,12 +3,16 @@
 // Regola di sicurezza: tutto ciò che arriva da un file importato viene normalizzato qui
 // (solo campi noti, solo stringhe/numeri finiti, URL e codici lingua in allowlist) prima di arrivare all'interfaccia.
 
-export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5'];
+export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
 export const TIPI_CONTENITORE = ['valigia', 'trolley', 'zaino', 'borsa', 'indossato', 'altro'];
 export const VERSIONE_BACKUP = 1;
 // 1.4 — Guide del giorno
-export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'aggiunte', 'come_funziona', 'altro'];
-export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', aggiunte: 'Aggiunte', come_funziona: 'Come funziona', altro: '' };
+export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'aggiunte', 'come_funziona', 'accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco', 'altro'];
+// 1.6 — Revisione usabilità 02: sezioni operative
+export const TIPI_SEZIONE_16 = ['accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco'];
+export const VALIDITA_DOCUMENTO = ['titolo', 'copia'];
+export const STATI_ORA_SERVIZIO = ['verificata', 'da verificare'];
+export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', aggiunte: 'Aggiunte', come_funziona: 'Come funziona', accesso: 'Come si entra', procedura: 'Procedura', condizioni: 'Condizioni e regole', impostazioni: 'Impostazioni', elenco: 'Elenco', altro: '' };
 export const TIPI_MEDIA = ['foto', 'mappa', 'piatto', 'documento'];
 // 1.5 — Schede gastronomiche
 export const FORMATI_GUIDA = ['gastronomica'];
@@ -27,7 +31,7 @@ const PROTOCOLLI = ['https:', 'shortcuts:', 'tel:', 'mailto:'];
 export const FASCE = ['mattina', 'pranzo', 'pomeriggio', 'sera', 'notte', 'giornata'];
 export const TIPI_ATTIVITA = ['volo', 'treno', 'traghetto', 'trasferimento', 'hotel', 'attrazione', 'ristorante', 'escursione', 'evento', 'libero', 'altro'];
 export const STATI_PRENOTAZIONE = ['confermato', 'pagato', 'da confermare', 'da prenotare', 'facoltativo', 'non necessario'];
-export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'controllo_ip', 'altro'];
+export const TIPI_COLLEGAMENTO = ['mappa', 'sito', 'biglietto', 'voucher', 'checkin', 'telefono', 'comando', 'app', 'menu', 'prenotazione', 'controllo_ip', 'documento', 'altro'];
 const RIFERIMENTI = ['attivita', 'hotel', 'documento', 'giorno', 'preparazione', 'scadenza', 'bagaglio', 'approfondimento', 'ristorante', 'guida'];
 
 const str = v => (v === null || v === undefined || typeof v === 'object') ? '' : String(v).trim();
@@ -146,7 +150,8 @@ export function validateArchive(raw) {
   }).filter(Boolean);
 
   // hotel
-  const hotel = elenco('hotel', ['hotel_id', 'check_in_data', 'check_out_data', 'citta', 'nome', 'nome_cinese', 'indirizzo_cinese', 'indirizzo_originale', 'telefono', 'dettagli_prenotazione', 'stato_indirizzo'], 'Hotel');
+  const hotel = elenco('hotel', ['hotel_id', 'check_in_data', 'check_out_data', 'citta', 'nome', 'nome_cinese', 'indirizzo_cinese', 'indirizzo_originale', 'telefono', 'dettagli_prenotazione', 'stato_indirizzo',
+    'documenti', 'check_in_ora', 'check_out_ora', 'camera', 'colazione', 'extra', 'pagamento', 'prenotazione_numero', 'conferma_numero', 'servizi_inclusi', 'richieste', 'frasi', 'cancellazione'], 'Hotel');
   const hotelIds = new Set();
   hotel.forEach((h, i) => {
     if (!h.hotel_id) errori.push(`Hotel n. ${i + 1}: manca hotel_id.`);
@@ -155,11 +160,12 @@ export function validateArchive(raw) {
     for (const f of ['check_in_data', 'check_out_data']) if (h[f] && !isValidDate(h[f])) errori.push(`Hotel "${h.hotel_id}": ${f} "${h[f]}" non è una data valida (AAAA-MM-GG).`);
     if (h.check_in_data && h.check_out_data && h.check_out_data <= h.check_in_data) errori.push(`Hotel "${h.hotel_id}": check-out non successivo al check-in.`);
     if (!h.indirizzo_cinese) avvisi.push(`Hotel "${h.hotel_id}": indirizzo in lingua locale mancante.`);
+    for (const f of ['check_in_ora', 'check_out_ora']) if (h[f] && !RE_ORA.test(h[f])) { avvisi.push(`Hotel "${h.hotel_id}": ${f} "${h[f]}" non valida (HH:MM), ignorata.`); h[f] = ''; }
   });
 
   // giorni
   const date = new Set();
-  const giorni = elenco('giorni', ['data', 'zona_destinazione', 'hotel_partenza_id', 'hotel_destinazione_id', 'programma', 'spostamenti', 'note', 'valuta_predefinita'], 'Giornata');
+  const giorni = elenco('giorni', ['data', 'zona_destinazione', 'hotel_partenza_id', 'hotel_destinazione_id', 'programma', 'spostamenti', 'note', 'valuta_predefinita', 'guida_id'], 'Giornata');
   giorni.forEach((g, i) => {
     g.valuta_predefinita = g.valuta_predefinita.toUpperCase();
     if (!isValidDate(g.data)) errori.push(`Giornata ${i + 1}: "${g.data}" non è una data valida (AAAA-MM-GG).`);
@@ -174,10 +180,15 @@ export function validateArchive(raw) {
   giorni.sort((a, b) => a.data.localeCompare(b.data));
 
   // documenti, contatti, frasi, collegamenti
-  const documenti = elenco('documenti', ['documento_id', 'data', 'tipo', 'titolo', 'nome_file_locale', 'url_drive', 'dettagli_fonte', 'stato_file_locale'], 'Documento');
-  documenti.forEach(d => {
+  const documenti = elenco('documenti', ['documento_id', 'data', 'tipo', 'titolo', 'nome_file_locale', 'url_drive', 'dettagli_fonte', 'stato_file_locale', 'pagine', 'validita', 'accesso_originale'], 'Documento');
+  documenti.forEach((d, i) => {
     if (d.data && !isValidDate(d.data)) errori.push(`Documento "${d.documento_id}": data "${d.data}" non valida.`);
     if (d.url_drive && !safeUrl(d.url_drive)) errori.push(`Documento "${d.documento_id}": link non consentito.`);
+    // 1.6: pagine (media di tipo documento, controllate più avanti quando i media sono noti) e validità del titolo
+    const praw = isObj((raw.documenti || [])[i]) ? raw.documenti[i].pagine : '';
+    d.pagine = (Array.isArray(praw) ? praw.map(str) : d.pagine.split(/[,;\s]+/)).filter(Boolean);
+    d.validita = normStato(d.validita);
+    if (d.validita && !VALIDITA_DOCUMENTO.includes(d.validita)) { avvisi.push(`Documento "${d.documento_id}": validita "${d.validita}" non riconosciuta (ammessi: ${VALIDITA_DOCUMENTO.join(', ')}), ignorata.`); d.validita = ''; }
   });
   const contatti = elenco('contatti', ['contatto_id', 'zona', 'tipo', 'nome', 'telefono', 'url', 'note', 'stato_verifica'], 'Contatto');
   contatti.forEach(c => { if (c.url && !safeUrl(c.url)) errori.push(`Contatto "${c.contatto_id || c.nome}": link non consentito (ammessi: ${PROTOCOLLI.join(' ')}).`); });
@@ -207,7 +218,8 @@ export function validateArchive(raw) {
   });
 
   // Attività strutturate (schema 1.1, facoltative)
-  const attivita = elenco('attivita', ['attivita_id', 'data', 'ora_inizio', 'ora_fine', 'fascia', 'ordine', 'titolo', 'descrizione', 'localita', 'tipo', 'stato_prenotazione', 'documenti', 'nome_locale', 'indirizzo_locale', 'stato_indirizzo', 'immagine', 'guida_id', 'indicazioni', 'info_pratiche', 'avvertenze', 'indirizzo', 'coordinate', 'sistema_coordinate'], 'Attività');
+  const attivita = elenco('attivita', ['attivita_id', 'data', 'ora_inizio', 'ora_fine', 'fascia', 'ordine', 'titolo', 'descrizione', 'localita', 'tipo', 'stato_prenotazione', 'documenti', 'nome_locale', 'indirizzo_locale', 'stato_indirizzo', 'immagine', 'guida_id', 'indicazioni', 'info_pratiche', 'avvertenze', 'indirizzo', 'coordinate', 'sistema_coordinate',
+    'frasi', 'compiti', 'sezione_id', 'guide_extra', 'servizio', 'luogo_partenza', 'luogo_arrivo', 'ora_servizio', 'ora_servizio_stato'], 'Attività');
   const aids = new Set();
   attivita.forEach((a, i) => {
     const dove = `Attività ${a.attivita_id || i + 1}`;
@@ -232,7 +244,13 @@ export function validateArchive(raw) {
     a.documenti = (Array.isArray(docRaw) ? docRaw.map(str).join(',') : a.documenti).split(/[,;\s]+/).filter(Boolean);
     const docIds = new Set(documenti.map(d => d.documento_id));
     a.documenti.forEach(d => { if (!docIds.has(d)) avvisi.push(`${dove}: documento "${d}" inesistente.`); });
+    // 1.6: intestazione del servizio (volo, treno, traghetto, tour), distinta dall'orario del compito
+    if (a.ora_servizio && !RE_ORA.test(a.ora_servizio)) { avvisi.push(`${dove}: ora_servizio "${a.ora_servizio}" non valida (HH:MM), ignorata.`); a.ora_servizio = ''; }
+    a.ora_servizio_stato = normStato(a.ora_servizio_stato);
+    if (a.ora_servizio_stato && !STATI_ORA_SERVIZIO.includes(a.ora_servizio_stato)) { avvisi.push(`${dove}: ora_servizio_stato "${a.ora_servizio_stato}" non riconosciuto (ammessi: ${STATI_ORA_SERVIZIO.join(', ')}), ignorato.`); a.ora_servizio_stato = ''; }
   });
+  const hotelDocs = hotel.map((h, i) => { const o = (raw.hotel || [])[i]; const r = isObj(o) ? o.documenti : ''; return (Array.isArray(r) ? r.map(str) : h.documenti.split(/[,;\s]+/)).filter(Boolean); });
+  hotel.forEach((h, i) => { const docIds = new Set(documenti.map(d => d.documento_id)); h.documenti = hotelDocs[i].filter(d => { if (docIds.has(d)) return true; avvisi.push(`Hotel "${h.hotel_id}": documento "${d}" inesistente.`); return false; }); });
   collegamenti.forEach(l => {
     if (l.riferimento_tipo === 'attivita' && !aids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": attività "${l.riferimento_id}" inesistente.`);
     if (l.riferimento_tipo === 'hotel' && !hotelIds.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": hotel "${l.riferimento_id}" inesistente.`);
@@ -263,7 +281,7 @@ export function validateArchive(raw) {
     if (!m.fonte && !m.attribuzione) avvisi.push(`${dove}: senza fonte né attribuzione.`);
   });
   const guide = elenco('guide', ['guida_id', 'titolo', 'immagine', 'nome_locale', 'indirizzo', 'indirizzo_locale', 'stato_indirizzo', 'coordinate', 'sistema_coordinate', 'fonti', 'verificato_il',
-    'formato', 'posizione', 'orario_apertura', 'voucher_importo', 'voucher_valuta', 'budget_importo', 'budget_valuta', 'budget_nota', 'voucher_immagine', 'nota_prezzi'], 'Guida');
+    'formato', 'posizione', 'orario_apertura', 'voucher_importo', 'voucher_valuta', 'budget_importo', 'budget_valuta', 'budget_nota', 'voucher_immagine', 'nota_prezzi', 'etichetta_accesso'], 'Guida');
   // 1.5: importo con la sua valuta. Importo non numerico o senza valuta valida: avviso, importo non mostrato (mai un errore: è un dato accessorio).
   const importo = (o, kImp, kVal, dove, nome) => {
     const t = o[kImp].replace(/\s+/g, '').replace(',', '.');
@@ -324,7 +342,7 @@ export function validateArchive(raw) {
     if (g.formato === 'gastronomica' && !suoi.some(d => d.ruolo === 'ordine')) avvisi.push(`Guida ${g.guida_id}: scheda gastronomica senza piatti nell'ordine.`);
   });
   if (piatti.length && ['1.0', '1.1', '1.2', '1.3', '1.4'].includes(versione)) avvisi.push('Piatti presenti in un archivio precedente alla 1.5: le app non aggiornate li scartano senza avvisare. Esporta con versione 1.5.');
-  const guide_sezioni = elenco('guide_sezioni', ['sezione_id', 'guida_id', 'ordine', 'tipo', 'titolo', 'testo', 'media'], 'Sezione di guida');
+  const guide_sezioni = elenco('guide_sezioni', ['sezione_id', 'guida_id', 'ordine', 'tipo', 'titolo', 'testo', 'media', 'frasi', 'compiti'], 'Sezione di guida');
   const zids = new Set();
   guide_sezioni.forEach((z, i) => {
     const dove = `Sezione ${z.sezione_id || i + 1}`;
@@ -349,6 +367,20 @@ export function validateArchive(raw) {
     coord(a, dove);
   });
   collegamenti.forEach(l => { if (l.riferimento_tipo === 'guida' && !gids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": guida "${l.riferimento_id}" inesistente.`); });
+  // 1.6: pagine dei documenti (media di tipo documento), guida della giornata, guide aggiuntive e sezione di destinazione
+  const mediaDoc = new Set(media.filter(m => m.tipo === 'documento').map(m => m.media_id));
+  documenti.forEach(d => {
+    d.pagine = d.pagine.filter(id => { if (mediaDoc.has(id)) return true; avvisi.push(`Documento "${d.documento_id}": pagina "${id}" ${mids.has(id) ? 'non è un media di tipo documento' : 'inesistente fra i media'}, ignorata.`); return false; });
+  });
+  giorni.forEach(g => { if (g.guida_id && !gids.has(g.guida_id)) { avvisi.push(`${g.data}: guida "${g.guida_id}" inesistente.`); g.guida_id = ''; } });
+  attivita.forEach((a, i) => {
+    const dove = `Attività ${a.attivita_id}`;
+    a.guide_extra = elencoIds(isObj((raw.attivita || [])[i]) ? raw.attivita[i].guide_extra : '').filter(id => { if (gids.has(id) && id !== a.guida_id) return true; if (!gids.has(id)) avvisi.push(`${dove}: guida aggiuntiva "${id}" inesistente.`); return false; });
+    if (a.sezione_id) {
+      const z = guide_sezioni.find(x => x.sezione_id === a.sezione_id);
+      if (!z || ![a.guida_id, ...a.guide_extra].includes(z.guida_id)) { avvisi.push(`${dove}: sezione_id "${a.sezione_id}" ${z ? 'non appartiene alle guide dell\'attività' : 'inesistente'}, ignorata.`); a.sezione_id = ''; }
+    }
+  });
 
   // lingue del frasario: i campi devono essere nomi semplici, i codici lingua validi
   let lingue = null;
@@ -490,6 +522,18 @@ export function validateArchive(raw) {
     if (l.riferimento_tipo === 'preparazione' && !preparazione.some(c => c.compito_id === l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": compito "${l.riferimento_id}" inesistente.`);
     if (l.riferimento_tipo === 'scadenza' && !sids.has(l.riferimento_id)) avvisi.push(`Collegamento "${l.etichetta}": scadenza "${l.riferimento_id}" inesistente.`);
   });
+  // 1.6: frasi e compiti collegati ad attività, sezioni di guida e hotel (identificativi, mai testo)
+  const compIds = new Set(preparazione.map(c => c.compito_id));
+  const rifFrasi = (o, i, k, dove) => { const r = isObj(k) ? k.frasi : ''; o.frasi = (Array.isArray(r) ? r.map(str) : o.frasi.split(/[,;\s]+/)).filter(Boolean).filter(id => { if (fids.has(id)) return true; avvisi.push(`${dove}: frase "${id}" inesistente.`); return false; }); };
+  const rifCompiti = (o, k, dove) => { const r = isObj(k) ? k.compiti : ''; o.compiti = (Array.isArray(r) ? r.map(str) : o.compiti.split(/[,;\s]+/)).filter(Boolean).filter(id => { if (compIds.has(id)) return true; avvisi.push(`${dove}: compito "${id}" inesistente.`); return false; }); };
+  attivita.forEach((a, i) => { const k = (raw.attivita || [])[i]; rifFrasi(a, i, k, `Attività ${a.attivita_id}`); rifCompiti(a, k, `Attività ${a.attivita_id}`); });
+  guide_sezioni.forEach((z, i) => { const k = (raw.guide_sezioni || [])[i]; rifFrasi(z, i, k, `Sezione ${z.sezione_id}`); rifCompiti(z, k, `Sezione ${z.sezione_id}`); });
+  hotel.forEach((h, i) => { rifFrasi(h, i, (raw.hotel || [])[i], `Hotel "${h.hotel_id}"`); });
+  if (!['1.6'].includes(versione) && ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5'].includes(versione)) {
+    const usa16 = documenti.some(d => d.pagine.length || d.validita || d.accesso_originale) || attivita.some(a => a.frasi.length || a.compiti.length || a.sezione_id || a.guide_extra.length || a.servizio || a.luogo_partenza || a.luogo_arrivo || a.ora_servizio)
+      || giorni.some(g => g.guida_id) || guide.some(g => g.etichetta_accesso) || guide_sezioni.some(z => TIPI_SEZIONE_16.includes(z.tipo) || z.frasi.length || z.compiti.length) || hotel.some(h => h.documenti.length || h.frasi.length || h.camera || h.pagamento || h.prenotazione_numero);
+    if (usa16) avvisi.push('Campi della revisione 1.6 in un archivio con versione precedente: le app non aggiornate li scartano senza avvisare. Esporta con versione 1.6.');
+  }
   if (versione === '1.2') {
     if (Array.isArray(raw.approfondimenti) && raw.approfondimenti.length) avvisi.push('Approfondimenti presenti: verranno mostrati in una versione successiva dell\'app.');
     if (Array.isArray(raw.ristoranti) && raw.ristoranti.length) avvisi.push('Ristoranti presenti: verranno mostrati in una versione successiva dell\'app.');
@@ -1399,29 +1443,142 @@ export function mediaRequired(arch) {
   (arch.guide || []).forEach(g => { g.immagine && usati.add(g.immagine); g.voucher_immagine && usati.add(g.voucher_immagine); });
   (arch.piatti || []).forEach(d => d.immagine && usati.add(d.immagine));
   (arch.guide_sezioni || []).forEach(z => (z.media || []).forEach(id => usati.add(id)));
+  (arch.documenti || []).forEach(d => (d.pagine || []).forEach(id => usati.add(id)));
   return (arch.media || []).filter(m => usati.has(m.media_id));
 }
-// Risorse di un'attività raggruppate per azione rapida. I documenti seguono la regola esistente: sono apribili solo con un collegamento.
+// 1.6: un documento si apre senza rete solo se ha pagine (immagini nel pacchetto); altrimenti online tramite un collegamento
+// di riferimento_tipo "documento" o il link Drive; senza né l'uno né l'altro non è apribile da qui.
+export function documentOf(arch, id) { return id ? (arch.documenti || []).find(d => d.documento_id === id) || null : null; }
+export function documentAccess(arch, d) {
+  const l = linksFor(arch, 'documento', d.documento_id)[0] || null;
+  const online = l ? { url: l.url, etichetta: l.etichetta, richiede_rete: l.richiede_rete, tipo: l.tipo } : (safeUrl(d.url_drive) ? { url: d.url_drive, etichetta: 'Originale online', richiede_rete: true, tipo: 'documento' } : null);
+  return { offline: (d.pagine || []).length > 0, link: l, online };
+}
+const RE_BIGLIETTO = /bigliett|voucher|ticket|imbarco|boarding/i;
+// Risorse di un'attività raggruppate per azione rapida. Un documento con pagine è una risorsa offline ({ documento }),
+// uno con un collegamento è un link; chi non ha né l'uno né l'altro resta solo come indicazione.
 const TIPI_BIGLIETTO = ['biglietto', 'voucher', 'checkin'];
+export function documentResources(arch, ids) {
+  const docs = (ids || []).map(id => documentOf(arch, id)).filter(Boolean).map(d => ({ d, ...documentAccess(arch, d) }));
+  const comeBiglietto = x => (x.link && TIPI_BIGLIETTO.includes(x.link.tipo)) || RE_BIGLIETTO.test(`${x.d.tipo} ${x.d.titolo}`);
+  const risorsa = x => x.offline ? { documento: x.d.documento_id, etichetta: x.d.titolo || x.d.documento_id, tipo: 'documento', validita: x.d.validita }
+    : { ...x.online, etichetta: x.d.titolo || x.online.etichetta, documento_online: x.d.documento_id };
+  const apribili = docs.filter(x => x.offline || x.online);
+  return {
+    biglietti: apribili.filter(comeBiglietto).map(risorsa),
+    documenti: apribili.filter(x => !comeBiglietto(x)).map(risorsa),
+    nonApribili: docs.filter(x => !x.offline && !x.online).map(x => x.d),
+  };
+}
 export function activityActions(arch, a) {
   const g = guideOf(arch, a.guida_id);
+  const extra = (a.guide_extra || []).map(id => guideOf(arch, id)).filter(Boolean);
   const la = linksFor(arch, 'attivita', a.attivita_id), lg = g ? linksFor(arch, 'guida', g.guida_id) : [];
   const tutti = [...la, ...lg.filter(l => !la.some(x => x.url === l.url))];
-  const docs = (a.documenti || []).map(id => (arch.documenti || []).find(d => d.documento_id === id)).filter(Boolean)
-    .map(d => ({ d, l: linksFor(arch, 'documento', d.documento_id)[0] || null }));
-  const comeBiglietto = x => x.l && (TIPI_BIGLIETTO.includes(x.l.tipo) || /bigliett|voucher|ticket|imbarco/i.test(`${x.d.tipo} ${x.d.titolo}`));
+  const docs = documentResources(arch, a.documenti);
   const mappeStatiche = g ? guideSections(arch, g.guida_id).filter(z => z.tipo === 'mappa').flatMap(z => z.media) : [];
   return {
-    guida: g,
+    guida: g, guideExtra: extra,
     mappe: tutti.filter(l => l.tipo === 'mappa'), mappeStatiche,
-    biglietti: [...docs.filter(comeBiglietto).map(x => ({ ...x.l, etichetta: x.d.titolo || x.l.etichetta })), ...tutti.filter(l => TIPI_BIGLIETTO.includes(l.tipo))],
-    documenti: docs.filter(x => x.l && !comeBiglietto(x)).map(x => ({ ...x.l, etichetta: x.d.titolo || x.l.etichetta })),
-    nonApribili: docs.filter(x => !x.l).map(x => x.d),
+    biglietti: [...docs.biglietti, ...tutti.filter(l => TIPI_BIGLIETTO.includes(l.tipo))],
+    documenti: [...docs.documenti, ...tutti.filter(l => l.tipo === 'documento')],
+    nonApribili: docs.nonApribili,
     siti: tutti.filter(l => l.tipo === 'sito'),
-    altri: tutti.filter(l => !['mappa', 'sito', ...TIPI_BIGLIETTO].includes(l.tipo)),
+    altri: tutti.filter(l => !['mappa', 'sito', 'documento', ...TIPI_BIGLIETTO].includes(l.tipo)),
     tutti: tutti.map(l => l.url),
     indirizzo: a.indirizzo_locale || a.indirizzo || (g && (g.indirizzo_locale || g.indirizzo)) || '',
+    frasi: phrasesFor(arch, a.frasi, a.frasi && a.frasi.length ? '' : [a.descrizione, a.indicazioni, a.info_pratiche, a.avvertenze].join('\n')),
+    compiti: tasksFor(arch, a.compiti),
   };
+}
+// Frasi per identificativo; in mancanza, quelle citate nel testo (transizione dagli archivi che scrivono "frase P37").
+export function phrasesFor(arch, ids, testoFallback = '') {
+  const l = (ids || []).map(id => (arch.frasi || []).find(f => f.frase_id === id)).filter(Boolean);
+  return l.length || !testoFallback ? l : phrasesCited(arch, testoFallback);
+}
+export function tasksFor(arch, ids) { return (ids || []).map(id => (arch.preparazione || []).find(c => c.compito_id === id)).filter(Boolean); }
+// Etichetta del pulsante che apre una guida: quella scritta nell'archivio, altrimenti una generica per formato.
+export function guideAccessLabel(g) { return (g && g.etichetta_accesso) || (isGastro(g) ? 'Il nostro menu' : 'Scopri il luogo'); }
+// Riga del servizio di un trasporto: "CA974 · Venezia VCE → Pechino PEK · parte 21:15 · da verificare". Vuota se non c'è nulla.
+export function serviceLine(a) {
+  const tratta = a.luogo_partenza || a.luogo_arrivo ? [a.luogo_partenza, a.luogo_arrivo].filter(Boolean).join(' → ') : '';
+  const parti = [a.servizio, tratta, a.ora_servizio ? `partenza prevista ${a.ora_servizio}` : ''].filter(Boolean);
+  if (!parti.length) return null;
+  return { testo: parti.join(' · '), servizio: a.servizio || '', tratta, ora: a.ora_servizio || '', daVerificare: !!a.ora_servizio && a.ora_servizio_stato !== 'verificata' };
+}
+// 1.6: quando c'è l'orario di partenza del servizio e l'orario principale della card è diverso, l'etichetta dice che cosa è
+// quell'orario. Prima il titolo dell'attività (check-in, imbarco, ritrovo, stazione, aeroporto, porto), poi il tipo.
+export function mainTimeLabel(a) {
+  if (!a.ora_servizio || !a.ora_inizio || a.ora_servizio === a.ora_inizio) return '';
+  const t = String(a.titolo || '').toLowerCase();
+  if (/check[\s-]?in/.test(t)) return 'Check-in';
+  if (/imbarco|boarding|gate/.test(t)) return 'Imbarco';
+  if (/ritrovo|appuntamento|meeting|incontro/.test(t)) return 'Ritrovo';
+  if (['trasferimento', 'taxi'].includes(a.tipo)) return 'Trasferimento';
+  if (/stazione/.test(t)) return 'In stazione';
+  if (/aeroporto|airport/.test(t)) return 'In aeroporto';
+  if (/porto|terminal|molo/.test(t)) return 'Al terminal';
+  if (a.tipo === 'volo') return 'Check-in';
+  if (['treno', 'traghetto', 'bus', 'trasporto'].includes(a.tipo)) return 'Convocazione';
+  if (['escursione', 'tour', 'visita'].includes(a.tipo)) return 'Ritrovo';
+  return 'Appuntamento';
+}
+// 1.6: il blocco prenotazione dell'hotel è strutturato se almeno una colonna nuova è compilata; allora la prosa non si mostra.
+const CAMPI_PRENOTAZIONE_HOTEL = ['check_in_ora', 'check_out_ora', 'camera', 'colazione', 'extra', 'pagamento', 'prenotazione_numero', 'conferma_numero', 'servizi_inclusi', 'richieste', 'cancellazione'];
+export function hotelBookingStructured(h) { return CAMPI_PRENOTAZIONE_HOTEL.some(k => str(h[k])) || (h.frasi || []).length > 0; }
+
+// ---------- 1.6: marcatori di testo ----------
+// Riga per riga, senza HTML: "## " sottotitolo, "- " voce di elenco, "1) " passo numerato, "> testo | traduzione" campo da copiare,
+// "Etichetta = ON/OFF" interruttore e "Etichetta = valore" riga di valore (solo tipo impostazioni),
+// "nome | cinese | codice | posizione | descrizione" (solo tipo elenco, asterisco iniziale = voce prioritaria), **grassetto** dentro il testo.
+// Ritorna blocchi { tipo, ... }; il grassetto è un elenco di segmenti { t, b } già pronti per l'interfaccia (che fa l'escape).
+export function inlineSegments(testo) {
+  const out = []; const t = String(testo || '');
+  const re = /\*\*([^*]+?)\*\*/g; let i = 0, m;
+  while ((m = re.exec(t))) { if (m.index > i) out.push({ t: t.slice(i, m.index), b: false }); out.push({ t: m[1], b: true }); i = m.index + m[0].length; }
+  if (i < t.length) out.push({ t: t.slice(i), b: false });
+  return out;
+}
+const RE_PASSO = /^(\d{1,2})[).]\s+(.+)$/, RE_TITOLO = /^##\s+(.+)$/, RE_VOCE = /^[-•]\s+(.+)$/, RE_COPIA = /^>\s*(.+)$/, RE_IMPOST = /^(.+?)\s*=\s*(.+)$/;
+export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'grassetto'] } = {}) {
+  const righe = String(testo || '').split('\n').map(r => r.trim()).filter(Boolean);
+  const out = [];
+  const ultimo = () => out[out.length - 1];
+  const tutto = base === 'tutto';
+  for (const r of righe) {
+    let m;
+    if ((m = RE_TITOLO.exec(r)) && (tutto || base.includes('titolo'))) { out.push({ tipo: 'titolo', testo: m[1] }); continue; }
+    if (tipo === 'elenco' && r.includes('|')) {
+      const campi = r.replace(/^\*\s*/, '').split('|').map(x => x.trim());
+      out.push({ tipo: 'riga', priorita: r.startsWith('*'), nome: campi[0] || '', cinese: campi[1] || '', codice: campi[2] || '', posizione: campi[3] || '', descrizione: campi.slice(4).filter(Boolean).join(' · ') });
+      continue;
+    }
+    if ((m = RE_COPIA.exec(r)) && (tutto || base.includes('copia'))) {
+      const [v, ...tr] = m[1].split('|').map(x => x.trim());
+      const b = { tipo: 'copia', testo: v, traduzione: tr.filter(Boolean).join(' | ') };
+      const u = ultimo(); if (u && u.tipo === 'passo') u.figli.push(b); else out.push(b);
+      continue;
+    }
+    if ((m = RE_PASSO.exec(r)) && (tutto || base.includes('passo'))) { out.push({ tipo: 'passo', numero: m[1], testo: m[2], figli: [] }); continue; }
+    if ((m = RE_VOCE.exec(r)) && (tutto || base.includes('voce'))) {
+      const u = ultimo();
+      if (u && u.tipo === 'passo') { u.figli.push({ tipo: 'voce', testo: m[1] }); continue; }
+      if (u && u.tipo === 'elenco') u.voci.push(m[1]); else out.push({ tipo: 'elenco', voci: [m[1]] });
+      continue;
+    }
+    if (tipo === 'impostazioni' && (m = RE_IMPOST.exec(r))) {
+      const v = m[2].trim(), on = /^(on|acceso|attiv[oa]|sì|si)$/i.test(v), off = /^(off|spento|disattiv[oa]|no)$/i.test(v);
+      out.push(on || off ? { tipo: 'interruttore', etichetta: m[1].trim(), acceso: on } : { tipo: 'valore', etichetta: m[1].trim(), valore: v });
+      continue;
+    }
+    out.push({ tipo: 'testo', testo: r });
+  }
+  return out;
+}
+// Vero se il testo usa almeno un marcatore: altrimenti chi disegna può tenere la resa precedente (elenco automatico delle righe brevi).
+export function hasMarkup(testo, tipo = '') {
+  const t = String(testo || '');
+  return /(^|\n)\s*(##\s|-\s|•\s|\d{1,2}\)\s|>\s)/.test(t) || /\*\*[^*]+\*\*/.test(t) || (tipo === 'elenco' && t.includes('|')) || (tipo === 'impostazioni' && /=\s*\S/.test(t));
 }
 
 // ---------- 1.4: pacchetto immagini ----------
