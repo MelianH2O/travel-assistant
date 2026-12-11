@@ -7,12 +7,12 @@ export const SCHEMA_SUPPORTATI = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6
 export const TIPI_CONTENITORE = ['valigia', 'trolley', 'zaino', 'borsa', 'indossato', 'altro'];
 export const VERSIONE_BACKUP = 1;
 // 1.4 — Guide del giorno
-export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'aggiunte', 'come_funziona', 'accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco', 'altro'];
+export const TIPI_SEZIONE = ['descrizione', 'perche', 'storia', 'cosa_osservare', 'curiosita', 'cosa_fare', 'consigli', 'orari', 'biglietti', 'come_arrivare', 'mappa', 'galleria', 'aggiunte', 'come_funziona', 'accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco', 'avvertenze', 'altro'];
 // 1.6 — Revisione usabilità 02: sezioni operative
-export const TIPI_SEZIONE_16 = ['accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco'];
+export const TIPI_SEZIONE_16 = ['accesso', 'procedura', 'condizioni', 'impostazioni', 'elenco', 'avvertenze'];
 export const VALIDITA_DOCUMENTO = ['titolo', 'copia'];
 export const STATI_ORA_SERVIZIO = ['verificata', 'da verificare'];
-export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', aggiunte: 'Aggiunte', come_funziona: 'Come funziona', accesso: 'Come si entra', procedura: 'Procedura', condizioni: 'Condizioni e regole', impostazioni: 'Impostazioni', elenco: 'Elenco', altro: '' };
+export const TITOLO_SEZIONE = { descrizione: 'Il luogo', perche: 'Perché vale la pena', storia: 'Storia e contesto', cosa_osservare: 'Cosa osservare', curiosita: 'Curiosità', cosa_fare: 'Cosa fare', consigli: 'Consigli pratici', orari: 'Orari', biglietti: 'Biglietti', come_arrivare: 'Come arrivare', mappa: 'Mappe e percorsi', galleria: 'Immagini', aggiunte: 'Aggiunte', come_funziona: 'Come funziona', accesso: 'Come si entra', procedura: 'Procedura', condizioni: 'Condizioni e regole', impostazioni: 'Impostazioni', elenco: 'Elenco', avvertenze: 'Attenzione', altro: '' };
 export const TIPI_MEDIA = ['foto', 'mappa', 'piatto', 'documento'];
 // 1.5 — Schede gastronomiche
 export const FORMATI_GUIDA = ['gastronomica'];
@@ -355,9 +355,15 @@ export function validateArchive(raw) {
     if (ord !== null && !Number.isFinite(ord)) errori.push(`${dove}: ordine "${z.ordine}" non numerico.`);
     z.ordine = ord;
     z.tipo = (z.tipo || 'altro').toLowerCase();
+    if (z.tipo === 'avvertenza') z.tipo = 'avvertenze';   // 0.13.0: nel foglio reale compare al singolare
     if (!TIPI_SEZIONE.includes(z.tipo)) { avvisi.push(`${dove}: tipo "${z.tipo}" sconosciuto, mostrato come sezione generica.`); z.tipo = 'altro'; }
     const mraw = isObj((raw.guide_sezioni || [])[i]) ? raw.guide_sezioni[i].media : '';
     z.media = elencoIds(mraw).filter(id => { if (mids.has(id)) return true; avvisi.push(`${dove}: media "${id}" inesistente.`); return false; });
+    // 0.13.0: una riga "[M123]" nel testo colloca quell'immagine lì (vicino al passo); un identificativo sconosciuto viene tolto con avviso.
+    z.testo = String(z.testo || '').split('\n').filter(r => { const m = RE_IMMAGINE.exec(r.trim()); if (!m || mids.has(m[1])) return true; avvisi.push(`${dove}: immagine "${m[1]}" citata nel testo inesistente fra i media, tolta.`); return false; }).join('\n');
+    // Tracciabilità (decisione dell'11/12/2026): un'immagine citata nel testo deve stare anche nella colonna media della sezione.
+    // Se manca, l'app la associa da sé (così resta nel conteggio delle risorse senza rete) e lo segnala perché il foglio venga corretto.
+    imagesCited(z.testo).forEach(id => { if (!z.media.includes(id)) { z.media.push(id); avvisi.push(`${dove}: immagine "${id}" citata nel testo ma assente dalla colonna media della sezione: aggiungerla nel foglio.`); } });
     if (!z.testo && !z.media.length) avvisi.push(`${dove}: sezione vuota, non verrà mostrata.`);
   });
   attivita.forEach(a => {
@@ -1442,7 +1448,7 @@ export function mediaRequired(arch) {
   (arch.attivita || []).forEach(a => a.immagine && usati.add(a.immagine));
   (arch.guide || []).forEach(g => { g.immagine && usati.add(g.immagine); g.voucher_immagine && usati.add(g.voucher_immagine); });
   (arch.piatti || []).forEach(d => d.immagine && usati.add(d.immagine));
-  (arch.guide_sezioni || []).forEach(z => (z.media || []).forEach(id => usati.add(id)));
+  (arch.guide_sezioni || []).forEach(z => { (z.media || []).forEach(id => usati.add(id)); imagesCited(z.testo).forEach(id => usati.add(id)); });
   (arch.documenti || []).forEach(d => (d.pagine || []).forEach(id => usati.add(id)));
   return (arch.media || []).filter(m => usati.has(m.media_id));
 }
@@ -1460,12 +1466,15 @@ const RE_BIGLIETTO = /bigliett|voucher|ticket|imbarco|boarding/i;
 const TIPI_BIGLIETTO = ['biglietto', 'voucher', 'checkin'];
 export function documentResources(arch, ids) {
   const docs = (ids || []).map(id => documentOf(arch, id)).filter(Boolean).map(d => ({ d, ...documentAccess(arch, d) }));
-  const comeBiglietto = x => (x.link && TIPI_BIGLIETTO.includes(x.link.tipo)) || RE_BIGLIETTO.test(`${x.d.tipo} ${x.d.titolo}`);
+  // 0.13.0: la validità dichiarata prevale sul titolo: un "titolo" è sempre un biglietto, una "copia" è una conferma di consultazione
+  // (va fra i Documenti, non fra i Biglietti). Fra i biglietti i titoli validi vengono prima.
+  const comeBiglietto = x => x.d.validita === 'titolo' || (x.d.validita !== 'copia' && ((x.link && TIPI_BIGLIETTO.includes(x.link.tipo)) || RE_BIGLIETTO.test(`${x.d.tipo} ${x.d.titolo}`)));
   const risorsa = x => x.offline ? { documento: x.d.documento_id, etichetta: x.d.titolo || x.d.documento_id, tipo: 'documento', validita: x.d.validita }
-    : { ...x.online, etichetta: x.d.titolo || x.online.etichetta, documento_online: x.d.documento_id };
+    : { ...x.online, etichetta: x.d.titolo || x.online.etichetta, documento_online: x.d.documento_id, validita: x.d.validita };
   const apribili = docs.filter(x => x.offline || x.online);
+  const primaITitoli = (x, y) => (y.d.validita === 'titolo') - (x.d.validita === 'titolo');
   return {
-    biglietti: apribili.filter(comeBiglietto).map(risorsa),
+    biglietti: apribili.filter(comeBiglietto).sort(primaITitoli).map(risorsa),
     documenti: apribili.filter(x => !comeBiglietto(x)).map(risorsa),
     nonApribili: docs.filter(x => !x.offline && !x.online).map(x => x.d),
   };
@@ -1502,9 +1511,52 @@ export function guideAccessLabel(g) { return (g && g.etichetta_accesso) || (isGa
 // Riga del servizio di un trasporto: "CA974 · Venezia VCE → Pechino PEK · parte 21:15 · da verificare". Vuota se non c'è nulla.
 export function serviceLine(a) {
   const tratta = a.luogo_partenza || a.luogo_arrivo ? [a.luogo_partenza, a.luogo_arrivo].filter(Boolean).join(' → ') : '';
-  const parti = [a.servizio, tratta, a.ora_servizio ? `partenza prevista ${a.ora_servizio}` : ''].filter(Boolean);
+  const etichetta = serviceTimeLabel(a);
+  // 0.13.0: "da verificare" senza orario (es. l'orario del buffet non ancora noto) produce comunque la riga, senza inventare l'ora.
+  const senzaOra = !a.ora_servizio && a.ora_servizio_stato === 'da verificare';
+  const parti = [a.servizio, tratta, a.ora_servizio ? `${etichetta.toLowerCase()} ${a.ora_servizio}` : senzaOra ? `${etichetta.toLowerCase()} da verificare` : ''].filter(Boolean);
   if (!parti.length) return null;
-  return { testo: parti.join(' · '), servizio: a.servizio || '', tratta, ora: a.ora_servizio || '', daVerificare: !!a.ora_servizio && a.ora_servizio_stato !== 'verificata' };
+  const t = serviceWindow(a);
+  return { testo: parti.join(' · '), servizio: a.servizio || '', tratta, ora: a.ora_servizio || '', etichetta, fine: t.fine, durata: t.durata, daVerificare: senzaOra || (!!a.ora_servizio && a.ora_servizio_stato !== 'verificata') };
+}
+// 0.13.0: che cosa è l'orario del servizio, secondo la natura dell'attività: partenza di un mezzo, inizio di un tour, orario del locale…
+export function serviceTimeLabel(a) {
+  const t = String(a.titolo || '').toLowerCase(), tipo = a.tipo || '';
+  if (['volo', 'treno', 'traghetto', 'trasferimento'].includes(tipo)) return 'Partenza';
+  if (tipo === 'ristorante') return /colazion|buffet|breakfast/.test(t) ? 'Orario del buffet' : 'Orario del locale';
+  if (['escursione', 'evento'].includes(tipo)) return 'Inizio';
+  if (tipo === 'attrazione') return /prenot|fascia|ingresso|visita/.test(t) ? 'Ingresso' : 'Apertura';
+  if (tipo === 'hotel') return /check[\s-]?out/.test(t) ? 'Check-out entro' : 'Check-in dalle';
+  return 'Orario';
+}
+// Minuti fra due orari HH:MM (notte compresa); null se non calcolabili.
+export function minutesBetween(a, b) {
+  if (!RE_ORA.test(a || '') || !RE_ORA.test(b || '')) return null;
+  const m = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+  let d = m(b) - m(a); if (d < 0) d += 24 * 60;
+  return d;
+}
+export function fmtDurata(min) { if (!Number.isFinite(min) || min <= 0) return ''; const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`; }
+// 0.13.0: quando l'orario del servizio è diverso da quello della card, la fine della finestra (ora_fine) appartiene al servizio:
+// "10:15 ritrovo" e "tour 10:30–13:00", non "10:15–13:00". La durata è quella del servizio.
+export function serviceWindow(a) {
+  const distinto = !!a.ora_servizio && !!a.ora_inizio && a.ora_servizio !== a.ora_inizio;
+  let fine = a.ora_servizio && a.ora_fine && a.ora_fine !== a.ora_servizio ? a.ora_fine : '';
+  // Se la finestra della card finisce prima che il servizio cominci (l'attesa in stazione 10:00–10:50 di un treno delle 11:00),
+  // la fine non è del servizio: niente arrivo né durata. Solo un mezzo può arrivare "il giorno dopo" (volo notturno).
+  const notte = ['volo', 'treno', 'traghetto', 'bus', 'trasferimento'].includes(a.tipo || '');
+  if (fine && !notte && fine < a.ora_servizio) fine = '';
+  return { distinto, fine, durata: fine ? fmtDurata(minutesBetween(a.ora_servizio, fine)) : '' };
+}
+// Orario principale della card: con un servizio distinto resta solo l'inizio (ritrovo, check-in), altrimenti la finestra intera.
+export function cardTimeLabel(a) { return serviceWindow(a).distinto ? a.ora_inizio : timeLabel(a); }
+// 0.13.0, Tassista: solo la destinazione finale. Nome e indirizzo in lingua locale; come traduzione discreta il luogo d'arrivo
+// (ultimo tratto se il testo descrive un percorso "A → B"), poi la località, poi il titolo. Mai la partenza né il percorso.
+export function taxiDestination(a) {
+  const ultimoTratto = t => String(t || '').split(/\s*(?:→|->|—>)\s*/).filter(Boolean).pop() || '';
+  const latino = ultimoTratto(a.luogo_arrivo) || ultimoTratto(a.localita) || ultimoTratto(a.titolo);
+  // Anche il nome locale può descrivere un percorso ("广州东站 → 深圳站"): al tassista va solo l'arrivo.
+  return { nome: ultimoTratto(a.nome_locale), indirizzo: ultimoTratto(a.indirizzo_locale), latino, stato: a.stato_indirizzo || '', verificato: addressVerified(a) };
 }
 // 1.6: quando c'è l'orario di partenza del servizio e l'orario principale della card è diverso, l'etichetta dice che cosa è
 // quell'orario. Prima il titolo dell'attività (check-in, imbarco, ritrovo, stazione, aeroporto, porto), poi il tipo.
@@ -1540,6 +1592,11 @@ export function inlineSegments(testo) {
   return out;
 }
 const RE_PASSO = /^(\d{1,2})[).]\s+(.+)$/, RE_TITOLO = /^##\s+(.+)$/, RE_VOCE = /^[-•]\s+(.+)$/, RE_COPIA = /^>\s*(.+)$/, RE_IMPOST = /^(.+?)\s*=\s*(.+)$/;
+// 0.13.0: "[M123]" su una riga da sola = l'immagine M123 va qui (dentro un passo resta sotto quel passo). Solo nelle sezioni di guida.
+const RE_IMMAGINE = /^\[([A-Za-z0-9][A-Za-z0-9._-]{0,63})\]$/;
+// Media della sezione che non sono già collocati nel testo con "[M123]": sono quelli da mostrare in coda.
+export function mediaOutsideText(z) { const c = imagesCited(z.testo); return (z.media || []).filter(id => !c.includes(id)); }
+export function imagesCited(testo) { return String(testo || '').split('\n').map(r => RE_IMMAGINE.exec(r.trim())).filter(Boolean).map(m => m[1]); }
 export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'grassetto'] } = {}) {
   const righe = String(testo || '').split('\n').map(r => r.trim()).filter(Boolean);
   const out = [];
@@ -1548,6 +1605,11 @@ export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'gras
   for (const r of righe) {
     let m;
     if ((m = RE_TITOLO.exec(r)) && (tutto || base.includes('titolo'))) { out.push({ tipo: 'titolo', testo: m[1] }); continue; }
+    if ((m = RE_IMMAGINE.exec(r)) && (tutto || base.includes('immagine'))) {
+      const b = { tipo: 'immagine', media: m[1] };
+      const u = ultimo(); if (u && u.tipo === 'passo') u.figli.push(b); else out.push(b);
+      continue;
+    }
     if (tipo === 'elenco' && r.includes('|')) {
       const campi = r.replace(/^\*\s*/, '').split('|').map(x => x.trim());
       out.push({ tipo: 'riga', priorita: r.startsWith('*'), nome: campi[0] || '', cinese: campi[1] || '', codice: campi[2] || '', posizione: campi[3] || '', descrizione: campi.slice(4).filter(Boolean).join(' · ') });
@@ -1571,6 +1633,8 @@ export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'gras
       out.push(on || off ? { tipo: 'interruttore', etichetta: m[1].trim(), acceso: on } : { tipo: 'valore', etichetta: m[1].trim(), valore: v });
       continue;
     }
+    // 0.13.0: una riga di testo semplice subito dopo un passo (o dentro di esso) appartiene a quel passo, come un capoverso.
+    { const u = ultimo(); if (u && u.tipo === 'passo') { u.figli.push({ tipo: 'testo', testo: r }); continue; } }
     out.push({ tipo: 'testo', testo: r });
   }
   return out;
@@ -1578,7 +1642,7 @@ export function markupBlocks(testo, tipo = '', { base = ['titolo', 'voce', 'gras
 // Vero se il testo usa almeno un marcatore: altrimenti chi disegna può tenere la resa precedente (elenco automatico delle righe brevi).
 export function hasMarkup(testo, tipo = '') {
   const t = String(testo || '');
-  return /(^|\n)\s*(##\s|-\s|•\s|\d{1,2}\)\s|>\s)/.test(t) || /\*\*[^*]+\*\*/.test(t) || (tipo === 'elenco' && t.includes('|')) || (tipo === 'impostazioni' && /=\s*\S/.test(t));
+  return /(^|\n)\s*(##\s|-\s|•\s|\d{1,2}\)\s|>\s|\[[A-Za-z0-9][A-Za-z0-9._-]*\]\s*(\n|$))/.test(t) || /\*\*[^*]+\*\*/.test(t) || (tipo === 'elenco' && t.includes('|')) || (tipo === 'impostazioni' && /=\s*\S/.test(t));
 }
 
 // ---------- 1.4: pacchetto immagini ----------

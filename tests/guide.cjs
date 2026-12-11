@@ -135,12 +135,12 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Card: le immagini importate si vedono (3 su 4 attività ne hanno una)', img.length === 3 && img.every(Boolean), JSON.stringify(img));
   check('Card senza immagine: nessuna colonna vuota, il testo parte dal bordo della card', await p.evaluate(() => { const k = document.querySelector('.acard[data-att="A07"]'); return k.classList.contains('noimg') && !k.querySelector('.mbox') && k.querySelector('.acard-main').getBoundingClientRect().left - k.getBoundingClientRect().left < 20; }));
   check('Varianti dal tipo di attività: esperienza per la visita, compatta per il ristorante', await p.locator('.acard.v-exp[data-att="A04"]').count() === 1 && await p.locator('.acard.v-cmp[data-att="A05"]').count() === 1 && await p.evaluate(() => document.querySelector('.acard[data-att="A04"] .acard-imgw').getBoundingClientRect().height > document.querySelector('.acard[data-att="A05"] .acard-imgw').getBoundingClientRect().height + 30));
-  check('Card: categoria, stato della prenotazione e blocco pratico visibili senza aprire nulla', (await p.textContent('.acard[data-att="A04"] .acard-cat')).includes('Visita') && (await p.textContent('.acard[data-att="A05"] .acard-stato')).includes('Confermato') && await p.locator('.acard[data-att="A04"] .acard-info .ainfo-r').count() >= 3 && await p.locator('.acard details.acard-fold[open]').count() === 0 && await p.locator('.acard[data-att="A04"] .acard-acts .mini').first().isVisible());
-  check('Card: guida raggiungibile da un collegamento esplicito (0.12.0: l\'immagine apre la tendina, non la guida)', await p.locator('.acard[data-att="A04"] a.acard-imgw').count() === 0 && await p.locator('.acard[data-att="A04"] a.acard-guide[href="#guida/G01/A04"]').count() === 1 && await p.locator('.acard[data-att="A05"] .acard-guide').count() === 0);
-  check('Card: azioni e copia indirizzo abbastanza grandi per il dito (almeno 44 px)', await p.$$eval('.acard-acts .mini, .ainfo-copy, .acard-guide', els => els.every(e => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.width >= 44; })));
-  check('Card: nessuna azione doppia nella stessa card', await p.$$eval('.acard', ks => ks.every(k => { const t = [...k.querySelectorAll('.acard-acts .mini > span:not(.ico):not(.net):not(.n)')].map(e => e.textContent.trim()); return t.length > 0 && t.every(Boolean) && new Set(t).size === t.length; })));
+  check('Card: categoria, stato della prenotazione e blocco pratico visibili senza aprire nulla', (await p.textContent('.acard[data-att="A04"] .acard-cat')).includes('Visita') && (await p.textContent('.acard[data-att="A05"] .acard-stato')).includes('Confermato') && await p.locator('.acard[data-att="A04"] .acard-info .ainfo-r').count() >= 1 && await p.locator('.acard details.acard-fold[open]').count() === 0 && await p.locator('.acard[data-att="A04"] .acard-acts .mini').first().isVisible());
+  check('Card: la guida si apre dal pulsante principale e dalla testa della card (0.13.0)', await p.locator('.acard[data-att="A04"] a.acard-imgw').count() === 0 && await p.locator('.acard[data-att="A04"] a.acard-primary[href="#guida/G01/A04"]').count() === 1 && await p.locator('.acard[data-att="A04"] a.acard-open[href="#guida/G01/A04"]').count() === 1 && await p.locator('.acard[data-att="A05"] .acard-guide, .acard[data-att="A05"] .acard-primary').count() === 0);
+  check('Card: azioni e copia indirizzo abbastanza grandi per il dito (almeno 44 px)', await p.$$eval('.acard-acts .mini, .ainfo-copy, .acard-guide, .acard-primary', els => els.every(e => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.width >= 44; })));
+  check('Card: nessuna azione doppia nella stessa card', await p.$$eval('.acard', ks => ks.every(k => { const t = [...k.querySelectorAll('.acard-acts .mini > span:not(.ico):not(.net):not(.n)')].map(e => e.textContent.trim()); return t.every(Boolean) && new Set(t).size === t.length; })));
   check('Card: nessun elemento esce dallo schermo', !(await fuoriSchermo(p)));
-  check('Card: "Spesa" su ogni attività, come prima', await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 4);
+  check('Card: "Spesa" su ogni attività in cui si paga; non sulla scheda essenziale (passeggiata, 0.13.0)', await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 3 && await p.locator('.acard[data-att="A07"] .mini').count() === 0 && await p.locator('.acard[data-att="A06"] a[href^="#spesa/nuova/"]').count() === 1);
   check('Card: Tassista dove c\'è un indirizzo locale', await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
   check('Card: avvertenza in evidenza', (await p.textContent('.acard[data-att="A04"] .acard-warn')).includes('Pavimentazione'));
   check('0.12.0: testo originale, spostamenti e note tolti dalle giornate con attività', await p.locator('details.prog-testo, details[data-group="prog:spo"], details[data-group="prog:note"]').count() === 0);
@@ -157,10 +157,12 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   await p.click('.acard[data-att="A04"] [data-act="act-sheet"][data-k="mappe"]'); await p.waitForSelector('#sheet');
   await p.mouse.click(195, 60); await p.waitForTimeout(150);
   check('Elenco: si chiude toccando fuori', await p.locator('#sheet').count() === 0);
-  await p.click('.acard[data-att="A04"] .acard-fold > summary'); await p.waitForTimeout(250);
-  check('0.12.0: la card si apre come tendina e mostra il blocco pratico', await p.locator('.acard[data-att="A04"] .acard-fold[open]').count() === 1 && await p.locator('.acard[data-att="A04"] [data-act="copy-addr"]').isVisible());
-  await p.click('.acard[data-att="A04"] [data-act="copy-addr"]'); await p.waitForTimeout(200);
-  check('Copia indirizzo: negli appunti c\'è l\'indirizzo dell\'attività', (await p.evaluate(() => navigator.clipboard.readText())) === (v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo_locale || v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo));
+  await p.click('.acard[data-att="A04"] .acard-more > summary'); await p.waitForTimeout(250);
+  check('0.13.0: con una guida la card non è una tendina; "Da sapere" apre il resto, senza ripetere l\'indirizzo (sta in Tassista e Mappa)', await p.locator('.acard[data-att="A04"] .acard-fold').count() === 0 && await p.locator('.acard[data-att="A04"] .acard-more[open] .acard-info').isVisible() && await p.locator('.acard[data-att="A04"] [data-act="copy-addr"]').count() === 0 && await p.locator('.acard[data-att="A04"] .acard-ind').isVisible());
+  await p.click('.acard[data-att="A04"] [data-act="taxi-att"]'); await p.waitForSelector('.taxi-addr');
+  await p.click('#overlay [data-act="copy"]'); await p.waitForTimeout(200);
+  check('Tassista: "Copia destinazione" mette negli appunti l\'indirizzo locale dell\'attività', (await p.evaluate(() => navigator.clipboard.readText())).includes(v14.archivio.attivita.find(a => a.attivita_id === 'A04').indirizzo_locale));
+  await p.click('[data-act="close-overlay"]'); await p.waitForTimeout(150);
 
   // giornata con treno, hotel e trasferimento semplice
   await vai(p, '#programma/2026-11-30', '.acards');
@@ -171,8 +173,8 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Trasferimento semplice: toccandolo si aprono descrizione e Spesa', await p.locator('.aleg[data-att="A11"][open] a[href="#spesa/nuova/A11"]').isVisible() && (await p.textContent('.aleg[data-att="A11"] .aleg-b')).includes('Passaporti'));
   check('Giorno di cambio hotel: check-out e check-in sono le card dei due hotel, con accesso alla scheda', await p.locator('.acard[data-att="A09"][data-ruolo="checkout"][data-hotel="D1"] a[href="#hotel/D1"]').count() >= 1 && await p.locator('.acard[data-att="A21"][data-ruolo="checkin"][data-hotel="D2"] a[href="#hotel/D2"]').count() >= 1 && (await p.textContent('.acard[data-att="A09"] .acard-cat')).includes('Check-out') && await p.locator('#prog-hotel').count() === 0);
   { const c = p.locator('.acard[data-att="A21"]');
-    check('Card di check-in: nome dell\'hotel scritto una sola volta, con nome locale e città nello stesso blocco', (await c.textContent()).split('Hotel Esempio Porto').length === 2 && (await c.locator('.acard-hotel').textContent()).includes('Macao') && (await c.locator('.acard-hotel .zh').count()) === 1);
-    check('Card di check-in e check-out: un solo accesso alla scheda hotel', await c.locator('a[href="#hotel/D2"]').count() === 1 && await p.locator('.acard[data-att="A09"] a[href="#hotel/D1"]').count() === 1);
+    check('Card di check-in: nome dell\'hotel scritto una sola volta, con nome locale e città nello stesso blocco', (await c.textContent()).split('Hotel Esempio Porto').length === 2 && !(await c.locator('.acard-hotel').textContent()).includes('Macao') && (await c.locator('.acard-hotel .zh').count()) === 1);   // 0.13.0: la città del giorno non si ripete
+    check('Card di check-in e check-out: la scheda del soggiorno si apre dal pulsante principale e dalla testa, nessun pulsante "Hotel" doppio (0.13.0)', await c.locator('a.acard-primary[href="#hotel/D2"]').count() === 1 && await c.locator('a.acard-open[href="#hotel/D2"]').count() === 1 && await c.locator('.acard-acts a[href="#hotel/D2"]').count() === 0 && await p.locator('.acard[data-att="A09"] a.acard-primary[href="#hotel/D1"]').count() === 1);
     check('Card di check-in: il voucher dell\'hotel si apre direttamente dalla card', await c.locator('.acard-acts a.mini.doc[href="https://example.org/"]').count() === 1 && (await c.locator('.acard-acts a.mini.doc').textContent()).includes('Voucher'));
     check('Card di check-in: Tassista e Spesa conservati', await c.locator('[data-act="taxi"][data-id="D2"]').count() === 1 && await c.locator('.mini.spesa').count() === 1);
   }
@@ -180,14 +182,14 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('0.12.0: nei giorni con attività resta solo la tendina chiusa dei documenti', (await p.$$eval('.prog-rie > details', e => e.map(x => x.dataset.group + ':' + x.open))).join() === 'prog:doc:false');
   await p.click('details[data-group="prog:doc"] > summary'); await p.waitForTimeout(150);
   check('Documenti del giorno: nella tendina e, in più, accesso diretto dalla card del treno', await p.locator('#prog-docs .row').first().isVisible() && await p.locator('.acard[data-att="A10"] .acard-acts .mini.doc').count() >= 1);
-  check('Avvertenze e note operative restano visibili nella card, fuori dalle tendine', await p.locator('.acard[data-att="A10"] .acard-warn').isVisible() && await p.locator('.acard[data-att="A10"] .acard-info .ainfo-r').count() >= 2);
+  check('Avvertenze e indicazioni restano visibili nella card, senza tendina (0.13.0)', await p.locator('.acard[data-att="A10"] .acard-warn').isVisible() && await p.locator('.acard[data-att="A10"] .acard-ind').isVisible() && await p.locator('.acard[data-att="A10"] .acard-fold, .acard[data-att="A10"] .acard-chev').count() === 0);
   check('Giornata logistica: niente esce dallo schermo', !(await fuoriSchermo(p)));
   await vai(p, '#programma/2026-11-28', '.acards');
   check('Giorno di soggiorno: resta la riga "Hotel di questa notte", una volta sola', await p.locator('#prog-hotel .row').count() === 1 && (await p.textContent('#prog-hotel')).includes('Hotel di questa notte') && !(await p.textContent('.daynav .title')).includes('→'));
 
   // ---------- guida ----------
   await p.evaluate(() => { document.getElementById('view').scrollTop = 260; });
-  await p.evaluate(() => document.querySelector('.acard[data-att="A04"] a.acard-guide').click()); await p.waitForSelector('.ghead');
+  await p.evaluate(() => document.querySelector('.acard[data-att="A04"] a.acard-primary').click()); await p.waitForSelector('.ghead');
   check('Guida: il collegamento della card apre la guida dell\'attività', (await p.evaluate(() => location.hash)) === '#guida/G01/A04' && (await p.textContent('.gtitle')).includes('Quartiere storico'));
   const titoli = await p.$$eval('.gfold[data-tipo]', e => e.map(x => x.dataset.tipo));
   check('Guida: la prima descrizione fa da introduzione sempre visibile, le altre sezioni sono tendine nell\'ordine dell\'archivio', titoli.join() === sez.slice(1).map(s => s.tipo).join() && (await p.textContent('.gintro')).includes('reticolo di vicoli'), titoli.join());
@@ -296,7 +298,7 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   // ---------- archivi senza o con parte delle nuove strutture ----------
   ({ c, p } = await apri(b, { archivio: fArch.a13 }));
   await vai(p, '#programma/2026-11-28', '.acards');
-  check('Archivio 1.3: card senza guida né immagini, azioni di sempre', await p.locator('.acard').count() === 4 && await p.locator('.acard a[href^="#guida/"]').count() === 0 && await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 4 && await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
+  check('Archivio 1.3: card senza guida né immagini, azioni di sempre', await p.locator('.acard').count() === 4 && await p.locator('.acard a[href^="#guida/"]').count() === 0 && await p.locator('.acard a[href^="#spesa/nuova/"]').count() === 3 && await p.locator('.acard[data-att="A04"] [data-act="taxi-att"]').count() === 1);
   await vai(p, '#archivio');
   check('Archivio 1.3: nessun pannello immagini', await p.locator('#media-panel').count() === 0 && (await p.textContent('#view')).includes('1.3'));
   await c.close();

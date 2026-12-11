@@ -166,6 +166,17 @@ Stato: **pubblicata nella 0.10.2 (3 dicembre 2026)**, opzione scelta da Giulia.
 - Nessun campo nuovo: il dettaglio sta in `fonte_cambio` ("commissioni stimate: ..."), campo già sincronizzato. Formato delle spese e sincronizzazione invariati.
 - Le spese registrate prima (senza quel dettaglio) non vengono mai ricalcolate, neanche se modificate.
 
+## Revisione usabilità 03, dopo il collaudo reale (0.13.0, schema 1.6 invariato)
+
+Stato: **approvata da Giulia l'11/12/2026 con le due precisazioni al contratto 1.6; pubblicata con la PR 5**. Riferimento vincolante: documento madre "ALTROVE — Direzione editoriale e architettura dell'informazione" v1.0 (11/12/2026) e prototipi visivi di Nico (comportamento e gerarchia, non estetica). Nessuna funzione nuova; tema "Giada e porcellana" invariato; sync, unione, backup, database, spese non toccati.
+
+- Card del Programma: la testa e il pulsante principale aprono il contenuto pertinente: il menu per un ristorante, la guida per una visita o un treno (con l'etichetta della guida), la scheda del soggiorno per check-in e check-out; senza guida resta la tendina con le indicazioni, se ci sono; una scheda semplice (colazione) è piatta, senza freccia. Sempre visibili: orario con etichetta, titolo, riga del servizio, descrizione, `indicazioni` (punto d'incontro, uscita, varco), stato, avvertenza. Nel "Da sapere" (chiuso) il resto. Indirizzo e nome cinese non si ripetono quando ci sono Tassista o Mappa; la località non si ripete se è la città del giorno o il luogo del servizio. Al massimo tre azioni per riga.
+- Tassista: solo la destinazione finale (nome e indirizzo in lingua locale, grandi; traduzione discreta = luogo d'arrivo, mai la partenza né il percorso), pulsante "Copia destinazione"; per l'hotel resta "Chiama hotel".
+- Orari: l'orario della card è l'appuntamento (Ritrovo, Convocazione, Check-in…); la riga del servizio dice Partenza, Inizio, Ingresso, Orario del buffet/del locale con la finestra `ora_servizio–ora_fine` e la durata; "da verificare" compare anche senza orario.
+- Documenti: `validita = titolo` sempre fra i Biglietti (per primo, apertura diretta se è uno solo), `validita = copia` sempre fra i Documenti; pillola "titolo valido"/"copia" negli elenchi e in Documenti.
+- Guide: in testa alla guida di un trasporto il blocco del servizio (partenza, arrivo, durata, tratta, identificativo); `avvertenze` come riquadro giallo sempre visibile; `come_funziona` aperto sotto l'introduzione; `procedura` aperta all'arrivo, passi come titoli numerati con l'immagine dentro il passo (`[M123]`), frasi da copiare nel passo; fonte e "illustrativa" sull'immagine. Scheda gastronomica aperta dalla card: prima "Il nostro ordine", indirizzo in fondo in "Dove si trova".
+- Contratto 1.6: nessuna colonna nuova; due precisazioni minime (`[M123]`, tipo `avvertenze`) descritte in `SCHEMA.md`.
+
 ## Revisione usabilità 02 (0.12.0, schema 1.6)
 
 Stato: **sviluppata sul ramo `claude/project-thread-61p44h`, in attesa dell'ok per la pubblicazione**. Piano tecnico e contratto 1.6 approvati da Giulia l'11 dicembre 2026.
