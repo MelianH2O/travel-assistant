@@ -210,6 +210,16 @@ const fuoriSchermo = p => p.evaluate(() => document.documentElement.scrollWidth 
   check('Guida: niente esce dallo schermo', !(await fuoriSchermo(p)));
   await p.click('.subhead .sh-back'); await p.waitForSelector('.acards'); await p.waitForTimeout(250);
   check('Guida: Indietro torna allo stesso giorno e alla stessa posizione', (await p.evaluate(() => location.hash)) === '#programma/2026-11-28' && Math.abs(await p.evaluate(() => document.getElementById('view').scrollTop) - 260) < 4);
+  // 0.13.2: la X della guida fa la stessa strada della freccia (Programma, stesso giorno e posizione), non la Home.
+  await p.evaluate(() => { document.getElementById('view').scrollTop = 260; });
+  await p.evaluate(() => document.querySelector('.acard[data-att="A04"] a.acard-primary').click()); await p.waitForSelector('.ghead'); await p.waitForTimeout(250);
+  check('0.13.2: nella guida la X punta al Programma come la freccia, una sola X', await p.getAttribute('.subhead .home-x', 'href') === '#programma/2026-11-28' && await p.getAttribute('.subhead .sh-back', 'href') === '#programma/2026-11-28' && await p.locator('.home-x').count() === 1 && (await p.getAttribute('.subhead .home-x', 'aria-label')).includes('Programma'));
+  await p.click('.subhead .home-x'); await p.waitForSelector('.acards'); await p.waitForTimeout(250);
+  check('0.13.2: la X della guida torna allo stesso giorno e alla stessa posizione', (await p.evaluate(() => location.hash)) === '#programma/2026-11-28' && Math.abs(await p.evaluate(() => document.getElementById('view').scrollTop) - 260) < 4);
+  await vai(p, '#guida/G01/A04', '.ghead');
+  check('0.13.2: guida aperta da un indirizzo diretto, la X porta al giorno dell\'attività', await p.getAttribute('.subhead .home-x', 'href') === '#programma/2026-11-28');
+  await vai(p, '#hotel', '.subhead');
+  check('0.13.2: fuori dalle guide la X porta ancora alla Home', await p.getAttribute('.subhead .home-x', 'href') === '#oggi');
   await vai(p, '#guida/G01', '.ghead');
   check('Guida aperta da sola: azioni dai collegamenti della guida, indirizzo copiabile', await p.locator('.gacts a.mini[href="https://example.org/mappa-locale"]').isVisible() && await p.locator('.gacts .mini').count() === 2 && await p.locator('.gaddr-box [data-act="copy-addr"]').isVisible() && await p.locator('.gacts a[href^="#spesa"]').count() === 0);
   check('Guida: coordinate e sistema cartografico in un dettaglio chiuso, indirizzo e copia sempre visibili', await p.locator('.gaddr-box details.gcoord:not([open])').count() === 1 && !(await p.locator('.gaddr-box details.gcoord > div').isVisible()) && (await p.locator('.gaddr-box details.gcoord > div').textContent()).includes('Sistema cartografico') && await p.locator('.gaddr-box .ainfo-addr').isVisible());
