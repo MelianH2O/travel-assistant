@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import * as Y from './sync.js';
 import * as G from './media.js';
 
-export const APP_VERSION = '0.13.1';
+export const APP_VERSION = '0.13.2';
 
 const DEFAULT_CATEGORIE = ['Cibo', 'Trasporti', 'Ingressi', 'Alloggio', 'Acquisti', 'Altro'];
 const DEFAULT_METODI = ['Contanti', 'Carta', 'App di pagamento'];
@@ -383,8 +383,10 @@ function deadlineWhen(x) { return `${M.formatDateShort(x.data)}${x.ora ? ', ' + 
 function verifPill(x) { return x.stato_verifica === 'verificata' ? '<span class="pill ok">data verificata</span>' : '<span class="pill warn">data da verificare</span>'; }
 function naturaPill(x) { return x.natura === 'interno' ? '<span class="pill neutral">promemoria interno</span>' : x.natura === 'ufficiale' ? '<span class="pill info">scadenza del fornitore</span>' : ''; }
 // Header compatto che resta visibile durante lo scorrimento: indietro, titolo, X per la Home.
-function subHead(titolo, back) {
-  return `<header class="subhead">${back ? `<a class="sh-back" href="${esc(back.href)}" aria-label="Indietro: ${esc(back.label)}">${icon('left')}</a>` : '<span class="sh-pad"></span>'}<span class="sh-title">${esc(titolo)}</span><a class="home-x" href="#oggi" aria-label="Chiudi e torna alla Home">${icon('x')}</a></header>`;
+// 0.13.2: con `chiudi` la X va dove va la freccia (le guide tornano al Programma, non alla Home).
+function subHead(titolo, back, chiudi = null) {
+  const x = chiudi || { href: '#oggi', label: 'Home' };
+  return `<header class="subhead">${back ? `<a class="sh-back" href="${esc(back.href)}" aria-label="Indietro: ${esc(back.label)}">${icon('left')}</a>` : '<span class="sh-pad"></span>'}<span class="sh-title">${esc(titolo)}</span><a class="home-x" href="${esc(x.href)}" aria-label="Chiudi e torna a ${esc(x.label)}">${icon('x')}</a></header>`;
 }
 // Sezione a tendina con contatore sempre visibile. Ricorda se è aperta o chiusa finché l'app resta aperta.
 function fold(key, titolo, conta, html, { aperta = false, tono = '', sotto = '' } = {}) {
@@ -952,7 +954,7 @@ function viewGuida(id, attId, sezId = '') {
   const dalGiorno = sezId.startsWith('d') ? sezId.slice(1) : '';   // aperta dalla giornata (guida del giorno): "d" + data
   if (dalGiorno) sezId = '';
   const back = { href: S.progScroll?.hash && S.progScroll.hash.startsWith('#programma') ? S.progScroll.hash : (att ? `#programma/${att.data}` : dalGiorno ? `#programma/${dalGiorno}` : '#programma'), label: 'Programma' };
-  if (!g) return `${subHead('Guida', back)}<div class="empty">Guida non presente nell'archivio.</div>`;
+  if (!g) return `${subHead('Guida', back, back)}<div class="empty">Guida non presente nell'archivio.</div>`;
   if (M.isGastro(g)) return viewGuidaGastro(g, att, back);   // 1.5: le altre guide proseguono qui sotto, invariate
   const tutte = M.guideSections(a0, g.guida_id);
   // Sempre visibile: la prima "descrizione" con testo fa da introduzione; le sezioni "accesso" stanno aperte subito sotto.
@@ -971,7 +973,7 @@ function viewGuida(id, attId, sezId = '') {
   if (sezId && tutte.some(z => z.sezione_id === sezId)) S.gruppiAperti = { ...(S.gruppiAperti || {}), [k(sezId)]: true };
   const corpo = z => `${z.testo ? `<div class="gtext">${testoSezione(z.testo, z.tipo)}</div>` : ''}${mediaCoda(M.mediaOutsideText(z))}${sezioneLink(z)}`;
   return `
-  ${subHead('Guida', back)}
+  ${subHead('Guida', back, back)}
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, att ? att.tipo : 'attrazione', 'ghero-img')}</button>` : ''}
   <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}
     ${att ? `<p class="gwhen">${esc([M.formatDateShort(att.data), M.cardTimeLabel(att)].filter(Boolean).join(' · '))}${M.mainTimeLabel(att) ? ` <span class="acard-time-l">${esc(M.mainTimeLabel(att))}</span>` : ''}</p>` : ''}</div>
@@ -1075,7 +1077,7 @@ function viewGuidaGastro(g, att, back) {
   const perCategoria = [];
   p.catalogo.forEach(d => { const c = d.categoria || ''; let gr = perCategoria.find(y => y.c === c); if (!gr) perCategoria.push(gr = { c, l: [] }); gr.l.push(d); });
   return `
-  ${subHead('Guida', back)}
+  ${subHead('Guida', back, back)}
   <div class="gastro" data-formato="gastronomica">
   ${g.immagine ? `<button class="ghero" data-act="media-zoom" data-id="${esc(g.immagine)}" aria-label="Ingrandisci l'immagine">${mediaBox(g.immagine, 'ristorante', 'ghero-img')}</button>` : ''}
   <div class="ghead"><h1 class="gtitle">${esc(g.titolo)}</h1>${g.nome_locale ? `<p class="zh gloc">${esc(g.nome_locale)}</p>` : ''}

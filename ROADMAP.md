@@ -266,3 +266,7 @@ Questioni aperte:
 ### 0.13.1, correzione dal collaudo conclusivo (12/12/2026)
 
 - Tassista di un mezzo di linea (volo, treno, traghetto, bus) con il percorso nel nome locale ("A → B"): mostrava il nome della stazione d'arrivo con l'indirizzo della stazione di partenza. Ora vale la stazione di partenza per nome, indirizzo e traduzione. Nessun'altra modifica; schema 1.6, sincronizzazione, backup e spese invariati.
+
+### 0.13.2, ritocco chiesto da Giulia (16/12/2026)
+
+- Nelle guide la X in alto a destra fa la stessa strada della freccia Indietro: torna al Programma, allo stesso giorno e alla stessa posizione, invece che alla Home. Chiesto perché la X è più comoda da raggiungere. Su tutte le altre pagine la X porta ancora alla Home. Nessun'altra modifica; schema 1.6, sincronizzazione, backup e spese invariati.
